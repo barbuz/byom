@@ -50,12 +50,15 @@ const FOLD_GRID_SIZE = 48;
 const FOLD_GRID_PADDING = 0.1;
 const FOLD_STEP = 1e-3;
 
-// A layout is "nearly collinear" when the minor/major variance ratio of its
-// centred scatter is under this fraction. The ratio is scale-free: 0 on a
-// line, 1 for an isotropic cloud. This is a user-facing warning, not the
-// affine fitter's singularity guard, which uses a much smaller 1e-4 on
-// det/trace².
+// A layout is flagged when its minor/major variance ratio is under
+// NEAR_COLLINEAR_RATIO (a shape floor that always applies), or when its
+// orientation is under NEAR_COLLINEAR_SIGMA standard deviations from collinear
+// given the reported GPS accuracies (a signal-to-noise test, used when every
+// point has an accuracy). The ratio is scale-free: 0 on a line, 1 for an
+// isotropic cloud. This is a user-facing warning, not the affine fitter's
+// singularity guard, which uses a much smaller 1e-4 on det/trace².
 const NEAR_COLLINEAR_RATIO = 0.01;
+const NEAR_COLLINEAR_SIGMA = 3;
 
 /**
  * Metres spanned by one degree of longitude at the given latitude.
@@ -291,13 +294,13 @@ function assertFinitePoints(points) {
 }
 
 /**
- * Minor/major variance ratio of a 2D point cloud about its centroid: the
- * smaller eigenvalue of the centred scatter matrix over the larger. Zero when
- * the points are collinear, 1 for an isotropic cloud.
+ * Eigenvalues of the centred 2D scatter matrix of a point cloud. `minor` is
+ * the variance perpendicular to the best-fit line; `major` is the variance
+ * along it. Both are zero for coincident points.
  * @param {Array<{x: number, y: number}>} points
- * @returns {number}
+ * @returns {{minor: number, major: number}}
  */
-function minorToMajorSpread(points) {
+function scatterEigenvalues(points) {
   const count = points.length;
   let xBar = 0;
   let yBar = 0;
@@ -320,15 +323,73 @@ function minorToMajorSpread(points) {
   }
 
   const trace = sxx + syy;
-  if (!(trace > 0)) {
-    return 0;
-  }
   const det = sxx * syy - sxy * sxy;
   // A tiny negative discriminant is rounding noise on a nearly collinear set.
   const discriminant = Math.sqrt(Math.max(0, (trace * trace) / 4 - det));
-  const major = trace / 2 + discriminant;
-  const minor = trace / 2 - discriminant;
-  return major > 0 ? Math.max(0, minor) / major : 0;
+  return {
+    minor: Math.max(0, trace / 2 - discriminant),
+    major: trace / 2 + discriminant,
+  };
+}
+
+/**
+ * Minor/major variance ratio of a 2D point cloud about its centroid. Zero when
+ * the points are collinear, 1 for an isotropic cloud.
+ * @param {Array<{x: number, y: number}>} points
+ * @returns {number}
+ */
+function minorToMajorSpread(points) {
+  const { minor, major } = scatterEigenvalues(points);
+  return major > 0 ? minor / major : 0;
+}
+
+/**
+ * How many standard deviations of point uncertainty separate the layout's
+ * orientation from collinear. For exactly three points this is the triangle
+ * area divided by its propagated standard deviation, which is the direct test
+ * of whether the affine determinant's sign is meaningful. For 4+ points there
+ * is no single triangle, so it is the cloud's thin-direction standard
+ * deviation over the RMS reported accuracy.
+ *
+ * Returns null when any accuracy is missing or every accuracy is zero, so the
+ * caller falls back to the geometric ratio. A missing accuracy must not make
+ * the layout look more certain than it is.
+ * @param {Array} points - [{accuracy}, ...]
+ * @param {Array<{x: number, y: number}>} ground - Points in the metric plane
+ * @returns {number|null}
+ */
+function accuracyMarginSigma(points, ground) {
+  const sigmas = points.map((point) =>
+    Number.isFinite(point.accuracy) ? Math.abs(point.accuracy) : null
+  );
+  if (sigmas.some((sigma) => sigma === null)) {
+    return null;
+  }
+
+  if (points.length === 3) {
+    const [p1, p2, p3] = ground;
+    const edge12 = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+    const edge23 = Math.hypot(p3.x - p2.x, p3.y - p2.y);
+    const edge31 = Math.hypot(p1.x - p3.x, p1.y - p3.y);
+    const area = Math.abs(
+      (p2.x - p1.x) * (p3.y - p1.y) - (p2.y - p1.y) * (p3.x - p1.x)
+    ) / 2;
+    const sigmaArea = Math.hypot(
+      edge23 * sigmas[0],
+      edge31 * sigmas[1],
+      edge12 * sigmas[2]
+    ) / 2;
+    return sigmaArea > 0 ? area / sigmaArea : null;
+  }
+
+  const rms = Math.sqrt(
+    sigmas.reduce((sum, sigma) => sum + sigma * sigma, 0) / sigmas.length
+  );
+  if (!(rms > 0)) {
+    return null;
+  }
+  // `minor` is a scatter sum; divide by the count for the per-point variance.
+  return Math.sqrt(scatterEigenvalues(ground).minor / ground.length) / rms;
 }
 
 /**
@@ -339,11 +400,17 @@ function minorToMajorSpread(points) {
  * either plane also makes the image-to-ground affine badly conditioned, so the
  * warning uses the worse of the two ratios.
  *
+ * The geometric ratio is a scale-free floor that works even when accuracies are
+ * missing. When every point reports an accuracy, a second, signal-to-noise
+ * test also flags a layout whose orientation is under a few standard
+ * deviations from collinear; that catches a layout that is not thin as a
+ * percentage of the map but is still ambiguous at the fix quality.
+ *
  * Two points always lie on a line, but a similarity is fully determined by
  * them, so the check applies only to 3+ points.
- * @param {Array} points - [{u, v, lon, lat}, ...]
+ * @param {Array} points - [{u, v, lon, lat, accuracy?}, ...]
  * @returns {{nearCollinear: boolean, imageMinorToMajor: number|null,
- *   groundMinorToMajor: number|null}}
+ *   groundMinorToMajor: number|null, groundMarginSigma: number|null}}
  */
 export function computeReferenceLayout(points) {
   if (!points || points.length < 3) {
@@ -351,6 +418,7 @@ export function computeReferenceLayout(points) {
       nearCollinear: false,
       imageMinorToMajor: null,
       groundMinorToMajor: null,
+      groundMarginSigma: null,
     };
   }
   assertFinitePoints(points);
@@ -365,11 +433,14 @@ export function computeReferenceLayout(points) {
   });
   const imageMinorToMajor = minorToMajorSpread(image);
   const groundMinorToMajor = minorToMajorSpread(ground);
+  const groundMarginSigma = accuracyMarginSigma(points, ground);
   return {
     nearCollinear:
-      Math.min(imageMinorToMajor, groundMinorToMajor) < NEAR_COLLINEAR_RATIO,
+      Math.min(imageMinorToMajor, groundMinorToMajor) < NEAR_COLLINEAR_RATIO ||
+      (groundMarginSigma !== null && groundMarginSigma < NEAR_COLLINEAR_SIGMA),
     imageMinorToMajor,
     groundMinorToMajor,
+    groundMarginSigma,
   };
 }
 

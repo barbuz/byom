@@ -723,9 +723,10 @@ describe("MapViewer near-collinear reference points", () => {
     await screen.findByText(/Nearly collinear reference points/);
     assert.equal(screen.queryByText(/Folded map/), null);
 
-    // The debug modal still reports the raw fold state separately.
+    // The debug modal still reports the raw fold state and the GPS margin.
     fireEvent.click(screen.getByText(/Debug/));
     await screen.findByText(/Near-collinear:/);
+    await screen.findByText(/1\.0σ/);
     await screen.findByText(/Folded:/);
   });
 

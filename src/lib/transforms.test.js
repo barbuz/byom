@@ -1190,13 +1190,18 @@ describe('computeReferenceLayout', () => {
   // P2 is only a few metres off the P1-P3 line: both triangles are thin, and
   // the image is far thinner than the ground.
   const THIN = [
-    { u: 0.492, v: 0.559, lon: 15.964918, lat: 43.801858 },
-    { u: 0.444, v: 0.333, lon: 15.965960, lat: 43.803902 },
-    { u: 0.408, v: 0.104, lon: 15.966470, lat: 43.805750 },
+    { u: 0.492, v: 0.559, lon: 15.964918, lat: 43.801858, accuracy: 25 },
+    { u: 0.444, v: 0.333, lon: 15.965960, lat: 43.803902, accuracy: 13 },
+    { u: 0.408, v: 0.104, lon: 15.966470, lat: 43.805750, accuracy: 6 },
   ];
 
   it('does not flag fewer than three points', () => {
-    const empty = { nearCollinear: false, imageMinorToMajor: null, groundMinorToMajor: null };
+    const empty = {
+      nearCollinear: false,
+      imageMinorToMajor: null,
+      groundMinorToMajor: null,
+      groundMarginSigma: null,
+    };
     expect(computeReferenceLayout(null)).toEqual(empty);
     expect(computeReferenceLayout([])).toEqual(empty);
     expect(computeReferenceLayout([
@@ -1210,6 +1215,8 @@ describe('computeReferenceLayout', () => {
     expect(layout.nearCollinear).toBe(true);
     expect(layout.imageMinorToMajor).toBeLessThan(0.01);
     expect(layout.groundMinorToMajor).toBeLessThan(0.01);
+    // The GPS area margin is also under one sigma for this layout.
+    expect(layout.groundMarginSigma).toBeLessThan(1.1);
   });
 
   it('checks the ground plane as well as the image plane', () => {
@@ -1224,6 +1231,7 @@ describe('computeReferenceLayout', () => {
     expect(layout.imageMinorToMajor).toBeGreaterThan(0.01);
     expect(layout.groundMinorToMajor).toBeLessThan(0.01);
     expect(layout.nearCollinear).toBe(true);
+    expect(layout.groundMarginSigma).toBeNull();
 
     // Ground spread widely, image points on a line: the same problem, now
     // caused by the clicks rather than the GPS fixes.
@@ -1247,6 +1255,83 @@ describe('computeReferenceLayout', () => {
     expect(layout.nearCollinear).toBe(false);
     expect(layout.imageMinorToMajor).toBeGreaterThan(0.01);
     expect(layout.groundMinorToMajor).toBeGreaterThan(0.01);
+    expect(layout.groundMarginSigma).toBeNull();
+  });
+
+  it('flags a spread layout that is ambiguous at the reported accuracy', () => {
+    // A well-shaped triangle (the geometric ratio is far above 1%), but the
+    // GPS fixes are coarse relative to the triangle, so the orientation is
+    // only two sigma from collinear. This is the case the percentage rule
+    // cannot see.
+    const coarse = [
+      mlsPoint(-2000, -2000, 1000),
+      mlsPoint(2000, -2000, 1000),
+      mlsPoint(-2000, 2000, 1000),
+    ];
+    const layout = computeReferenceLayout(coarse);
+    expect(layout.imageMinorToMajor).toBeGreaterThan(0.01);
+    expect(layout.groundMinorToMajor).toBeGreaterThan(0.01);
+    expect(layout.groundMarginSigma).toBeCloseTo(2, 1);
+    expect(layout.nearCollinear).toBe(true);
+  });
+
+  it('uses the thin-direction spread for 4+ points', () => {
+    // A 4:1 rectangle: the geometric ratio is above 1%, but the 500 m thin
+    // half-width is only 2.5 sigma against the 200 m fixes.
+    const rectangle = [
+      mlsPoint(-2000, -500, 200),
+      mlsPoint(2000, -500, 200),
+      mlsPoint(2000, 500, 200),
+      mlsPoint(-2000, 500, 200),
+    ];
+    const layout = computeReferenceLayout(rectangle);
+    expect(layout.imageMinorToMajor).toBeGreaterThan(0.01);
+    expect(layout.groundMinorToMajor).toBeGreaterThan(0.01);
+    expect(layout.groundMarginSigma).toBeCloseTo(2.5, 1);
+    expect(layout.nearCollinear).toBe(true);
+
+    const wide = mlsGrid().map((point) => ({ ...point, accuracy: 10 }));
+    const wideLayout = computeReferenceLayout(wide);
+    expect(wideLayout.groundMarginSigma).toBeGreaterThan(3);
+    expect(wideLayout.nearCollinear).toBe(false);
+  });
+
+  it('falls back to the geometric ratio when accuracies are missing or zero', () => {
+    const spread = [
+      mlsPoint(-2000, -2000),
+      mlsPoint(2000, -2000),
+      mlsPoint(-2000, 2000),
+    ];
+    const missing = computeReferenceLayout(spread);
+    expect(missing.groundMarginSigma).toBeNull();
+    expect(missing.nearCollinear).toBe(false);
+
+    // One missing accuracy is enough to skip the sigma test; a zero-valued
+    // accuracy would otherwise look like a perfect fix.
+    const mixed = computeReferenceLayout([
+      { ...spread[0], accuracy: 1e9 },
+      { ...spread[1], accuracy: null },
+      spread[2],
+    ]);
+    expect(mixed.groundMarginSigma).toBeNull();
+    expect(mixed.nearCollinear).toBe(false);
+
+    const zero = computeReferenceLayout([
+      { ...spread[0], accuracy: 0 },
+      { ...spread[1], accuracy: 0 },
+      { ...spread[2], accuracy: 0 },
+    ]);
+    expect(zero.groundMarginSigma).toBeNull();
+    expect(zero.nearCollinear).toBe(false);
+
+    const zero4 = computeReferenceLayout([
+      mlsPoint(-2000, -500, 0),
+      mlsPoint(2000, -500, 0),
+      mlsPoint(2000, 500, 0),
+      mlsPoint(-2000, 500, 0),
+    ]);
+    expect(zero4.groundMarginSigma).toBeNull();
+    expect(zero4.nearCollinear).toBe(false);
   });
 
   it('treats coincident points as collinear rather than dividing by zero', () => {
@@ -1259,6 +1344,7 @@ describe('computeReferenceLayout', () => {
     expect(layout.nearCollinear).toBe(true);
     expect(layout.imageMinorToMajor).toBe(0);
     expect(layout.groundMinorToMajor).toBe(0);
+    expect(layout.groundMarginSigma).toBeNull();
   });
 
   it('rejects non-finite coordinates', () => {
@@ -1307,12 +1393,13 @@ describe('createGeoreference', () => {
 
   it('exposes the near-collinear layout on the georeference', () => {
     const thin = createGeoreference([
-      { u: 0.492, v: 0.559, lon: 15.964918, lat: 43.801858 },
-      { u: 0.444, v: 0.333, lon: 15.965960, lat: 43.803902 },
-      { u: 0.408, v: 0.104, lon: 15.966470, lat: 43.805750 },
+      { u: 0.492, v: 0.559, lon: 15.964918, lat: 43.801858, accuracy: 25 },
+      { u: 0.444, v: 0.333, lon: 15.965960, lat: 43.803902, accuracy: 13 },
+      { u: 0.408, v: 0.104, lon: 15.966470, lat: 43.805750, accuracy: 6 },
     ]);
     expect(thin.isNearCollinear()).toBe(true);
     expect(thin.layout.imageMinorToMajor).toBeLessThan(0.01);
+    expect(thin.layout.groundMarginSigma).toBeLessThan(3);
 
     const spread = createGeoreference([
       mlsPoint(-2000, -2000),

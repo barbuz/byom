@@ -1118,6 +1118,16 @@
                 </span>
               </div>
               <div class="info-row">
+                <strong>Layout margin:</strong>
+                <span>
+                  {#if geoTransform.layout?.groundMarginSigma != null}
+                    {geoTransform.layout.groundMarginSigma.toFixed(1)}σ (GPS)
+                  {:else}
+                    n/a
+                  {/if}
+                </span>
+              </div>
+              <div class="info-row">
                 <strong>Folded:</strong>
                 <span>
                   {#if geoTransformFolded}
