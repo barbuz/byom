@@ -10,6 +10,7 @@ import {
   computeLeastSquaresSimilarityTransform,
   computeLeastSquaresAffineTransform,
   computeFoldState,
+  computeReferenceLayout,
   geoDistanceToUV,
   imageDivisor,
   metersPerDegreeLon,
@@ -1184,6 +1185,90 @@ describe('computeFoldState', () => {
   });
 });
 
+describe('computeReferenceLayout', () => {
+  // The three-point layout that produced a "Folded map" warning even though
+  // P2 is only a few metres off the P1-P3 line: both triangles are thin, and
+  // the image is far thinner than the ground.
+  const THIN = [
+    { u: 0.492, v: 0.559, lon: 15.964918, lat: 43.801858 },
+    { u: 0.444, v: 0.333, lon: 15.965960, lat: 43.803902 },
+    { u: 0.408, v: 0.104, lon: 15.966470, lat: 43.805750 },
+  ];
+
+  it('does not flag fewer than three points', () => {
+    const empty = { nearCollinear: false, imageMinorToMajor: null, groundMinorToMajor: null };
+    expect(computeReferenceLayout(null)).toEqual(empty);
+    expect(computeReferenceLayout([])).toEqual(empty);
+    expect(computeReferenceLayout([
+      mlsPoint(-2000, -2000),
+      mlsPoint(2000, 2000),
+    ])).toEqual(empty);
+  });
+
+  it('flags the thin three-point layout that flipped the affine determinant', () => {
+    const layout = computeReferenceLayout(THIN);
+    expect(layout.nearCollinear).toBe(true);
+    expect(layout.imageMinorToMajor).toBeLessThan(0.01);
+    expect(layout.groundMinorToMajor).toBeLessThan(0.01);
+  });
+
+  it('checks the ground plane as well as the image plane', () => {
+    // Image spread widely, ground points on a line: the affine is singular
+    // even though the user's clicks look well spread on the map.
+    const imageSpread = [
+      { u: 0.1, v: 0.1, lon: 0, lat: 0 },
+      { u: 0.9, v: 0.1, lon: 0.01, lat: 0.01 },
+      { u: 0.1, v: 0.9, lon: 0.02, lat: 0.02 },
+    ];
+    const layout = computeReferenceLayout(imageSpread);
+    expect(layout.imageMinorToMajor).toBeGreaterThan(0.01);
+    expect(layout.groundMinorToMajor).toBeLessThan(0.01);
+    expect(layout.nearCollinear).toBe(true);
+
+    // Ground spread widely, image points on a line: the same problem, now
+    // caused by the clicks rather than the GPS fixes.
+    const groundSpread = [
+      { u: 0.1, v: 0.5, lon: 0, lat: 0 },
+      { u: 0.5, v: 0.5, lon: 0.01, lat: 0 },
+      { u: 0.9, v: 0.5, lon: 0, lat: 0.01 },
+    ];
+    const mirrored = computeReferenceLayout(groundSpread);
+    expect(mirrored.imageMinorToMajor).toBeLessThan(0.01);
+    expect(mirrored.groundMinorToMajor).toBeGreaterThan(0.01);
+    expect(mirrored.nearCollinear).toBe(true);
+  });
+
+  it('does not flag a well-spread layout', () => {
+    const layout = computeReferenceLayout([
+      mlsPoint(-2000, -2000),
+      mlsPoint(2000, -2000),
+      mlsPoint(-2000, 2000),
+    ]);
+    expect(layout.nearCollinear).toBe(false);
+    expect(layout.imageMinorToMajor).toBeGreaterThan(0.01);
+    expect(layout.groundMinorToMajor).toBeGreaterThan(0.01);
+  });
+
+  it('treats coincident points as collinear rather than dividing by zero', () => {
+    const coincident = [
+      { u: 0.5, v: 0.5, lon: 0, lat: 0 },
+      { u: 0.5, v: 0.5, lon: 0, lat: 0 },
+      { u: 0.5, v: 0.5, lon: 0, lat: 0 },
+    ];
+    const layout = computeReferenceLayout(coincident);
+    expect(layout.nearCollinear).toBe(true);
+    expect(layout.imageMinorToMajor).toBe(0);
+    expect(layout.groundMinorToMajor).toBe(0);
+  });
+
+  it('rejects non-finite coordinates', () => {
+    const bad = THIN.map((point, index) =>
+      index === 1 ? { ...point, lon: NaN } : point);
+    expect(() => computeReferenceLayout(bad))
+      .toThrow('Reference points must have finite coordinates');
+  });
+});
+
 describe('createGeoreference', () => {
   it('returns null with fewer than two points', () => {
     expect(createGeoreference([])).toBeNull();
@@ -1220,12 +1305,34 @@ describe('createGeoreference', () => {
     expect(geoVia.lat).toBeCloseTo(geoDirect.lat, 12);
   });
 
+  it('exposes the near-collinear layout on the georeference', () => {
+    const thin = createGeoreference([
+      { u: 0.492, v: 0.559, lon: 15.964918, lat: 43.801858 },
+      { u: 0.444, v: 0.333, lon: 15.965960, lat: 43.803902 },
+      { u: 0.408, v: 0.104, lon: 15.966470, lat: 43.805750 },
+    ]);
+    expect(thin.isNearCollinear()).toBe(true);
+    expect(thin.layout.imageMinorToMajor).toBeLessThan(0.01);
+
+    const spread = createGeoreference([
+      mlsPoint(-2000, -2000),
+      mlsPoint(2000, -2000),
+      mlsPoint(-2000, 2000),
+    ]);
+    expect(spread.isNearCollinear()).toBe(false);
+
+    const two = createGeoreference([mlsPoint(-2000, -2000), mlsPoint(2000, 2000)]);
+    expect(two.isNearCollinear()).toBe(false);
+    expect(two.layout.imageMinorToMajor).toBeNull();
+  });
+
   it('uses a least-squares affine extent for an MLS map', () => {
     const points = mlsGrid();
     const georef = createGeoreference(points);
     expect(georef.type).toBe('mls');
     expect(georef.extentTransform.type).toBe('affine');
     expect(georef.isFolded()).toBe(false);
+    expect(georef.isNearCollinear()).toBe(false);
     // Exact at a control point through the closure.
     const uv = georef.geoToUV(points[0].lon, points[0].lat);
     expect(uv.u).toBeCloseTo(points[0].u, 9);

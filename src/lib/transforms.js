@@ -50,6 +50,13 @@ const FOLD_GRID_SIZE = 48;
 const FOLD_GRID_PADDING = 0.1;
 const FOLD_STEP = 1e-3;
 
+// A layout is "nearly collinear" when the minor/major variance ratio of its
+// centred scatter is under this fraction. The ratio is scale-free: 0 on a
+// line, 1 for an isotropic cloud. This is a user-facing warning, not the
+// affine fitter's singularity guard, which uses a much smaller 1e-4 on
+// det/trace².
+const NEAR_COLLINEAR_RATIO = 0.01;
+
 /**
  * Metres spanned by one degree of longitude at the given latitude.
  * @param {number} lat
@@ -281,6 +288,89 @@ function assertFinitePoints(points) {
       throw new Error('Reference points must have finite coordinates');
     }
   }
+}
+
+/**
+ * Minor/major variance ratio of a 2D point cloud about its centroid: the
+ * smaller eigenvalue of the centred scatter matrix over the larger. Zero when
+ * the points are collinear, 1 for an isotropic cloud.
+ * @param {Array<{x: number, y: number}>} points
+ * @returns {number}
+ */
+function minorToMajorSpread(points) {
+  const count = points.length;
+  let xBar = 0;
+  let yBar = 0;
+  for (const point of points) {
+    xBar += point.x;
+    yBar += point.y;
+  }
+  xBar /= count;
+  yBar /= count;
+
+  let sxx = 0;
+  let sxy = 0;
+  let syy = 0;
+  for (const point of points) {
+    const dx = point.x - xBar;
+    const dy = point.y - yBar;
+    sxx += dx * dx;
+    sxy += dx * dy;
+    syy += dy * dy;
+  }
+
+  const trace = sxx + syy;
+  if (!(trace > 0)) {
+    return 0;
+  }
+  const det = sxx * syy - sxy * sxy;
+  // A tiny negative discriminant is rounding noise on a nearly collinear set.
+  const discriminant = Math.sqrt(Math.max(0, (trace * trace) / 4 - det));
+  const major = trace / 2 + discriminant;
+  const minor = trace / 2 - discriminant;
+  return major > 0 ? Math.max(0, minor) / major : 0;
+}
+
+/**
+ * Conditioning of the reference-point layout, in both the image and the ground
+ * planes. A near-collinear layout makes an affine fit fragile: a few metres of
+ * GPS or click error can flip the determinant sign, so the fold warning can
+ * blame a reference point when the layout is the real cause. A thin layout in
+ * either plane also makes the image-to-ground affine badly conditioned, so the
+ * warning uses the worse of the two ratios.
+ *
+ * Two points always lie on a line, but a similarity is fully determined by
+ * them, so the check applies only to 3+ points.
+ * @param {Array} points - [{u, v, lon, lat}, ...]
+ * @returns {{nearCollinear: boolean, imageMinorToMajor: number|null,
+ *   groundMinorToMajor: number|null}}
+ */
+export function computeReferenceLayout(points) {
+  if (!points || points.length < 3) {
+    return {
+      nearCollinear: false,
+      imageMinorToMajor: null,
+      groundMinorToMajor: null,
+    };
+  }
+  assertFinitePoints(points);
+
+  const origin = planeOrigin(points);
+  const image = points.map(({ u, v }) => imageFramePoint(u, v));
+  const ground = points.map((point) => {
+    const { east, north } = lonLatToLocalMeters(
+      point.lon, point.lat, origin.lon0, origin.lat0
+    );
+    return { x: east, y: north };
+  });
+  const imageMinorToMajor = minorToMajorSpread(image);
+  const groundMinorToMajor = minorToMajorSpread(ground);
+  return {
+    nearCollinear:
+      Math.min(imageMinorToMajor, groundMinorToMajor) < NEAR_COLLINEAR_RATIO,
+    imageMinorToMajor,
+    groundMinorToMajor,
+  };
 }
 
 /**
@@ -1028,9 +1118,10 @@ export function computeFoldState(geoToUV, points, lon0, lat0, grid = FOLD_GRID_S
  * matrix implementation and `extentTransform` is the model itself. Kept
  * internal to `createGeoreference`, which is the public entry point.
  * @param {Object} transform - {m, type, lon0, lat0}
+ * @param {Object} layout - Result of `computeReferenceLayout`
  * @returns {Object} Georeference
  */
-function createMatrixGeoreference(transform) {
+function createMatrixGeoreference(transform, layout) {
   return {
     type: transform.type,
     lon0: transform.lon0,
@@ -1038,9 +1129,11 @@ function createMatrixGeoreference(transform) {
     geoToUV: (lon, lat) => matrixGeoToUV(lon, lat, transform),
     uvToGeo: (u, v) => matrixUVToGeo(u, v, transform),
     extentTransform: transform,
+    layout,
     // A matrix warp has a constant determinant, so the fold test degenerates
     // to the existing mirrored check.
     isFolded: () => transformIsMirrored(transform),
+    isNearCollinear: () => layout.nearCollinear,
   };
 }
 
@@ -1066,8 +1159,10 @@ export function createGeoreference(referencePoints) {
     return null;
   }
 
+  const layout = computeReferenceLayout(referencePoints);
+
   if (referencePoints.length < 4) {
-    return createMatrixGeoreference(calculateTransform(referencePoints));
+    return createMatrixGeoreference(calculateTransform(referencePoints), layout);
   }
 
   const origin = planeOrigin(referencePoints);
@@ -1089,6 +1184,8 @@ export function createGeoreference(referencePoints) {
     geoToUV: warp.geoToUV,
     uvToGeo: warp.uvToGeo,
     extentTransform,
+    layout,
     isFolded: () => foldState.folded,
+    isNearCollinear: () => layout.nearCollinear,
   };
 }
