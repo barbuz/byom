@@ -95,6 +95,19 @@ async function mountViewer() {
   return result.component;
 }
 
+function openMenu() {
+  fireEvent.click(screen.getByRole("button", { name: /Open menu/ }));
+}
+
+function menuItem(name) {
+  return screen.getByRole("button", { name });
+}
+
+function clickMenuItem(name) {
+  openMenu();
+  fireEvent.click(menuItem(name));
+}
+
 function clickCanvasAt(x, y) {
   const canvas = document.querySelector("canvas");
   fireEvent.click(canvas, { clientX: x, clientY: y });
@@ -282,6 +295,45 @@ describe("MapViewer pointer input", () => {
   });
 });
 
+describe("MapViewer menu", () => {
+  it("shows one icon-only menu button and no menu actions until opened", async () => {
+    await mountViewer();
+
+    const menuButton = screen.getByRole("button", { name: /Open menu/ });
+    assert.equal(menuButton.textContent.trim(), "");
+    assert.ok(menuButton.querySelector("svg"), "menu button should be an icon");
+    assert.equal(screen.queryByRole("button", { name: /Debug/ }), null);
+    assert.equal(screen.queryByRole("button", { name: /Share/ }), null);
+    // The locate control is deliberately not a menu action.
+    assert.ok(screen.getByRole("button", { name: /Center on me/ }));
+
+    openMenu();
+    assert.ok(screen.getByRole("button", { name: /Debug/ }));
+    assert.ok(screen.getByRole("button", { name: /Share/ }));
+    assert.ok(screen.getByRole("button", { name: /Back/ }));
+  });
+
+  it("closes on Escape and on a backdrop tap", async () => {
+    await mountViewer();
+    openMenu();
+    fireEvent.keyDown(window, { key: "Escape" });
+    assert.equal(screen.queryByRole("button", { name: /Debug/ }), null);
+
+    openMenu();
+    fireEvent.click(document.querySelector(".menu-backdrop"));
+    assert.equal(screen.queryByRole("button", { name: /Debug/ }), null);
+  });
+
+  it("closes after an action is chosen", async () => {
+    await mountViewer();
+    clickMenuItem(/Debug/);
+    await screen.findByText("No GPS data available");
+    const menuButton = screen.getByRole("button", { name: /Open menu/ });
+    assert.equal(menuButton.getAttribute("aria-expanded"), "false");
+    assert.equal(screen.queryByRole("button", { name: /Debug/ }), null);
+  });
+});
+
 describe("MapViewer GPS flows", () => {
   it("selects coordinates on the OSM map using the maplibre mock", async () => {
     maplibreState.maps.length = 0;
@@ -430,7 +482,7 @@ describe("MapViewer GPS flows", () => {
 
   it("debug modal shows a no-GPS message without position", async () => {
     await mountViewer();
-    fireEvent.click(screen.getByText(/Debug/));
+    clickMenuItem(/Debug/);
     await screen.findByText("No GPS data available");
   });
 
@@ -446,7 +498,7 @@ describe("MapViewer GPS flows", () => {
     });
     await flushPromises();
 
-    fireEvent.click(screen.getByText(/Debug/));
+    clickMenuItem(/Debug/);
     await screen.findByText(/40.500000/);
     await screen.findByText(/-73.500000/);
     await screen.findByText(/20m/);
@@ -494,16 +546,13 @@ describe("MapViewer center on user", () => {
     return screen.getByRole("button", { name: /Center on me/ });
   }
 
-  it("renders as an icon-only crosshair control outside the centred button bar", async () => {
+  it("stays outside the menu as a standalone crosshair control", async () => {
     await mountViewer();
 
     const button = centerButton();
-    // Icon-only: the SVG is hidden from assistive tech and the accessible
-    // name comes from aria-label, so there is no visible text at all.
-    assert.equal(button.textContent.trim(), "");
-    assert.equal(button.getAttribute("aria-label"), "Center on me");
     assert.equal(button.classList.contains("center-user-btn"), true);
-    assert.equal(button.classList.contains("control-btn"), false);
+    assert.equal(button.closest(".menu-panel"), null);
+    assert.equal(button.disabled, true);
 
     // A crosshair, not a target/emoji: circle plus four arms.
     const svg = button.querySelector("svg.center-user-icon");
@@ -513,9 +562,11 @@ describe("MapViewer center on user", () => {
     assert.equal(svg.querySelector("circle").getAttribute("r"), "7");
     assert.equal(svg.querySelectorAll("line").length, 4);
 
-    // Pinned bottom-right, not inside the flex control bar.
-    const controls = document.querySelector(".controls");
-    assert.equal(controls.contains(button), false);
+    // Opening the menu must not absorb the locate control, and the old
+    // centred control bar is gone.
+    openMenu();
+    assert.equal(button.closest(".menu-panel"), null);
+    assert.equal(document.querySelector(".controls"), null);
   });
 
   function viewOffset() {
@@ -617,7 +668,7 @@ describe("MapViewer degenerate georeference", () => {
     await sleep(30);
 
     // Reveal and open the first point for editing.
-    fireEvent.click(screen.getByText(/Points \(2\)/));
+    clickMenuItem(/Points \(2\)/);
     await flushPromises();
 
     const canvasWidth = window.innerWidth;
@@ -687,11 +738,12 @@ describe("MapViewer folded map warning", () => {
     await mountViewer();
     await sleep(30);
 
-    fireEvent.click(screen.getByText(/Points \(3\)/));
+    clickMenuItem(/Points \(3\)/);
     await flushPromises();
 
     assert.equal(screen.queryByText(/Folded map/), null);
-    await screen.findByText(/Affine transform/);
+    // The model name is no longer repeated in the points panel.
+    assert.equal(screen.queryByText(/Affine transform/), null);
   });
 });
 
@@ -717,14 +769,14 @@ describe("MapViewer near-collinear reference points", () => {
     await screen.findByText(/Nearly collinear reference points/);
 
     // The points panel offers the same diagnosis.
-    fireEvent.click(screen.getByText(/Points \(3\)/));
+    clickMenuItem(/Points \(3\)/);
     await flushPromises();
-    await screen.findByText(/Affine transform/);
+    assert.equal(screen.queryByText(/Affine transform/), null);
     await screen.findByText(/Nearly collinear reference points/);
     assert.equal(screen.queryByText(/Folded map/), null);
 
     // The debug modal still reports the raw fold state and the GPS margin.
-    fireEvent.click(screen.getByText(/Debug/));
+    clickMenuItem(/Debug/);
     await screen.findByText(/Near-collinear:/);
     await screen.findByText(/1\.0σ/);
     await screen.findByText(/Folded:/);
@@ -738,9 +790,9 @@ describe("MapViewer near-collinear reference points", () => {
     assert.equal(screen.queryByText(/Nearly collinear reference points/), null);
     assert.equal(screen.queryByText(/Folded map/), null);
 
-    fireEvent.click(screen.getByText(/Points \(4\)/));
+    clickMenuItem(/Points \(4\)/);
     await flushPromises();
-    await screen.findByText(/Moving-least-squares warp \(4 points\)/);
+    assert.equal(screen.queryByText(/Moving-least-squares warp/), null);
   });
 });
 
@@ -757,15 +809,16 @@ describe("MapViewer moving-least-squares warp", () => {
   const FOLDED = MLS_POINTS.map((point) =>
     point.id === 3 ? { ...point, lon: -74.0, lat: 40.5 } : point);
 
-  it("labels the model as a moving-least-squares warp for 4+ points", async () => {
+  it("does not repeat the transform model in the points panel", async () => {
     getReferencePoints.mockResolvedValue(MLS_POINTS.slice(0, 4));
     await mountViewer();
     await sleep(30);
 
-    fireEvent.click(screen.getByText(/Points \(4\)/));
+    clickMenuItem(/Points \(4\)/);
     await flushPromises();
 
-    await screen.findByText(/Moving-least-squares warp \(4 points\)/);
+    assert.equal(screen.queryByText(/Moving-least-squares warp/), null);
+    assert.equal(screen.queryByText(/Affine transform/), null);
   });
 
   it("warns that a reference point is likely misplaced when the warp folds", async () => {
@@ -782,7 +835,7 @@ describe("MapViewer moving-least-squares warp", () => {
     await mountViewer();
     await sleep(30);
 
-    fireEvent.click(screen.getByText(/Points \(5\)/));
+    clickMenuItem(/Points \(5\)/);
     await flushPromises();
 
     assert.equal(screen.queryByText(/Folded map/), null);
@@ -796,7 +849,7 @@ describe("MapViewer point editing", () => {
   async function openEditModal({ offsetX = 0, offsetY = 0 } = {}) {
     getReferencePoints.mockResolvedValue(REF_POINTS);
     await mountViewer();
-    fireEvent.click(screen.getByText(/Points \(2\)/));
+    clickMenuItem(/Points \(2\)/);
     await flushPromises();
 
     const canvasWidth = window.innerWidth;
@@ -862,6 +915,36 @@ describe("MapViewer point editing", () => {
   });
 });
 
+describe("MapViewer hints", () => {
+  const THREE_POINTS = [
+    { id: 1, mapId: 1, u: 100 / IMAGE_DIVISOR, v: 100 / IMAGE_DIVISOR, lon: -74.0, lat: 40.0, accuracy: null },
+    { id: 2, mapId: 1, u: 700 / IMAGE_DIVISOR, v: 100 / IMAGE_DIVISOR, lon: -73.0, lat: 40.0, accuracy: null },
+    { id: 3, mapId: 1, u: 100 / IMAGE_DIVISOR, v: 500 / IMAGE_DIVISOR, lon: -74.0, lat: 39.0, accuracy: null },
+  ];
+
+  it("shows the add-points hint while fewer than three points exist", async () => {
+    getReferencePoints.mockResolvedValue(REF_POINTS);
+    await mountViewer();
+    await screen.findByText(/Add reference points: tap or click on the map/);
+
+    clickMenuItem(/Points \(2\)/);
+    await flushPromises();
+    await screen.findByText(/Add points: tap or click on the map/);
+  });
+
+  it("hides the add-points hint once three points are placed", async () => {
+    getReferencePoints.mockResolvedValue(THREE_POINTS);
+    await mountViewer();
+    await sleep(30);
+
+    assert.equal(screen.queryByText(/Add reference points/), null);
+
+    clickMenuItem(/Points \(3\)/);
+    await flushPromises();
+    assert.equal(screen.queryByText(/Add points: tap or click on the map/), null);
+  });
+});
+
 describe("MapViewer graticule", () => {
   function bezierCount() {
     return globalThis.__canvasTestUtil
@@ -870,7 +953,8 @@ describe("MapViewer graticule", () => {
   }
 
   function gridButton() {
-    return screen.getByRole("button", { name: /Grid/ });
+    if (!screen.queryByRole("button", { name: /^Grid$/ })) openMenu();
+    return screen.getByRole("button", { name: /^Grid$/ });
   }
 
   it("does not draw the grid by default", async () => {
@@ -927,7 +1011,10 @@ describe("MapViewer graticule", () => {
 });
 
 describe("MapViewer sharing", () => {
-  const shareButton = () => screen.getByRole("button", { name: /Share/ });
+  const shareButton = () => {
+    if (!screen.queryByRole("button", { name: /^Share$/ })) openMenu();
+    return screen.getByRole("button", { name: /^Share$/ });
+  };
 
   // A real Blob, so the archive can actually be built; the default test map has
   // a placeholder imageBlob with no bytes.

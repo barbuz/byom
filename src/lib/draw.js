@@ -11,9 +11,22 @@ const USER_MARKER_INNER_RADIUS = 2;
 // Graticule styling. Widths are in CSS pixels and divided by the map scale so
 // the grid keeps a constant screen weight while zooming.
 const GRID_LINE_WIDTH = 1;
+// Coordinate labels sit in the black margin outside the image, so they are
+// white on a solid black plate rather than a halo over map content.
 const GRID_LABEL_FONT = '11px sans-serif';
-const GRID_LABEL_COLOR = 'rgba(255, 255, 255, 0.85)';
-const GRID_LABEL_HALO = 'rgba(0, 0, 0, 0.7)';
+const GRID_LABEL_COLOR = '#fff';
+const GRID_LABEL_BG = '#000';
+const GRID_LABEL_HEIGHT = 11;
+const GRID_LABEL_GAP_PX = 8;
+const GRID_LABEL_PAD_X = 3;
+const GRID_LABEL_PAD_Y = 2;
+// Which image edge a label prefers. Latitude lines run roughly east-west and
+// longitude lines roughly north-south, so each gets the edge that suits it;
+// the remaining edges are fallbacks for a rotated map.
+const GRID_LABEL_EDGES = {
+  lat: ['left', 'right', 'top', 'bottom'],
+  lon: ['bottom', 'top', 'left', 'right'],
+};
 
 // Reference-point flags: the accent marks a placed point, the warning orange
 // one being edited or dropped.
@@ -210,11 +223,108 @@ export function drawPendingPoint(ctx, pendingPoint, transform, imageWidth, image
 }
 
 /**
+ * The graticule line as a pixel-space polyline. The builder already sampled
+ * each line, so the Bezier segment endpoints are enough to find where it meets
+ * the image border.
+ * @param {Object} line
+ * @param {number} divisor
+ * @returns {Array<{x: number, y: number}>}
+ */
+function linePolyline(line, divisor) {
+  const points = [{ x: line.start.u * divisor, y: line.start.v * divisor }];
+  for (const segment of line.curves) {
+    points.push({ x: segment.to.u * divisor, y: segment.to.v * divisor });
+  }
+  return points;
+}
+
+/**
+ * Intersection of a segment with a vertical (`axis: 'x'`) or horizontal
+ * (`axis: 'y'`) line, or null when the segment does not cross it.
+ */
+function segmentCrossing(a, b, axis, value) {
+  const da = a[axis] - value;
+  const db = b[axis] - value;
+  if (da === db || da * db > 0) return null;
+  const t = da / (da - db);
+  if (t < 0 || t > 1) return null;
+  return { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) };
+}
+
+/**
+ * Where a line crosses the image border, preferring the edge that suits its
+ * axis and offsetting just outside the image so the label sits on the black
+ * margin rather than over map content.
+ * @returns {{side: string, x: number, y: number}|null}
+ */
+function labelCrossing(line, kind, imageWidth, imageHeight, divisor, gap) {
+  const points = linePolyline(line, divisor);
+  const edges = { left: [], right: [], top: [], bottom: [] };
+
+  for (let i = 0; i < points.length - 1; i++) {
+    const a = points[i];
+    const b = points[i + 1];
+    const left = segmentCrossing(a, b, 'x', 0);
+    if (left && left.y >= 0 && left.y <= imageHeight) edges.left.push(left);
+    const right = segmentCrossing(a, b, 'x', imageWidth);
+    if (right && right.y >= 0 && right.y <= imageHeight) edges.right.push(right);
+    const top = segmentCrossing(a, b, 'y', 0);
+    if (top && top.x >= 0 && top.x <= imageWidth) edges.top.push(top);
+    const bottom = segmentCrossing(a, b, 'y', imageHeight);
+    if (bottom && bottom.x >= 0 && bottom.x <= imageWidth) edges.bottom.push(bottom);
+  }
+
+  for (const side of GRID_LABEL_EDGES[kind]) {
+    const crossings = edges[side];
+    if (crossings.length === 0) continue;
+    const crossing = crossings[Math.floor(crossings.length / 2)];
+    if (side === 'left') return { side, x: -gap, y: crossing.y };
+    if (side === 'right') return { side, x: imageWidth + gap, y: crossing.y };
+    if (side === 'top') return { side, x: crossing.x, y: -gap };
+    return { side, x: crossing.x, y: imageHeight + gap };
+  }
+  return null;
+}
+
+/**
+ * Draw one coordinate label on a black plate just outside the image. The text
+ * is counter-rotated and scale-cancelled so it stays upright and constant size.
+ */
+function drawGraticuleLabel(ctx, text, crossing, scale, rotation) {
+  ctx.save();
+  ctx.translate(crossing.x, crossing.y);
+  ctx.scale(1 / scale, 1 / scale);
+  ctx.rotate(-rotation);
+  ctx.font = GRID_LABEL_FONT;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+
+  const width = ctx.measureText(text).width;
+  const x = crossing.side === 'left'
+    ? -width
+    : crossing.side === 'right'
+      ? 0
+      : -width / 2;
+
+  ctx.fillStyle = GRID_LABEL_BG;
+  ctx.fillRect(
+    x - GRID_LABEL_PAD_X,
+    -GRID_LABEL_HEIGHT / 2 - GRID_LABEL_PAD_Y,
+    width + GRID_LABEL_PAD_X * 2,
+    GRID_LABEL_HEIGHT + GRID_LABEL_PAD_Y * 2,
+  );
+  ctx.fillStyle = GRID_LABEL_COLOR;
+  ctx.fillText(text, x, 0);
+  ctx.restore();
+}
+
+/**
  * Draw the zoom-appropriate level of a precomputed graticule. The level is
  * selected from `transform.scale` so on-screen spacing stays in a comfortable
  * band; only that subset is stroked, and the line weight is divided by the
  * scale so it stays constant on screen. Assumes the caller has already applied
- * the image transform stack.
+ * the image transform stack. Grid lines are clipped to the image; coordinate
+ * labels are drawn outside that clip, in the margin around the image.
  * @param {CanvasRenderingContext2D} ctx
  * @param {Object|null} grid - From buildGraticule.
  * @param {Object} transform - View transform {scale, ...}.
@@ -258,32 +368,19 @@ export function drawGraticule(ctx, grid, transform, imageWidth, imageHeight, opt
   drawLevel('lat', latStep);
   drawLevel('lon', lonStep);
 
+  ctx.restore();
+
   if (labels) {
-    ctx.font = GRID_LABEL_FONT;
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
+    const gap = GRID_LABEL_GAP_PX / scale;
     const drawLabels = (kind, step) => {
       for (const line of visibleLines(grid, step, kind)) {
-        const start = { x: line.start.u * divisor, y: line.start.v * divisor };
-        // Counter-rotate and cancel the scale so the text stays upright and
-        // readable at a constant size, like the reference-point labels.
-        ctx.save();
-        ctx.translate(start.x, start.y);
-        ctx.scale(1 / transform.scale, 1 / transform.scale);
-        ctx.rotate(-rotation);
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = GRID_LABEL_HALO;
-        ctx.strokeText(line.label, 4, 0);
-        ctx.fillStyle = GRID_LABEL_COLOR;
-        ctx.fillText(line.label, 4, 0);
-        ctx.restore();
+        const crossing = labelCrossing(line, kind, imageWidth, imageHeight, divisor, gap);
+        if (crossing) drawGraticuleLabel(ctx, line.label, crossing, scale, rotation);
       }
     };
     drawLabels('lat', latStep);
     drawLabels('lon', lonStep);
   }
-
-  ctx.restore();
 }
 
 export function drawUserMarker(ctx, position, geoTransform, transform, imageWidth, imageHeight) {

@@ -74,6 +74,13 @@
     <path d="M19 12H5" />
   {:else if name === 'check'}
     <path d="M20 6 9 17l-5-5" />
+  {:else if name === 'menu'}
+    <line x1="4" x2="20" y1="6" y2="6" />
+    <line x1="4" x2="20" y1="12" y2="12" />
+    <line x1="4" x2="20" y1="18" y2="18" />
+  {:else if name === 'x'}
+    <path d="M18 6 6 18" />
+    <path d="m6 6 12 12" />
   {:else if name === 'info'}
     <circle cx="12" cy="12" r="10" />
     <path d="M12 16v-4" />

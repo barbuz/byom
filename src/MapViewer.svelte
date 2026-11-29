@@ -56,6 +56,7 @@
 
 
   // UI state
+  let menuOpen = $state(false);
   let showingPoints = $state(false);
   let editingPoint = $state(null);
   let hoverPointIndex = $state(-1);
@@ -533,6 +534,23 @@
     scheduleRender();
   }
 
+  function toggleMenu() {
+    menuOpen = !menuOpen;
+  }
+
+  function closeMenu() {
+    menuOpen = false;
+  }
+
+  function handleMenuKeydown(event) {
+    if (event.key === 'Escape' && menuOpen) closeMenu();
+  }
+
+  function runMenuAction(action) {
+    menuOpen = false;
+    action();
+  }
+
   function isValidCoordinate(lat, lon) {
     return Number.isFinite(lat) && Number.isFinite(lon) &&
       lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180;
@@ -870,6 +888,8 @@
   let grid = $derived(buildGraticule(geoTransform, imageWidth, imageHeight));
 </script>
 
+<svelte:window onkeydown={handleMenuKeydown} />
+
 <div class="viewer-container">
   <UserPositionMarker
     bind:this={userPositionMarker}
@@ -893,44 +913,62 @@
     onmouseleave={handleMouseUp}
   ></canvas>
 
-  <div class="controls">
-    <button class="control-btn back-btn" onclick={goBack}>
-      <Icon name="arrow-left" size={14} />
-      Back
-    </button>
+  {#if menuOpen}
+    <div class="menu-backdrop" onclick={closeMenu} aria-hidden="true"></div>
+  {/if}
 
-    <button 
-      class="control-btn edit-points-btn {showingPoints ? 'active' : ''}" 
-      onclick={togglePoints}
-    >
-      <Icon name={showingPoints ? 'eye' : 'pencil'} size={14} />
-      Points ({referencePoints.length})
-    </button>
-
-    <button 
-      class="control-btn debug-btn {showingDebug ? 'active' : ''}" 
-      onclick={toggleDebug}
-    >
-      <Icon name="bug" size={14} />
-      Debug
-    </button>
-
+  <div class="menu-container">
     <button
-      class="control-btn grid-btn {showingGrid ? 'active' : ''}"
-      onclick={toggleGrid}
+      class="menu-btn {menuOpen ? 'active' : ''}"
+      onclick={toggleMenu}
+      aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+      aria-expanded={menuOpen}
+      title="Menu"
     >
-      <Icon name="grid" size={14} />
-      Grid
+      <Icon name={menuOpen ? 'x' : 'menu'} size={20} />
     </button>
 
-    <button
-      class="control-btn share-btn"
-      onclick={shareMap}
-      disabled={sharing}
-    >
-      <Icon name="share" size={14} />
-      Share
-    </button>
+    {#if menuOpen}
+      <div class="menu-panel">
+        <button class="menu-item" onclick={() => runMenuAction(goBack)}>
+          <Icon name="arrow-left" size={16} />
+          <span>Back</span>
+        </button>
+
+        <button
+          class="menu-item {showingPoints ? 'active' : ''}"
+          onclick={() => runMenuAction(togglePoints)}
+        >
+          <Icon name={showingPoints ? 'eye' : 'pencil'} size={16} />
+          <span>Points ({referencePoints.length})</span>
+        </button>
+
+        <button
+          class="menu-item {showingGrid ? 'active' : ''}"
+          onclick={() => runMenuAction(toggleGrid)}
+        >
+          <Icon name="grid" size={16} />
+          <span>Grid</span>
+        </button>
+
+        <button
+          class="menu-item {showingDebug ? 'active' : ''}"
+          onclick={() => runMenuAction(toggleDebug)}
+        >
+          <Icon name="bug" size={16} />
+          <span>Debug</span>
+        </button>
+
+        <button
+          class="menu-item"
+          onclick={() => runMenuAction(shareMap)}
+          disabled={sharing}
+        >
+          <Icon name="share" size={16} />
+          <span>Share</span>
+        </button>
+      </div>
+    {/if}
   </div>
 
   <button
@@ -965,54 +1003,48 @@
       <div class="points-hint">
         <Icon name="lightbulb" size={14} className="icon-inline" /> Tap or click a point to edit
       </div>
-      <div class="points-hint">
-        <Icon name="map-pin" size={14} className="icon-inline" /> Add points: tap or click on the map
-      </div>
+      {#if needsMorePoints}
+        <div class="points-hint">
+          <Icon name="map-pin" size={14} className="icon-inline" /> Add points: tap or click on the map
+        </div>
+      {/if}
       {#if geoTransformError}
         <div class="transform-status transform-error">
           <Icon name="alert" size={14} className="icon-inline" /> Georeference unavailable: {geoTransformError}
         </div>
-      {:else}
-        <div class="transform-status">
-          {#if referencePoints.length === 2}
-            <Icon name="check" size={14} className="icon-inline" /> Similarity transform
-          {:else if referencePoints.length === 3}
-            <Icon name="check" size={14} className="icon-inline" /> Affine transform ({referencePoints.length} points)
-          {:else}
-            <Icon name="check" size={14} className="icon-inline" /> Moving-least-squares warp ({referencePoints.length} points)
-          {/if}
-        </div>
-        {#if geoTransformNearCollinear}
-          <div class="transform-status transform-error">
-            <Icon name="alert" size={14} className="icon-inline" /> Nearly collinear reference points: spread them out across the map
-          </div>
-        {:else if geoTransformFolded}
-          <div class="transform-status transform-error">
-            <Icon name="alert" size={14} className="icon-inline" /> Folded map: a reference point is likely misplaced
-          </div>
-        {/if}
-      {/if}
-    </div>
-  {:else if !showingPoints}
-    <div class="points-info">
-      {#if geoTransformError}
-        <div class="points-hint hint-error">
-          <Icon name="alert" size={14} className="icon-inline" /> Georeference unavailable: {geoTransformError}
-        </div>
       {:else if geoTransformNearCollinear}
-        <div class="points-hint hint-error">
+        <div class="transform-status transform-error">
           <Icon name="alert" size={14} className="icon-inline" /> Nearly collinear reference points: spread them out across the map
         </div>
       {:else if geoTransformFolded}
-        <div class="points-hint hint-error">
+        <div class="transform-status transform-error">
           <Icon name="alert" size={14} className="icon-inline" /> Folded map: a reference point is likely misplaced
-        </div>
-      {:else}
-        <div class="points-hint">
-          <Icon name="map-pin" size={14} className="icon-inline" /> Add reference points: tap or click on the map
         </div>
       {/if}
     </div>
+
+  {:else if !showingPoints}
+    {#if geoTransformError || geoTransformNearCollinear || geoTransformFolded || needsMorePoints}
+      <div class="points-info">
+        {#if geoTransformError}
+          <div class="points-hint hint-error">
+            <Icon name="alert" size={14} className="icon-inline" /> Georeference unavailable: {geoTransformError}
+          </div>
+        {:else if geoTransformNearCollinear}
+          <div class="points-hint hint-error">
+            <Icon name="alert" size={14} className="icon-inline" /> Nearly collinear reference points: spread them out across the map
+          </div>
+        {:else if geoTransformFolded}
+          <div class="points-hint hint-error">
+            <Icon name="alert" size={14} className="icon-inline" /> Folded map: a reference point is likely misplaced
+          </div>
+        {:else}
+          <div class="points-hint">
+            <Icon name="map-pin" size={14} className="icon-inline" /> Add reference points: tap or click on the map
+          </div>
+        {/if}
+      </div>
+    {/if}
   {/if}
 
   {#if editingPoint}
