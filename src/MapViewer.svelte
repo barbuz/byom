@@ -869,7 +869,19 @@
   }
 
   let canSavePoint = $derived(pendingReferencePoint && selectedLon !== null && selectedLat !== null);
-  let needsMorePoints = $derived(referencePoints.length < 3);
+  // Two points are enough to fit the similarity model, so the add-point hint
+  // stops there rather than at the three-point affine threshold.
+  let needsMorePoints = $derived(referencePoints.length < 2);
+  // Input wording follows the primary pointer: a coarse pointer means touch.
+  const isTouchInput = (() => {
+    if (typeof window === 'undefined') return false;
+    if (typeof window.matchMedia === 'function') {
+      return window.matchMedia('(pointer: coarse)').matches;
+    }
+    return typeof navigator !== 'undefined' && (navigator.maxTouchPoints ?? 0) > 0;
+  })();
+  const pointerVerb = isTouchInput ? 'Tap' : 'Click';
+  const pointerVerbLower = pointerVerb.toLowerCase();
   let canCenterOnUser = $derived(Boolean(userPositionMarker?.userPosition && geoTransform));
   // A fitted map should not fold; if it does, a reference point is almost
   // certainly misplaced, so surface it as a likely error rather than rendering
@@ -930,11 +942,6 @@
 
     {#if menuOpen}
       <div class="menu-panel">
-        <button class="menu-item" onclick={() => runMenuAction(goBack)}>
-          <Icon name="arrow-left" size={16} />
-          <span>Back</span>
-        </button>
-
         <button
           class="menu-item {showingPoints ? 'active' : ''}"
           onclick={() => runMenuAction(togglePoints)}
@@ -965,7 +972,14 @@
           disabled={sharing}
         >
           <Icon name="share" size={16} />
-          <span>Share</span>
+          <span>Share map</span>
+        </button>
+
+        <div class="menu-divider"></div>
+
+        <button class="menu-item" onclick={() => runMenuAction(goBack)}>
+          <Icon name="arrow-left" size={16} />
+          <span>Exit</span>
         </button>
       </div>
     {/if}
@@ -1001,11 +1015,11 @@
   {#if showingPoints && referencePoints.length > 0}
     <div class="points-info">
       <div class="points-hint">
-        <Icon name="lightbulb" size={14} className="icon-inline" /> Tap or click a point to edit
+        <Icon name="lightbulb" size={14} className="icon-inline" /> {pointerVerb} a point to edit
       </div>
       {#if needsMorePoints}
         <div class="points-hint">
-          <Icon name="map-pin" size={14} className="icon-inline" /> Add points: tap or click on the map
+          <Icon name="map-pin" size={14} className="icon-inline" /> Add points: {pointerVerbLower} on the map
         </div>
       {/if}
       {#if geoTransformError}
@@ -1040,7 +1054,7 @@
           </div>
         {:else}
           <div class="points-hint">
-            <Icon name="map-pin" size={14} className="icon-inline" /> Add reference points: tap or click on the map
+            <Icon name="map-pin" size={14} className="icon-inline" /> Add reference points: {pointerVerbLower} on the map
           </div>
         {/if}
       </div>

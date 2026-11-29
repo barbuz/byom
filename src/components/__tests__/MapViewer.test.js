@@ -308,9 +308,11 @@ describe("MapViewer menu", () => {
     assert.ok(screen.getByRole("button", { name: /Center on me/ }));
 
     openMenu();
-    assert.ok(screen.getByRole("button", { name: /Debug/ }));
-    assert.ok(screen.getByRole("button", { name: /Share/ }));
-    assert.ok(screen.getByRole("button", { name: /Back/ }));
+    const items = Array.from(document.querySelectorAll(".menu-item"));
+    assert.deepEqual(
+      items.map((item) => item.textContent.trim()),
+      ["Points (0)", "Grid", "Debug", "Share map", "Exit"],
+    );
   });
 
   it("closes on Escape and on a backdrop tap", async () => {
@@ -916,32 +918,37 @@ describe("MapViewer point editing", () => {
 });
 
 describe("MapViewer hints", () => {
-  const THREE_POINTS = [
-    { id: 1, mapId: 1, u: 100 / IMAGE_DIVISOR, v: 100 / IMAGE_DIVISOR, lon: -74.0, lat: 40.0, accuracy: null },
-    { id: 2, mapId: 1, u: 700 / IMAGE_DIVISOR, v: 100 / IMAGE_DIVISOR, lon: -73.0, lat: 40.0, accuracy: null },
-    { id: 3, mapId: 1, u: 100 / IMAGE_DIVISOR, v: 500 / IMAGE_DIVISOR, lon: -74.0, lat: 39.0, accuracy: null },
-  ];
-
-  it("shows the add-points hint while fewer than three points exist", async () => {
-    getReferencePoints.mockResolvedValue(REF_POINTS);
+  it("shows the add-points hint with fewer than two points", async () => {
+    getReferencePoints.mockResolvedValue(REF_POINTS.slice(0, 1));
     await mountViewer();
-    await screen.findByText(/Add reference points: tap or click on the map/);
+    await screen.findByText(/Add reference points: click on the map/);
 
-    clickMenuItem(/Points \(2\)/);
+    clickMenuItem(/Points \(1\)/);
     await flushPromises();
-    await screen.findByText(/Add points: tap or click on the map/);
+    await screen.findByText(/Add points: click on the map/);
   });
 
-  it("hides the add-points hint once three points are placed", async () => {
-    getReferencePoints.mockResolvedValue(THREE_POINTS);
+  it("hides the add-points hint once two points are placed", async () => {
+    getReferencePoints.mockResolvedValue(REF_POINTS);
     await mountViewer();
     await sleep(30);
 
     assert.equal(screen.queryByText(/Add reference points/), null);
 
-    clickMenuItem(/Points \(3\)/);
+    clickMenuItem(/Points \(2\)/);
     await flushPromises();
-    assert.equal(screen.queryByText(/Add points: tap or click on the map/), null);
+    assert.equal(screen.queryByText(/Add points:/), null);
+  });
+
+  it("uses tap wording on a coarse pointer device", async () => {
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn(() => ({ matches: true }));
+    try {
+      await mountViewer();
+      await screen.findByText(/Add reference points: tap on the map/);
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
   });
 });
 
@@ -1012,8 +1019,8 @@ describe("MapViewer graticule", () => {
 
 describe("MapViewer sharing", () => {
   const shareButton = () => {
-    if (!screen.queryByRole("button", { name: /^Share$/ })) openMenu();
-    return screen.getByRole("button", { name: /^Share$/ });
+    if (!screen.queryByRole("button", { name: /^Share map$/ })) openMenu();
+    return screen.getByRole("button", { name: /^Share map$/ });
   };
 
   // A real Blob, so the archive can actually be built; the default test map has

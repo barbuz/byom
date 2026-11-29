@@ -94,6 +94,12 @@ canvas {
   color: var(--accent);
 }
 
+.menu-divider {
+  height: 1px;
+  margin: 0.25rem;
+  background: var(--line);
+}
+
 /* Locate control stays outside the menu: a familiar bottom-right icon-only
    button, so it is always one tap away and never buried in the action list. */
 .center-user-btn {
