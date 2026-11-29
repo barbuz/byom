@@ -101,7 +101,7 @@ function lastWatchId() {
 async function mountViewer() {
   const result = render(MapViewer, { props: { mapId: "1" } });
   await flushPromises();
-  return result.component;
+  return result;
 }
 
 function openMenu() {
@@ -394,16 +394,17 @@ describe("MapViewer GPS flows", () => {
    assert.equal(map.options.zoom, 10);
    });
 
-  it("uses GPS: starts a live watch with the expected options, and success enables Save", async () => {
+  it("uses the viewer's live watch and enables Save with the current fix", async () => {
     await mountViewer();
-    await openUseGps();
 
     const [watchId, watcher] = lastWatcher();
     assert.deepEqual(watcher.options, {
       enableHighAccuracy: true,
       timeout:  10000,
-      maximumAge:  0,
+      maximumAge:  1000,
     });
+
+    await openUseGps();
 
     const saveButton = screen.getByText("Save Point");
     assert.equal(saveButton.disabled, true);
@@ -415,6 +416,23 @@ describe("MapViewer GPS flows", () => {
     });
     await flushPromises();
 
+    assert.equal(saveButton.disabled, false);
+    await screen.findByText(/Live GPS location/);
+    await screen.findByText(/40.712800/);
+  });
+
+  it("uses the current position immediately when opening GPS", async () => {
+    await mountViewer();
+
+    globalThis.__geolocationTestUtil.emitWatchPosition(lastWatchId(), {
+      latitude:  40.7128,
+      longitude: -74.0060,
+      accuracy:  10,
+    });
+    await flushPromises();
+
+    await openUseGps();
+    const saveButton = screen.getByText("Save Point");
     assert.equal(saveButton.disabled, false);
     await screen.findByText(/Live GPS location/);
     await screen.findByText(/40.712800/);
@@ -452,11 +470,19 @@ describe("MapViewer GPS flows", () => {
     assert.equal(args.accuracy, 6);
   });
 
-  it("stops the GPS watch and clears the selection when leaving the GPS method", async () => {
+  it("clears the viewer's watch on destroy", async () => {
+    const result = await mountViewer();
+    assert.equal(globalThis.__geolocationTestUtil.getWatchers().size, 1);
+
+    result.unmount();
+    assert.equal(globalThis.__geolocationTestUtil.getWatchers().size, 0);
+  });
+
+  it("keeps one watch and clears the selection when leaving the GPS method", async () => {
     await mountViewer();
     assert.equal(globalThis.__geolocationTestUtil.getWatchers().size, 1);
     await openUseGps();
-    assert.equal(globalThis.__geolocationTestUtil.getWatchers().size, 2);
+    assert.equal(globalThis.__geolocationTestUtil.getWatchers().size, 1);
 
     globalThis.__geolocationTestUtil.emitWatchPosition(lastWatchId(), {
       latitude:  40.7128,
@@ -521,7 +547,6 @@ describe("MapViewer GPS flows", () => {
   });
 
   it("reports when geolocation is unsupported", async () => {
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     const geo = navigator.geolocation;
     delete navigator.geolocation;
 
@@ -531,7 +556,6 @@ describe("MapViewer GPS flows", () => {
       await screen.findByText("Geolocation not supported");
     } finally {
       navigator.geolocation = geo;
-      warnSpy.mockRestore();
     }
   });
 

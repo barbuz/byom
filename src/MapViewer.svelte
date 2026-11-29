@@ -69,9 +69,9 @@
   let coordinateMethod = $state(null);
   let manualLat = $state('');
   let manualLon = $state('');
-  let gpsPosition = $state(null);
-  let gpsError = $state(null);
-  let gpsWatch = null;
+  let userPosition = $state(null);
+  let userPositionError = $state(null);
+  let userPositionWatch = null;
   let selectedLon = $state(null);
   let selectedLat = $state(null);
   let selectedAccuracy = $state(null);
@@ -89,6 +89,7 @@
   // the async body cannot supply the dependency.
   $effect(() => {
     const id = mapId;
+    startUserPositionWatch();
     (async () => {
       // setupCanvas reads imageUrl, which loadMapData resolves asynchronously;
       // awaiting here keeps the image source from being set to null.
@@ -98,7 +99,7 @@
     window.addEventListener('resize', handleResize);
 
     return () => {
-      stopGpsWatch();
+      stopUserPositionWatch();
       if (imageUrl) {
         URL.revokeObjectURL(imageUrl);
       }
@@ -109,7 +110,15 @@
     };
   });
 
-
+  // The add-point GPS method reads the viewer's single position watch rather
+  // than starting another one. Keep the pending point's coordinates in step
+  // with each fix until Save Point is tapped.
+  $effect(() => {
+    if (coordinateMethod !== 'gps' || !userPosition) return;
+    selectedLat = userPosition.latitude;
+    selectedLon = userPosition.longitude;
+    selectedAccuracy = userPosition.accuracy;
+  });
 
   async function loadMapData(id = mapId) {
     try {
@@ -504,7 +513,7 @@
   }
 
   function centerOnUser() {
-    const position = userPositionMarker?.userPosition;
+    const position = userPosition;
     if (!position || !geoTransform) return;
 
     let imageCoords;
@@ -648,12 +657,9 @@
     selectedLat = null;
     selectedLon = null;
     selectedAccuracy = null;
-    gpsPosition = null;
-    gpsError = null;
   }
 
   function showCoordinateSelection() {
-    stopGpsWatch();
     showingCoordinateSelection = true;
     coordinateMethod = null;
     resetCoordinateSelection();
@@ -662,61 +668,50 @@
   }
 
   function hideCoordinateSelection() {
-    stopGpsWatch();
     showingCoordinateSelection = false;
     pendingReferencePoint = null;
     scheduleRender();
   }
 
   function chooseDifferentMethod() {
-    stopGpsWatch();
     coordinateMethod = null;
     resetCoordinateSelection();
   }
 
   function selectCoordinateMethod(method) {
-    stopGpsWatch();
     coordinateMethod = method;
     resetCoordinateSelection();
 
-    if (method === 'gps') {
-      startGpsWatch();
-    } else if (method === 'map') {
+    if (method === 'map') {
       setTimeout(() => initMap(), 100);
     }
   }
 
-  function stopGpsWatch() {
-    if (gpsWatch) {
-      gpsWatch.stop();
-      gpsWatch = null;
+  function stopUserPositionWatch() {
+    if (userPositionWatch) {
+      userPositionWatch.stop();
+      userPositionWatch = null;
     }
   }
 
-  function startGpsWatch() {
-    stopGpsWatch();
-    resetCoordinateSelection();
+  function startUserPositionWatch() {
+    stopUserPositionWatch();
+    userPositionError = null;
 
     if (!navigator.geolocation) {
-      gpsError = 'Geolocation not supported';
+      userPositionError = 'Geolocation not supported';
       return;
     }
 
-    gpsWatch = createPositionWatch({
+    userPositionWatch = createPositionWatch({
       onChange: (position) => {
-        gpsPosition = {
-          lat: position.latitude,
-          lon: position.longitude,
-          accuracy: position.accuracy,
-        };
-        selectedLat = position.latitude;
-        selectedLon = position.longitude;
-        selectedAccuracy = position.accuracy;
+        userPosition = position;
+        userPositionError = null;
+        scheduleRender();
       },
       onError: (error) => {
-        gpsError = `GPS error: ${error.message}`;
+        userPositionError = `GPS error: ${error.message}`;
       },
-      options: { maximumAge: 0 },
     });
   }
 
@@ -790,9 +785,9 @@
       } else {
         initialZoom = 14; // Tiny area (building level)
       }
-    } else if (userPositionMarker?.userPosition) {
+    } else if (userPosition) {
       // Use current GPS location
-      initialCenter = [userPositionMarker.userPosition.longitude, userPositionMarker.userPosition.latitude];
+      initialCenter = [userPosition.longitude, userPosition.latitude];
       initialZoom = 14; // Street level zoom for GPS location
     }
 
@@ -841,7 +836,7 @@
     });
 
     // Fallback: try to get user's location if we still don't have a good center
-    if (referencePoints.length === 0 && !userPositionMarker?.userPosition && navigator.geolocation) {
+    if (referencePoints.length === 0 && !userPosition && navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         (position) => {
           osmMap.setCenter([position.coords.longitude, position.coords.latitude]);
@@ -909,7 +904,7 @@
   })();
   const pointerVerb = isTouchInput ? 'Tap' : 'Click';
   const pointerVerbLower = pointerVerb.toLowerCase();
-  let canCenterOnUser = $derived(Boolean(userPositionMarker?.userPosition && geoTransform));
+  let canCenterOnUser = $derived(Boolean(userPosition && geoTransform));
   // A fitted map should not fold; if it does, a reference point is almost
   // certainly misplaced, so surface it as a likely error rather than rendering
   // a silently distorted map. The matrix models (2–4 points) and the MLS warp
@@ -932,11 +927,11 @@
 <div class="viewer-container">
   <UserPositionMarker
     bind:this={userPositionMarker}
+    position={userPosition}
     {geoTransform}
     {transform}
     {imageWidth}
     {imageHeight}
-    scheduleRender={scheduleRender}
   />
   
   <canvas
@@ -1143,22 +1138,22 @@
         
         <div class="debug-section">
           <h3>Current GPS Position</h3>
-          {#if userPositionMarker?.userPosition}
+          {#if userPosition}
             <div class="debug-info">
               <div class="info-row">
                 <strong>Latitude:</strong>
-                <span>{userPositionMarker.userPosition.latitude.toFixed(6)}</span>
+                <span>{userPosition.latitude.toFixed(6)}</span>
               </div>
               <div class="info-row">
                 <strong>Longitude:</strong>
-                <span>{userPositionMarker.userPosition.longitude.toFixed(6)}</span>
+                <span>{userPosition.longitude.toFixed(6)}</span>
               </div>
               <div class="info-row">
                 <strong>Accuracy:</strong>
-                <span>{userPositionMarker.userPosition.accuracy?.toFixed(0)}m</span>
+                <span>{userPosition.accuracy?.toFixed(0)}m</span>
               </div>
               {#if geoTransform}
-                {@const imgCoords = geoToUV(userPositionMarker.userPosition.longitude, userPositionMarker.userPosition.latitude, geoTransform)}
+                {@const imgCoords = geoToUV(userPosition.longitude, userPosition.latitude, geoTransform)}
                 <div class="info-row">
                   <strong>Image Coordinates:</strong>
                   <span>({imgCoords.u.toFixed(3)}, {imgCoords.v.toFixed(3)})</span>
@@ -1320,25 +1315,25 @@
           </div>
         {:else if coordinateMethod === 'gps'}
           <div class="coordinate-input">
-            {#if gpsPosition}
+            {#if userPosition}
               <div class="success-message">
-                <Icon name={gpsError ? 'alert' : 'crosshair'} size={15} className="icon-inline" />
-                {gpsError ? 'Last GPS location' : 'Live GPS location'}
+                <Icon name={userPositionError ? 'alert' : 'crosshair'} size={15} className="icon-inline" />
+                {userPositionError ? 'Last GPS location' : 'Live GPS location'}
                 <div class="coords-display">
-                  Lat: {gpsPosition.lat.toFixed(6)}<br>
-                  Lon: {gpsPosition.lon.toFixed(6)}
-                  {#if gpsPosition.accuracy}
+                  Lat: {userPosition.latitude.toFixed(6)}<br>
+                  Lon: {userPosition.longitude.toFixed(6)}
+                  {#if userPosition.accuracy}
                     <br>
-                    Accuracy: ±{gpsPosition.accuracy.toFixed(0)}m
+                    Accuracy: ±{userPosition.accuracy.toFixed(0)}m
                   {/if}
                 </div>
               </div>
-            {:else if !gpsError}
+            {:else if !userPositionError}
               <div class="loading-message"><Icon name="loader" size={18} /> Getting GPS location...</div>
             {/if}
-            {#if gpsError}
-              <div class="error-message">{gpsError}</div>
-              <button class="btn btn-secondary" onclick={startGpsWatch}>Try Again</button>
+            {#if userPositionError}
+              <div class="error-message">{userPositionError}</div>
+              <button class="btn btn-secondary" onclick={startUserPositionWatch}>Try Again</button>
             {/if}
             <button class="btn btn-secondary" onclick={chooseDifferentMethod}>
               Choose Different Method

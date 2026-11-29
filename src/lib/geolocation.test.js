@@ -19,7 +19,7 @@ describe('createPositionWatch', () => {
     expect(watchIds()).toHaveLength(1);
     expect(firstWatcher()[1].options).toEqual({
       enableHighAccuracy: true,
-      maximumAge: 5000,
+      maximumAge: 1000,
       timeout: 10000,
     });
     watch.stop();
@@ -73,16 +73,6 @@ describe('createPositionWatch', () => {
     expect(errorSpy).not.toHaveBeenCalled();
     watch.stop();
     errorSpy.mockRestore();
-  });
-
-  it('merges option overrides into the watch options', () => {
-    const watch = createPositionWatch({ options: { maximumAge: 0 } });
-    expect(firstWatcher()[1].options).toEqual({
-      enableHighAccuracy: true,
-      maximumAge: 0,
-      timeout: 10000,
-    });
-    watch.stop();
   });
 
   it('clears the watch on stop', () => {
