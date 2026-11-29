@@ -858,6 +858,10 @@
   // a silently distorted map. The matrix models (2–4 points) and the MLS warp
   // (5+) share this one test, and the same wording.
   let geoTransformFolded = $derived(Boolean(geoTransform?.isFolded()));
+  // A near-collinear layout can flip the affine determinant on a few metres of
+  // GPS or click error, so the fold message would blame a point when the
+  // layout is the real cause. Prefer the layout diagnosis when both apply.
+  let geoTransformNearCollinear = $derived(Boolean(geoTransform?.isNearCollinear?.()));
 
   // The fine graticule is derived from the georeference and the image
   // dimensions, so it is rebuilt only when those change (loading a map, editing
@@ -978,7 +982,11 @@
             <Icon name="check" size={14} className="icon-inline" /> Moving-least-squares warp ({referencePoints.length} points)
           {/if}
         </div>
-        {#if geoTransformFolded}
+        {#if geoTransformNearCollinear}
+          <div class="transform-status transform-error">
+            <Icon name="alert" size={14} className="icon-inline" /> Nearly collinear reference points: spread them out across the map
+          </div>
+        {:else if geoTransformFolded}
           <div class="transform-status transform-error">
             <Icon name="alert" size={14} className="icon-inline" /> Folded map: a reference point is likely misplaced
           </div>
@@ -990,6 +998,10 @@
       {#if geoTransformError}
         <div class="points-hint hint-error">
           <Icon name="alert" size={14} className="icon-inline" /> Georeference unavailable: {geoTransformError}
+        </div>
+      {:else if geoTransformNearCollinear}
+        <div class="points-hint hint-error">
+          <Icon name="alert" size={14} className="icon-inline" /> Nearly collinear reference points: spread them out across the map
         </div>
       {:else if geoTransformFolded}
         <div class="points-hint hint-error">
@@ -1095,6 +1107,26 @@
               <span>{geoTransform?.type || 'None'}</span>
             </div>
             {#if geoTransform}
+              <div class="info-row">
+                <strong>Near-collinear:</strong>
+                <span>
+                  {#if geoTransformNearCollinear}
+                    <Icon name="alert" size={14} className="icon-inline" /> Yes (spread reference points out)
+                  {:else}
+                    No
+                  {/if}
+                </span>
+              </div>
+              <div class="info-row">
+                <strong>Layout margin:</strong>
+                <span>
+                  {#if geoTransform.layout?.groundMarginSigma != null}
+                    {geoTransform.layout.groundMarginSigma.toFixed(1)}σ (GPS)
+                  {:else}
+                    n/a
+                  {/if}
+                </span>
+              </div>
               <div class="info-row">
                 <strong>Folded:</strong>
                 <span>

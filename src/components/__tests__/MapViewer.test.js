@@ -695,6 +695,55 @@ describe("MapViewer folded map warning", () => {
   });
 });
 
+describe("MapViewer near-collinear reference points", () => {
+  // The reported three-point layout: P2 sits only a few metres off the P1-P3
+  // line, so the affine determinant flips and the old UI said "Folded map".
+  // The layout is the real cause, so the layout warning must replace it.
+  const NEAR_COLLINEAR = [
+    { id: 1, mapId: 1, u: 0.492, v: 0.559, lon: 15.964918, lat: 43.801858, accuracy: 25 },
+    { id: 2, mapId: 1, u: 0.444, v: 0.333, lon: 15.965960, lat: 43.803902, accuracy: 13 },
+    { id: 3, mapId: 1, u: 0.408, v: 0.104, lon: 15.966470, lat: 43.805750, accuracy: 6 },
+  ];
+  const FOURTH = {
+    id: 4, mapId: 1, u: 0.240, v: 0.228,
+    lon: 15.964809, lat: 43.805505, accuracy: 9,
+  };
+
+  it("warns about near-collinear points instead of a folded map", async () => {
+    getReferencePoints.mockResolvedValue(NEAR_COLLINEAR);
+    await mountViewer();
+    await sleep(30);
+
+    await screen.findByText(/Nearly collinear reference points/);
+
+    // The points panel offers the same diagnosis.
+    fireEvent.click(screen.getByText(/Points \(3\)/));
+    await flushPromises();
+    await screen.findByText(/Affine transform/);
+    await screen.findByText(/Nearly collinear reference points/);
+    assert.equal(screen.queryByText(/Folded map/), null);
+
+    // The debug modal still reports the raw fold state and the GPS margin.
+    fireEvent.click(screen.getByText(/Debug/));
+    await screen.findByText(/Near-collinear:/);
+    await screen.findByText(/1\.0σ/);
+    await screen.findByText(/Folded:/);
+  });
+
+  it("clears the warning when a fourth point breaks the line", async () => {
+    getReferencePoints.mockResolvedValue([...NEAR_COLLINEAR, FOURTH]);
+    await mountViewer();
+    await sleep(30);
+
+    assert.equal(screen.queryByText(/Nearly collinear reference points/), null);
+    assert.equal(screen.queryByText(/Folded map/), null);
+
+    fireEvent.click(screen.getByText(/Points \(4\)/));
+    await flushPromises();
+    await screen.findByText(/Moving-least-squares warp \(4 points\)/);
+  });
+});
+
 describe("MapViewer moving-least-squares warp", () => {
   // Five points take the MLS path. A uniform ground grid mapped to a
   // north-up image; swapping two ground positions folds the local warp.

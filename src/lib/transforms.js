@@ -50,6 +50,16 @@ const FOLD_GRID_SIZE = 48;
 const FOLD_GRID_PADDING = 0.1;
 const FOLD_STEP = 1e-3;
 
+// A layout is flagged when its minor/major variance ratio is under
+// NEAR_COLLINEAR_RATIO (a shape floor that always applies), or when its
+// orientation is under NEAR_COLLINEAR_SIGMA standard deviations from collinear
+// given the reported GPS accuracies (a signal-to-noise test, used when every
+// point has an accuracy). The ratio is scale-free: 0 on a line, 1 for an
+// isotropic cloud. This is a user-facing warning, not the affine fitter's
+// singularity guard, which uses a much smaller 1e-4 on det/trace².
+const NEAR_COLLINEAR_RATIO = 0.01;
+const NEAR_COLLINEAR_SIGMA = 3;
+
 /**
  * Metres spanned by one degree of longitude at the given latitude.
  * @param {number} lat
@@ -281,6 +291,157 @@ function assertFinitePoints(points) {
       throw new Error('Reference points must have finite coordinates');
     }
   }
+}
+
+/**
+ * Eigenvalues of the centred 2D scatter matrix of a point cloud. `minor` is
+ * the variance perpendicular to the best-fit line; `major` is the variance
+ * along it. Both are zero for coincident points.
+ * @param {Array<{x: number, y: number}>} points
+ * @returns {{minor: number, major: number}}
+ */
+function scatterEigenvalues(points) {
+  const count = points.length;
+  let xBar = 0;
+  let yBar = 0;
+  for (const point of points) {
+    xBar += point.x;
+    yBar += point.y;
+  }
+  xBar /= count;
+  yBar /= count;
+
+  let sxx = 0;
+  let sxy = 0;
+  let syy = 0;
+  for (const point of points) {
+    const dx = point.x - xBar;
+    const dy = point.y - yBar;
+    sxx += dx * dx;
+    sxy += dx * dy;
+    syy += dy * dy;
+  }
+
+  const trace = sxx + syy;
+  const det = sxx * syy - sxy * sxy;
+  // A tiny negative discriminant is rounding noise on a nearly collinear set.
+  const discriminant = Math.sqrt(Math.max(0, (trace * trace) / 4 - det));
+  return {
+    minor: Math.max(0, trace / 2 - discriminant),
+    major: trace / 2 + discriminant,
+  };
+}
+
+/**
+ * Minor/major variance ratio of a 2D point cloud about its centroid. Zero when
+ * the points are collinear, 1 for an isotropic cloud.
+ * @param {Array<{x: number, y: number}>} points
+ * @returns {number}
+ */
+function minorToMajorSpread(points) {
+  const { minor, major } = scatterEigenvalues(points);
+  return major > 0 ? minor / major : 0;
+}
+
+/**
+ * How many standard deviations of point uncertainty separate the layout's
+ * orientation from collinear. For exactly three points this is the triangle
+ * area divided by its propagated standard deviation, which is the direct test
+ * of whether the affine determinant's sign is meaningful. For 4+ points there
+ * is no single triangle, so it is the cloud's thin-direction standard
+ * deviation over the RMS reported accuracy.
+ *
+ * Returns null when any accuracy is missing or every accuracy is zero, so the
+ * caller falls back to the geometric ratio. A missing accuracy must not make
+ * the layout look more certain than it is.
+ * @param {Array} points - [{accuracy}, ...]
+ * @param {Array<{x: number, y: number}>} ground - Points in the metric plane
+ * @returns {number|null}
+ */
+function accuracyMarginSigma(points, ground) {
+  const sigmas = points.map((point) =>
+    Number.isFinite(point.accuracy) ? Math.abs(point.accuracy) : null
+  );
+  if (sigmas.some((sigma) => sigma === null)) {
+    return null;
+  }
+
+  if (points.length === 3) {
+    const [p1, p2, p3] = ground;
+    const edge12 = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+    const edge23 = Math.hypot(p3.x - p2.x, p3.y - p2.y);
+    const edge31 = Math.hypot(p1.x - p3.x, p1.y - p3.y);
+    const area = Math.abs(
+      (p2.x - p1.x) * (p3.y - p1.y) - (p2.y - p1.y) * (p3.x - p1.x)
+    ) / 2;
+    const sigmaArea = Math.hypot(
+      edge23 * sigmas[0],
+      edge31 * sigmas[1],
+      edge12 * sigmas[2]
+    ) / 2;
+    return sigmaArea > 0 ? area / sigmaArea : null;
+  }
+
+  const rms = Math.sqrt(
+    sigmas.reduce((sum, sigma) => sum + sigma * sigma, 0) / sigmas.length
+  );
+  if (!(rms > 0)) {
+    return null;
+  }
+  // `minor` is a scatter sum; divide by the count for the per-point variance.
+  return Math.sqrt(scatterEigenvalues(ground).minor / ground.length) / rms;
+}
+
+/**
+ * Conditioning of the reference-point layout, in both the image and the ground
+ * planes. A near-collinear layout makes an affine fit fragile: a few metres of
+ * GPS or click error can flip the determinant sign, so the fold warning can
+ * blame a reference point when the layout is the real cause. A thin layout in
+ * either plane also makes the image-to-ground affine badly conditioned, so the
+ * warning uses the worse of the two ratios.
+ *
+ * The geometric ratio is a scale-free floor that works even when accuracies are
+ * missing. When every point reports an accuracy, a second, signal-to-noise
+ * test also flags a layout whose orientation is under a few standard
+ * deviations from collinear; that catches a layout that is not thin as a
+ * percentage of the map but is still ambiguous at the fix quality.
+ *
+ * Two points always lie on a line, but a similarity is fully determined by
+ * them, so the check applies only to 3+ points.
+ * @param {Array} points - [{u, v, lon, lat, accuracy?}, ...]
+ * @returns {{nearCollinear: boolean, imageMinorToMajor: number|null,
+ *   groundMinorToMajor: number|null, groundMarginSigma: number|null}}
+ */
+export function computeReferenceLayout(points) {
+  if (!points || points.length < 3) {
+    return {
+      nearCollinear: false,
+      imageMinorToMajor: null,
+      groundMinorToMajor: null,
+      groundMarginSigma: null,
+    };
+  }
+  assertFinitePoints(points);
+
+  const origin = planeOrigin(points);
+  const image = points.map(({ u, v }) => imageFramePoint(u, v));
+  const ground = points.map((point) => {
+    const { east, north } = lonLatToLocalMeters(
+      point.lon, point.lat, origin.lon0, origin.lat0
+    );
+    return { x: east, y: north };
+  });
+  const imageMinorToMajor = minorToMajorSpread(image);
+  const groundMinorToMajor = minorToMajorSpread(ground);
+  const groundMarginSigma = accuracyMarginSigma(points, ground);
+  return {
+    nearCollinear:
+      Math.min(imageMinorToMajor, groundMinorToMajor) < NEAR_COLLINEAR_RATIO ||
+      (groundMarginSigma !== null && groundMarginSigma < NEAR_COLLINEAR_SIGMA),
+    imageMinorToMajor,
+    groundMinorToMajor,
+    groundMarginSigma,
+  };
 }
 
 /**
@@ -1028,9 +1189,10 @@ export function computeFoldState(geoToUV, points, lon0, lat0, grid = FOLD_GRID_S
  * matrix implementation and `extentTransform` is the model itself. Kept
  * internal to `createGeoreference`, which is the public entry point.
  * @param {Object} transform - {m, type, lon0, lat0}
+ * @param {Object} layout - Result of `computeReferenceLayout`
  * @returns {Object} Georeference
  */
-function createMatrixGeoreference(transform) {
+function createMatrixGeoreference(transform, layout) {
   return {
     type: transform.type,
     lon0: transform.lon0,
@@ -1038,9 +1200,11 @@ function createMatrixGeoreference(transform) {
     geoToUV: (lon, lat) => matrixGeoToUV(lon, lat, transform),
     uvToGeo: (u, v) => matrixUVToGeo(u, v, transform),
     extentTransform: transform,
+    layout,
     // A matrix warp has a constant determinant, so the fold test degenerates
     // to the existing mirrored check.
     isFolded: () => transformIsMirrored(transform),
+    isNearCollinear: () => layout.nearCollinear,
   };
 }
 
@@ -1066,8 +1230,10 @@ export function createGeoreference(referencePoints) {
     return null;
   }
 
+  const layout = computeReferenceLayout(referencePoints);
+
   if (referencePoints.length < 4) {
-    return createMatrixGeoreference(calculateTransform(referencePoints));
+    return createMatrixGeoreference(calculateTransform(referencePoints), layout);
   }
 
   const origin = planeOrigin(referencePoints);
@@ -1089,6 +1255,8 @@ export function createGeoreference(referencePoints) {
     geoToUV: warp.geoToUV,
     uvToGeo: warp.uvToGeo,
     extentTransform,
+    layout,
     isFolded: () => foldState.folded,
+    isNearCollinear: () => layout.nearCollinear,
   };
 }
