@@ -22,9 +22,13 @@ const WATCH_OPTIONS = {
  * @param {Object} handlers
  * @param {(position: {latitude: number, longitude: number, accuracy: number}) => void} [handlers.onChange]
  *   Called with each fix.
+ * @param {(error: GeolocationPositionError) => void} [handlers.onError]
+ *   Called with watch errors. Without it, errors are logged.
+ * @param {PositionOptions} [handlers.options]
+ *   Overrides for the default watch options.
  * @returns {{stop: () => void}} Handle whose `stop` clears the watch.
  */
-export function createPositionWatch({ onChange } = {}) {
+export function createPositionWatch({ onChange, onError, options } = {}) {
   if (!navigator.geolocation) {
     console.warn('Geolocation not supported');
     return { stop() {} };
@@ -41,9 +45,13 @@ export function createPositionWatch({ onChange } = {}) {
       }
     },
     (error) => {
-      console.error('GPS error:', error);
+      if (onError) {
+        onError(error);
+      } else {
+        console.error('GPS error:', error);
+      }
     },
-    WATCH_OPTIONS,
+    { ...WATCH_OPTIONS, ...options },
   );
 
   return {

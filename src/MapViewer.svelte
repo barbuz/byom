@@ -5,6 +5,7 @@
   import { buildGraticule } from './lib/grid.js';
   import { drawGraticule, drawPendingPoint, drawReferencePoints } from './lib/draw.js';
   import { buildMapArchive, suggestedArchiveName, ARCHIVE_MIME } from './lib/mapArchive.js';
+  import { createPositionWatch } from './lib/geolocation.js';
   import UserPositionMarker from './components/UserPositionMarker.svelte';
   import Icon from './lib/Icon.svelte';
   import './styles/MapViewer.css';
@@ -70,6 +71,7 @@
   let manualLon = $state('');
   let gpsPosition = $state(null);
   let gpsError = $state(null);
+  let gpsWatch = null;
   let selectedLon = $state(null);
   let selectedLat = $state(null);
   let selectedAccuracy = $state(null);
@@ -96,6 +98,7 @@
     window.addEventListener('resize', handleResize);
 
     return () => {
+      stopGpsWatch();
       if (imageUrl) {
         URL.revokeObjectURL(imageUrl);
       }
@@ -641,62 +644,80 @@
     scheduleRender();
   }
 
-  function showCoordinateSelection() {
-    showingCoordinateSelection = true;
-    coordinateMethod = null;
-    selectedLon = null;
+  function resetCoordinateSelection() {
     selectedLat = null;
+    selectedLon = null;
     selectedAccuracy = null;
-    manualLat = '';
-    manualLon = '';
     gpsPosition = null;
     gpsError = null;
   }
 
+  function showCoordinateSelection() {
+    stopGpsWatch();
+    showingCoordinateSelection = true;
+    coordinateMethod = null;
+    resetCoordinateSelection();
+    manualLat = '';
+    manualLon = '';
+  }
+
   function hideCoordinateSelection() {
+    stopGpsWatch();
     showingCoordinateSelection = false;
     pendingReferencePoint = null;
     scheduleRender();
   }
 
+  function chooseDifferentMethod() {
+    stopGpsWatch();
+    coordinateMethod = null;
+    resetCoordinateSelection();
+  }
+
   function selectCoordinateMethod(method) {
+    stopGpsWatch();
     coordinateMethod = method;
-    
+    resetCoordinateSelection();
+
     if (method === 'gps') {
-      getCurrentGPS();
+      startGpsWatch();
     } else if (method === 'map') {
       setTimeout(() => initMap(), 100);
     }
   }
 
-  function getCurrentGPS() {
-    gpsError = null;
-    
+  function stopGpsWatch() {
+    if (gpsWatch) {
+      gpsWatch.stop();
+      gpsWatch = null;
+    }
+  }
+
+  function startGpsWatch() {
+    stopGpsWatch();
+    resetCoordinateSelection();
+
     if (!navigator.geolocation) {
       gpsError = 'Geolocation not supported';
       return;
     }
 
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
+    gpsWatch = createPositionWatch({
+      onChange: (position) => {
         gpsPosition = {
-          lat: position.coords.latitude,
-          lon: position.coords.longitude,
-          accuracy: position.coords.accuracy,
+          lat: position.latitude,
+          lon: position.longitude,
+          accuracy: position.accuracy,
         };
-        selectedLat = gpsPosition.lat;
-        selectedLon = gpsPosition.lon;
-        selectedAccuracy = gpsPosition.accuracy;
+        selectedLat = position.latitude;
+        selectedLon = position.longitude;
+        selectedAccuracy = position.accuracy;
       },
-      (error) => {
+      onError: (error) => {
         gpsError = `GPS error: ${error.message}`;
       },
-      {
-        enableHighAccuracy: true,
-        timeout: 10000,
-        maximumAge: 0,
-      }
-    );
+      options: { maximumAge: 0 },
+    });
   }
 
   function useManualCoordinates() {
@@ -836,11 +857,17 @@
   async function saveReferencePoint() {
     if (!pendingReferencePoint || selectedLon === null || selectedLat === null) return;
 
+    // Capture the fix shown when Save was tapped: the GPS watch may deliver
+    // another position while the async save is in flight.
+    const lon = selectedLon;
+    const lat = selectedLat;
+    const accuracy = selectedAccuracy;
+
     // Refuse a point that would leave the map without a valid georeference,
     // rather than persisting a set that renders the map unusable.
     const candidate = [
       ...referencePoints,
-      { u: pendingReferencePoint.u, v: pendingReferencePoint.v, lon: selectedLon, lat: selectedLat },
+      { u: pendingReferencePoint.u, v: pendingReferencePoint.v, lon, lat },
     ];
     const transformError = transformErrorFor(candidate);
     if (transformError) {
@@ -854,9 +881,9 @@
         mapId: parseInt(mapId),
         u: pendingReferencePoint.u,
         v: pendingReferencePoint.v,
-        lon: selectedLon,
-        lat: selectedLat,
-        accuracy: selectedAccuracy,
+        lon,
+        lat,
+        accuracy,
       });
 
       hideCoordinateSelection();
@@ -1293,12 +1320,10 @@
           </div>
         {:else if coordinateMethod === 'gps'}
           <div class="coordinate-input">
-            {#if gpsError}
-              <div class="error-message">{gpsError}</div>
-              <button class="btn btn-secondary" onclick={getCurrentGPS}>Try Again</button>
-            {:else if gpsPosition}
+            {#if gpsPosition}
               <div class="success-message">
-                <Icon name="check" size={15} className="icon-inline" /> GPS location acquired
+                <Icon name={gpsError ? 'alert' : 'crosshair'} size={15} className="icon-inline" />
+                {gpsError ? 'Last GPS location' : 'Live GPS location'}
                 <div class="coords-display">
                   Lat: {gpsPosition.lat.toFixed(6)}<br>
                   Lon: {gpsPosition.lon.toFixed(6)}
@@ -1308,10 +1333,14 @@
                   {/if}
                 </div>
               </div>
-            {:else}
+            {:else if !gpsError}
               <div class="loading-message"><Icon name="loader" size={18} /> Getting GPS location...</div>
             {/if}
-            <button class="btn btn-secondary" onclick={() => coordinateMethod = null}>
+            {#if gpsError}
+              <div class="error-message">{gpsError}</div>
+              <button class="btn btn-secondary" onclick={startGpsWatch}>Try Again</button>
+            {/if}
+            <button class="btn btn-secondary" onclick={chooseDifferentMethod}>
               Choose Different Method
             </button>
           </div>
@@ -1340,7 +1369,7 @@
             <button class="btn btn-primary" onclick={useManualCoordinates}>
               Use These Coordinates
             </button>
-            <button class="btn btn-secondary" onclick={() => coordinateMethod = null}>
+            <button class="btn btn-secondary" onclick={chooseDifferentMethod}>
               Choose Different Method
             </button>
           </div>
@@ -1353,7 +1382,7 @@
                 Selected: {selectedLat.toFixed(6)}, {selectedLon.toFixed(6)}
               </div>
             {/if}
-            <button class="btn btn-secondary" onclick={() => coordinateMethod = null}>
+            <button class="btn btn-secondary" onclick={chooseDifferentMethod}>
               Choose Different Method
             </button>
           </div>

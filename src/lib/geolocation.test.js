@@ -64,6 +64,27 @@ describe('createPositionWatch', () => {
     errorSpy.mockRestore();
   });
 
+  it('reports watch errors through onError when provided', () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const onError = vi.fn();
+    const watch = createPositionWatch({ onError });
+    globalThis.__geolocationTestUtil.emitWatchError(watchIds()[0], 'denied');
+    expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: 'denied' }));
+    expect(errorSpy).not.toHaveBeenCalled();
+    watch.stop();
+    errorSpy.mockRestore();
+  });
+
+  it('merges option overrides into the watch options', () => {
+    const watch = createPositionWatch({ options: { maximumAge: 0 } });
+    expect(firstWatcher()[1].options).toEqual({
+      enableHighAccuracy: true,
+      maximumAge: 0,
+      timeout: 10000,
+    });
+    watch.stop();
+  });
+
   it('clears the watch on stop', () => {
     const watch = createPositionWatch({});
     expect(watchIds()).toHaveLength(1);

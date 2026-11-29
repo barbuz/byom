@@ -89,6 +89,15 @@ function firstWatchId() {
   return id;
 }
 
+function lastWatcher() {
+  const entries = [...globalThis.__geolocationTestUtil.getWatchers().entries()];
+  return entries[entries.length - 1];
+}
+
+function lastWatchId() {
+  return lastWatcher()[0];
+}
+
 async function mountViewer() {
   const result = render(MapViewer, { props: { mapId: "1" } });
   await flushPromises();
@@ -385,20 +394,12 @@ describe("MapViewer GPS flows", () => {
    assert.equal(map.options.zoom, 10);
    });
 
-  it("uses GPS: records options, success enables Save with the selection", async () => {
-    const gpsOptions = [];
-    const geo = navigator.geolocation;
-    const original = geo.getCurrentPosition.bind(geo);
-    geo.getCurrentPosition = function (...args) {
-      gpsOptions.push(args[2]);
-      return original(...args);
-    };
-
+  it("uses GPS: starts a live watch with the expected options, and success enables Save", async () => {
     await mountViewer();
     await openUseGps();
 
-    assert.equal(gpsOptions.length, 1);
-    assert.deepEqual(gpsOptions[0], {
+    const [watchId, watcher] = lastWatcher();
+    assert.deepEqual(watcher.options, {
       enableHighAccuracy: true,
       timeout:  10000,
       maximumAge:  0,
@@ -407,7 +408,7 @@ describe("MapViewer GPS flows", () => {
     const saveButton = screen.getByText("Save Point");
     assert.equal(saveButton.disabled, true);
 
-    globalThis.__geolocationTestUtil.emitCurrentPosition({
+    globalThis.__geolocationTestUtil.emitWatchPosition(watchId, {
       latitude:  40.7128,
       longitude: -74.0060,
       accuracy:  10,
@@ -415,27 +416,123 @@ describe("MapViewer GPS flows", () => {
     await flushPromises();
 
     assert.equal(saveButton.disabled, false);
-    await screen.findByText(/GPS location acquired/);
+    await screen.findByText(/Live GPS location/);
     await screen.findByText(/40.712800/);
+  });
+
+  it("keeps updating the GPS selection until Save is tapped", async () => {
+    await mountViewer();
+    await openUseGps();
+
+    const watchId = lastWatchId();
+    globalThis.__geolocationTestUtil.emitWatchPosition(watchId, {
+      latitude:  40.7128,
+      longitude: -74.0060,
+      accuracy:  10,
+    });
+    await flushPromises();
+    await screen.findByText(/40.712800/);
+
+    globalThis.__geolocationTestUtil.emitWatchPosition(watchId, {
+      latitude:  40.7135,
+      longitude: -74.0052,
+      accuracy:  6,
+    });
+    await flushPromises();
+    await screen.findByText(/40.713500/);
+    await screen.findByText(/-74.005200/);
+    await screen.findByText(/Accuracy: ±6m/);
+
+    fireEvent.click(screen.getByText("Save Point"));
+    await flushPromises();
+
+    const args = addReferencePoint.mock.calls[0][0];
+    assert.equal(args.lat, 40.7135);
+    assert.equal(args.lon, -74.0052);
+    assert.equal(args.accuracy, 6);
+  });
+
+  it("stops the GPS watch and clears the selection when leaving the GPS method", async () => {
+    await mountViewer();
+    assert.equal(globalThis.__geolocationTestUtil.getWatchers().size, 1);
+    await openUseGps();
+    assert.equal(globalThis.__geolocationTestUtil.getWatchers().size, 2);
+
+    globalThis.__geolocationTestUtil.emitWatchPosition(lastWatchId(), {
+      latitude:  40.7128,
+      longitude: -74.0060,
+      accuracy:  10,
+    });
+    await flushPromises();
+    const saveButton = screen.getByText("Save Point");
+    assert.equal(saveButton.disabled, false);
+
+    fireEvent.click(screen.getByText("Choose Different Method"));
+    await flushPromises();
+
+    assert.equal(globalThis.__geolocationTestUtil.getWatchers().size, 1);
+    assert.equal(saveButton.disabled, true);
+  });
+
+  it("keeps the last fix visible if the GPS watch errors after a fix", async () => {
+    await mountViewer();
+    await openUseGps();
+
+    const watchId = lastWatchId();
+    globalThis.__geolocationTestUtil.emitWatchPosition(watchId, {
+      latitude:  40.7128,
+      longitude: -74.0060,
+      accuracy:  10,
+    });
+    await flushPromises();
+    await screen.findByText(/Live GPS location/);
+
+    globalThis.__geolocationTestUtil.emitWatchError(watchId, "timeout");
+    await flushPromises();
+
+    await screen.findByText(/Last GPS location/);
+    await screen.findByText("GPS error: timeout");
+    await screen.findByText(/40.712800/);
+    assert.equal(screen.getByText("Save Point").disabled, false);
   });
 
   it("shows a GPS error and retries via Try Again", async () => {
     await mountViewer();
     await openUseGps();
 
-    globalThis.__geolocationTestUtil.emitCurrentError("denied");
+    const firstId = lastWatchId();
+    globalThis.__geolocationTestUtil.emitWatchError(firstId, "denied");
     await flushPromises();
     await screen.findByText("GPS error: denied");
 
     const tryAgain = screen.getByText("Try Again");
     fireEvent.click(tryAgain);
-    globalThis.__geolocationTestUtil.emitCurrentPosition({
+    await flushPromises();
+
+    const retryId = lastWatchId();
+    assert.notEqual(retryId, firstId);
+    globalThis.__geolocationTestUtil.emitWatchPosition(retryId, {
       latitude:  40.0,
       longitude: -74.0,
       accuracy:  null,
     });
     await flushPromises();
-    await screen.findByText(/GPS location acquired/);
+    await screen.findByText(/Live GPS location/);
+  });
+
+  it("reports when geolocation is unsupported", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const geo = navigator.geolocation;
+    delete navigator.geolocation;
+
+    try {
+      await mountViewer();
+      await openUseGps();
+      await screen.findByText("Geolocation not supported");
+    } finally {
+      navigator.geolocation = geo;
+      warnSpy.mockRestore();
+    }
   });
 
   it("accepts valid manual coordinates and enables Save", async () => {
@@ -521,7 +618,7 @@ describe("MapViewer GPS flows", () => {
     await mountViewer();
     await openUseGps();
 
-    globalThis.__geolocationTestUtil.emitCurrentPosition({
+    globalThis.__geolocationTestUtil.emitWatchPosition(lastWatchId(), {
       latitude:  40.7128,
       longitude: -74.0060,
       accuracy:  10,
