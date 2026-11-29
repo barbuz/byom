@@ -1,11 +1,13 @@
 <script>
   import { onMount } from 'svelte';
-  import { getAllMaps, getAllReferencePoints, addMap, importMap, deleteMap } from './lib/db.js';
+  import { getAllMaps, getAllReferencePoints, addMap, importMap, deleteMap, renameMap } from './lib/db.js';
   import { createPositionWatch } from './lib/geolocation.js';
   import { isPdfFile, loadPdf, renderPdfPageToBlob } from './lib/pdf.js';
   import { isByomFile, readMapArchive, NotByomError } from './lib/mapArchive.js';
   import { consumeLaunchedFiles } from './lib/fileLaunch.js';
+  import { deriveMapName } from './lib/mapName.js';
   import PdfPagePicker from './components/PdfPagePicker.svelte';
+  import MapNameDialog from './components/MapNameDialog.svelte';
   import {
     DEFAULT_DIRECTION,
     DEFAULT_SORT,
@@ -36,6 +38,10 @@
   // Pending PDF page choice. While non-null, a modal asks which page to import;
   // `resolve` settles the promise that processFile is awaiting.
   let pdfPicker = $state(null);
+
+  // Pending name prompt (import naming or rename). While non-null, a modal asks
+  // for a name; `resolve` settles the promise the caller is awaiting.
+  let namePrompt = $state(null);
 
   let fileInput = $state(null);
 
@@ -204,8 +210,21 @@
       if (!source) return; // page choice was cancelled
 
       const { thumbnail, width, height } = await createThumbnail(source.blob);
+
+      // Offer the derived name rather than forcing the raw filename on the
+      // user. Dismissing the prompt keeps the derived name, so naming is
+      // optional and a multi-file import costs one confirmation per file.
+      const suggested = deriveMapName(source.name, { fallbackDate: file.lastModified });
+      const chosen = await askForName({
+        title: 'Name this map',
+        subtitle: `Imported from ${file.name}`,
+        initialName: suggested,
+        confirmLabel: 'Import',
+        cancelLabel: 'Skip',
+      });
+
       await addMap({
-        name: source.name,
+        name: chosen ?? suggested,
         imageBlob: source.blob,
         thumbnail,
         imageWidth: width,
@@ -269,6 +288,24 @@
     });
   }
 
+  function askForName(options) {
+    return new Promise((resolve) => {
+      namePrompt = { ...options, resolve };
+    });
+  }
+
+  function confirmName(name) {
+    const { resolve } = namePrompt;
+    namePrompt = null;
+    resolve(name);
+  }
+
+  function cancelName() {
+    const { resolve } = namePrompt;
+    namePrompt = null;
+    resolve(null);
+  }
+
   function confirmPdfPage(page) {
     const { pageCount, resolve } = pdfPicker;
     pdfPicker = null;
@@ -325,6 +362,25 @@
       reader.onerror = reject;
       reader.readAsDataURL(blob);
     });
+  }
+
+  async function handleRenameMap(map, event) {
+    event.stopPropagation();
+    const name = await askForName({
+      title: 'Rename map',
+      initialName: map.name,
+      confirmLabel: 'Save',
+      cancelLabel: 'Cancel',
+    });
+    if (!name || name === map.name) return;
+
+    try {
+      await renameMap(map.id, name);
+      await loadMaps();
+    } catch (error) {
+      console.error('Error renaming map:', error);
+      alert('Failed to rename map');
+    }
   }
 
   async function handleDeleteMap(mapId, event) {
@@ -395,6 +451,18 @@
       pageCount={pdfPicker.pageCount}
       onconfirm={confirmPdfPage}
       oncancel={cancelPdfPage}
+    />
+  {/if}
+
+  {#if namePrompt}
+    <MapNameDialog
+      title={namePrompt.title}
+      subtitle={namePrompt.subtitle}
+      initialName={namePrompt.initialName}
+      confirmLabel={namePrompt.confirmLabel}
+      cancelLabel={namePrompt.cancelLabel}
+      onconfirm={confirmName}
+      oncancel={cancelName}
     />
   {/if}
 
@@ -508,6 +576,9 @@
     aria-label={`Open map ${map.name}`}
     onclick={() => openMap(map.id)}
     onkeydown={(e) => {
+      // The card's own key handling must not hijack Enter on its child
+      // buttons (rename/delete); those are focusable in their own right.
+      if (e.target !== e.currentTarget) return;
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         openMap(map.id);
@@ -526,8 +597,16 @@
         <div class="map-badge">{badge}</div>
       {/if}
     </div>
-    <button 
-      class="delete-btn" 
+    <button
+      class="card-action rename-btn"
+      onclick={(e) => handleRenameMap(map, e)}
+      aria-label={`Rename ${map.name}`}
+      title="Rename map"
+    >
+      <Icon name="pencil" size={14} />
+    </button>
+    <button
+      class="card-action delete-btn"
       onclick={(e) => { e.stopPropagation(); handleDeleteMap(map.id, e); }}
       aria-label="Delete map"
     >

@@ -1,5 +1,5 @@
 <script>
-  import { getMap, getReferencePoints } from './lib/db.js';
+  import { getMap, getReferencePoints, renameMap } from './lib/db.js';
   import { createGeoreference, geoToUV, imageDivisor } from './lib/transforms.js';
   import { screenToImage, getPointAtScreen, pinchZoomTransform, centerOnImagePoint } from './lib/viewport.js';
   import { buildGraticule } from './lib/grid.js';
@@ -7,6 +7,7 @@
   import { buildMapArchive, suggestedArchiveName, ARCHIVE_MIME } from './lib/mapArchive.js';
   import { createPositionWatch } from './lib/geolocation.js';
   import UserPositionMarker from './components/UserPositionMarker.svelte';
+  import MapNameDialog from './components/MapNameDialog.svelte';
   import Icon from './lib/Icon.svelte';
   import './styles/MapViewer.css';
 
@@ -64,6 +65,7 @@
   let showingDebug = $state(false);
   let showingGrid = $state(false);
   let sharing = $state(false);
+  let renaming = $state(false);
   let pendingReferencePoint = $state(null);
   let showingCoordinateSelection = $state(false);
   let coordinateMethod = $state(null);
@@ -546,6 +548,27 @@
     scheduleRender();
   }
 
+  function startRename() {
+    if (!map) return;
+    renaming = true;
+  }
+
+  function cancelRename() {
+    renaming = false;
+  }
+
+  async function saveRename(name) {
+    renaming = false;
+    if (!map || name === map.name) return;
+
+    try {
+      map = await renameMap(map.id, name);
+    } catch (error) {
+      console.error('Error renaming map:', error);
+      alert('Failed to rename map');
+    }
+  }
+
   function toggleMenu() {
     menuOpen = !menuOpen;
   }
@@ -947,6 +970,10 @@
     onmouseleave={handleMouseUp}
   ></canvas>
 
+  {#if map?.name}
+    <div class="map-title" title={map.name}>{map.name}</div>
+  {/if}
+
   {#if menuOpen}
     <div class="menu-backdrop" onclick={closeMenu} aria-hidden="true"></div>
   {/if}
@@ -970,6 +997,11 @@
         >
           <Icon name={showingPoints ? 'eye' : 'pencil'} size={16} />
           <span>Points ({referencePoints.length})</span>
+        </button>
+
+        <button class="menu-item" onclick={() => runMenuAction(startRename)}>
+          <Icon name="tag" size={16} />
+          <span>Rename</span>
         </button>
 
         <button
@@ -1073,6 +1105,17 @@
         {/if}
       </div>
     {/if}
+  {/if}
+
+  {#if renaming}
+    <MapNameDialog
+      title="Rename map"
+      initialName={map?.name ?? ''}
+      confirmLabel="Save"
+      cancelLabel="Cancel"
+      onconfirm={saveRename}
+      oncancel={cancelRename}
+    />
   {/if}
 
   {#if editingPoint}

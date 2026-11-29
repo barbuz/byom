@@ -20,6 +20,7 @@ const dbMocks = vi.hoisted(() => ({
   addMap: vi.fn(async () => 1),
   importMap: vi.fn(async () => 1),
   deleteMap: vi.fn(async () => {}),
+  renameMap: vi.fn(async (id, name) => ({ id, name })),
 }));
 
 vi.mock('./lib/db.js', () => dbMocks);
@@ -335,12 +336,62 @@ function zipStore(entries) {
     Object.defineProperty(input, 'files', { value: [file], configurable: true });
 
     fireEvent.change(input);
+
+    // The import prompt is offered with the derived name; accept it.
+    await screen.findByRole('dialog');
+    await fireEvent.click(screen.getByRole('button', { name: /^Import$/ }));
+
     await waitFor(() => expect(dbMocks.addMap).toHaveBeenCalled());
     expect(dbMocks.addMap).toHaveBeenCalledWith(
       expect.objectContaining({ imageWidth: 1234, imageHeight: 567 })
     );
 
     globalThis.Image = OriginalImage;
+  });
+
+  it('offers a derived name and lets the user replace it', async () => {
+    dbMocks.getAllMaps.mockResolvedValue([]);
+    dbMocks.getAllReferencePoints.mockResolvedValue([]);
+    render(MapList);
+    await screen.findByText(/no maps yet/i);
+
+    globalThis.Image = FakeImage;
+    const file = new File(['data'], 'IMG_20231114_123456.jpg', { type: 'image/jpeg' });
+    const input = document.querySelector('input[type="file"]');
+    Object.defineProperty(input, 'files', { value: [file], configurable: true });
+
+    fireEvent.change(input);
+
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.textContent).toContain('Name this map');
+    const nameInput = dialog.querySelector('input');
+    expect(nameInput.value).toBe('14 Nov 2023');
+
+    await fireEvent.input(nameInput, { target: { value: 'Old town' } });
+    await fireEvent.click(screen.getByRole('button', { name: /^Import$/ }));
+
+    await waitFor(() => expect(dbMocks.addMap).toHaveBeenCalled());
+    expect(dbMocks.addMap).toHaveBeenCalledWith(expect.objectContaining({ name: 'Old town' }));
+  });
+
+  it('keeps the derived name when the prompt is skipped', async () => {
+    dbMocks.getAllMaps.mockResolvedValue([]);
+    dbMocks.getAllReferencePoints.mockResolvedValue([]);
+    render(MapList);
+    await screen.findByText(/no maps yet/i);
+
+    globalThis.Image = FakeImage;
+    const file = new File(['data'], 'harbour_walk.png', { type: 'image/png' });
+    const input = document.querySelector('input[type="file"]');
+    Object.defineProperty(input, 'files', { value: [file], configurable: true });
+
+    fireEvent.change(input);
+
+    await screen.findByRole('dialog');
+    await fireEvent.click(screen.getByRole('button', { name: /^Skip$/ }));
+
+    await waitFor(() => expect(dbMocks.addMap).toHaveBeenCalled());
+    expect(dbMocks.addMap).toHaveBeenCalledWith(expect.objectContaining({ name: 'Harbour walk' }));
   });
 });
 
@@ -364,10 +415,14 @@ describe('MapList PDF uploads', () => {
 
     selectFiles([new File(['pdf'], 'plans.pdf', { type: 'application/pdf' })]);
 
+    // A single-page PDF skips the page picker but still offers its name.
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.textContent).toContain('Name this map');
+    await fireEvent.click(screen.getByRole('button', { name: /^Import$/ }));
+
     await waitFor(() => expect(dbMocks.addMap).toHaveBeenCalled());
-    expect(screen.queryByRole('dialog')).toBeNull();
     expect(dbMocks.addMap).toHaveBeenCalledWith(
-      expect.objectContaining({ name: 'plans.pdf' })
+      expect.objectContaining({ name: 'Plans' })
     );
   });
 
@@ -390,10 +445,16 @@ describe('MapList PDF uploads', () => {
     await fireEvent.click(screen.getByRole('button', { name: /next page/i }));
     await fireEvent.click(screen.getByRole('button', { name: /import page/i }));
 
+    // The chosen page then gets its own name prompt, prefilled with the page.
+    const nameDialog = await screen.findByRole('dialog');
+    expect(nameDialog.textContent).toContain('Name this map');
+    expect(nameDialog.querySelector('input').value).toBe('Atlas (page 3/5)');
+    await fireEvent.click(screen.getByRole('button', { name: /^Import$/ }));
+
     await waitFor(() => expect(dbMocks.addMap).toHaveBeenCalled());
     expect(pdfMocks.renderPdfPageToBlob).toHaveBeenCalledWith(expect.anything(), 3);
     expect(dbMocks.addMap).toHaveBeenCalledWith(
-      expect.objectContaining({ name: 'atlas.pdf (page 3/5)' })
+      expect.objectContaining({ name: 'Atlas (page 3/5)' })
     );
   });
 
@@ -451,6 +512,88 @@ describe('MapList delete', () => {
     fireEvent.click(deleteBtn);
     await waitFor(() => expect(dbMocks.deleteMap).toHaveBeenCalledWith(1));
     await waitFor(() => expect(alertSpy).toHaveBeenCalledWith('Failed to delete map'));
+  });
+});
+
+describe('MapList rename', () => {
+  function renameButton(name) {
+    return screen.getByRole('button', { name: new RegExp(`^Rename ${name}$`) });
+  }
+
+  it('renames a map from the card without opening it', async () => {
+    renderList();
+    await screen.findByText('Downtown');
+
+    // Make the next loadMaps reflect the rename, so the card updates.
+    dbMocks.renameMap.mockImplementation(async (id, name) => {
+      const updated = maps.map((m) => (m.id === id ? { ...m, name } : m));
+      dbMocks.getAllMaps.mockResolvedValue(updated);
+      return updated.find((m) => m.id === id);
+    });
+
+    fireEvent.click(renameButton('Downtown'));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.textContent).toContain('Rename map');
+    const input = dialog.querySelector('input');
+    expect(input.value).toBe('Downtown');
+
+    await fireEvent.input(input, { target: { value: 'City centre' } });
+    await fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
+
+    await waitFor(() => expect(dbMocks.renameMap).toHaveBeenCalledWith(1, 'City centre'));
+    expect(await screen.findByText('City centre')).toBeTruthy();
+    expect(window.location.hash).toBe('');
+  });
+
+  it('does not write when the rename is cancelled', async () => {
+    renderList();
+    await screen.findByText('Downtown');
+
+    fireEvent.click(renameButton('Downtown'));
+    await screen.findByRole('dialog');
+    await fireEvent.click(screen.getByRole('button', { name: /^Cancel$/ }));
+
+    expect(dbMocks.renameMap).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('does not write when the name is unchanged', async () => {
+    renderList();
+    await screen.findByText('Downtown');
+
+    fireEvent.click(renameButton('Downtown'));
+    await screen.findByRole('dialog');
+    await fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
+
+    expect(dbMocks.renameMap).not.toHaveBeenCalled();
+  });
+
+  it('alerts when renaming fails', async () => {
+    const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
+    renderList();
+    await screen.findByText('Downtown');
+    dbMocks.renameMap.mockRejectedValue(new Error('nope'));
+
+    fireEvent.click(renameButton('Downtown'));
+    const dialog = await screen.findByRole('dialog');
+    await fireEvent.input(dialog.querySelector('input'), { target: { value: 'City centre' } });
+    await fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
+
+    await waitFor(() => expect(alertSpy).toHaveBeenCalledWith('Failed to rename map'));
+  });
+
+  it('does not open the map when Enter is pressed on a card action', async () => {
+    renderList();
+    await screen.findByText('Downtown');
+
+    fireEvent.keyDown(renameButton('Downtown'), { key: 'Enter' });
+    expect(window.location.hash).toBe('');
+
+    const deleteBtn = screen.getAllByRole('button')
+      .find((b) => b.getAttribute('aria-label') === 'Delete map');
+    fireEvent.keyDown(deleteBtn, { key: 'Enter' });
+    expect(window.location.hash).toBe('');
   });
 });
 

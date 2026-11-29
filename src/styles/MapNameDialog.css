@@ -1,0 +1,104 @@
+.name-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgba(0, 0, 0, 0.5);
+}
+
+/* Focusable for Escape handling, but not a control the user aims at. */
+.name-dialog-backdrop:focus {
+  outline: none;
+}
+
+.name-dialog {
+  width: 100%;
+  max-width: 380px;
+  padding: 1.5rem;
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+
+.name-dialog h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.2rem;
+}
+
+.name-dialog-subtitle {
+  margin: 0 0 1rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.name-dialog-field {
+  display: block;
+  margin-top: 0.75rem;
+}
+
+.name-dialog-field span {
+  display: block;
+  margin-bottom: 0.4rem;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.name-dialog-field input {
+  width: 100%;
+  padding: 0.65rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 1rem;
+}
+
+.name-dialog-field input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.name-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1.5rem;
+}
+
+.name-dialog-actions button {
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.9rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.name-dialog-actions button:hover {
+  border-color: var(--accent);
+}
+
+.name-dialog-actions .primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.name-dialog-actions .primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.name-dialog-actions .primary:not(:disabled):hover {
+  filter: brightness(1.06);
+}
