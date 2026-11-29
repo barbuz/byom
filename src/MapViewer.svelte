@@ -5,6 +5,7 @@
   import { buildGraticule } from './lib/grid.js';
   import { drawGraticule, drawPendingPoint, drawReferencePoints } from './lib/draw.js';
   import { buildMapArchive, suggestedArchiveName, ARCHIVE_MIME } from './lib/mapArchive.js';
+  import { createPositionWatch } from './lib/geolocation.js';
   import UserPositionMarker from './components/UserPositionMarker.svelte';
   import Icon from './lib/Icon.svelte';
   import './styles/MapViewer.css';
@@ -56,6 +57,7 @@
 
 
   // UI state
+  let menuOpen = $state(false);
   let showingPoints = $state(false);
   let editingPoint = $state(null);
   let hoverPointIndex = $state(-1);
@@ -67,8 +69,9 @@
   let coordinateMethod = $state(null);
   let manualLat = $state('');
   let manualLon = $state('');
-  let gpsPosition = $state(null);
-  let gpsError = $state(null);
+  let userPosition = $state(null);
+  let userPositionError = $state(null);
+  let userPositionWatch = null;
   let selectedLon = $state(null);
   let selectedLat = $state(null);
   let selectedAccuracy = $state(null);
@@ -86,6 +89,7 @@
   // the async body cannot supply the dependency.
   $effect(() => {
     const id = mapId;
+    startUserPositionWatch();
     (async () => {
       // setupCanvas reads imageUrl, which loadMapData resolves asynchronously;
       // awaiting here keeps the image source from being set to null.
@@ -95,6 +99,7 @@
     window.addEventListener('resize', handleResize);
 
     return () => {
+      stopUserPositionWatch();
       if (imageUrl) {
         URL.revokeObjectURL(imageUrl);
       }
@@ -105,7 +110,15 @@
     };
   });
 
-
+  // The add-point GPS method reads the viewer's single position watch rather
+  // than starting another one. Keep the pending point's coordinates in step
+  // with each fix until Save Point is tapped.
+  $effect(() => {
+    if (coordinateMethod !== 'gps' || !userPosition) return;
+    selectedLat = userPosition.latitude;
+    selectedLon = userPosition.longitude;
+    selectedAccuracy = userPosition.accuracy;
+  });
 
   async function loadMapData(id = mapId) {
     try {
@@ -500,7 +513,7 @@
   }
 
   function centerOnUser() {
-    const position = userPositionMarker?.userPosition;
+    const position = userPosition;
     if (!position || !geoTransform) return;
 
     let imageCoords;
@@ -531,6 +544,23 @@
       hoverPointIndex = -1;
     }
     scheduleRender();
+  }
+
+  function toggleMenu() {
+    menuOpen = !menuOpen;
+  }
+
+  function closeMenu() {
+    menuOpen = false;
+  }
+
+  function handleMenuKeydown(event) {
+    if (event.key === 'Escape' && menuOpen) closeMenu();
+  }
+
+  function runMenuAction(action) {
+    menuOpen = false;
+    action();
   }
 
   function isValidCoordinate(lat, lon) {
@@ -623,16 +653,18 @@
     scheduleRender();
   }
 
+  function resetCoordinateSelection() {
+    selectedLat = null;
+    selectedLon = null;
+    selectedAccuracy = null;
+  }
+
   function showCoordinateSelection() {
     showingCoordinateSelection = true;
     coordinateMethod = null;
-    selectedLon = null;
-    selectedLat = null;
-    selectedAccuracy = null;
+    resetCoordinateSelection();
     manualLat = '';
     manualLon = '';
-    gpsPosition = null;
-    gpsError = null;
   }
 
   function hideCoordinateSelection() {
@@ -641,44 +673,46 @@
     scheduleRender();
   }
 
+  function chooseDifferentMethod() {
+    coordinateMethod = null;
+    resetCoordinateSelection();
+  }
+
   function selectCoordinateMethod(method) {
     coordinateMethod = method;
-    
-    if (method === 'gps') {
-      getCurrentGPS();
-    } else if (method === 'map') {
+    resetCoordinateSelection();
+
+    if (method === 'map') {
       setTimeout(() => initMap(), 100);
     }
   }
 
-  function getCurrentGPS() {
-    gpsError = null;
-    
+  function stopUserPositionWatch() {
+    if (userPositionWatch) {
+      userPositionWatch.stop();
+      userPositionWatch = null;
+    }
+  }
+
+  function startUserPositionWatch() {
+    stopUserPositionWatch();
+    userPositionError = null;
+
     if (!navigator.geolocation) {
-      gpsError = 'Geolocation not supported';
+      userPositionError = 'Geolocation not supported';
       return;
     }
 
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        gpsPosition = {
-          lat: position.coords.latitude,
-          lon: position.coords.longitude,
-          accuracy: position.coords.accuracy,
-        };
-        selectedLat = gpsPosition.lat;
-        selectedLon = gpsPosition.lon;
-        selectedAccuracy = gpsPosition.accuracy;
+    userPositionWatch = createPositionWatch({
+      onChange: (position) => {
+        userPosition = position;
+        userPositionError = null;
+        scheduleRender();
       },
-      (error) => {
-        gpsError = `GPS error: ${error.message}`;
+      onError: (error) => {
+        userPositionError = `GPS error: ${error.message}`;
       },
-      {
-        enableHighAccuracy: true,
-        timeout: 10000,
-        maximumAge: 0,
-      }
-    );
+    });
   }
 
   function useManualCoordinates() {
@@ -751,9 +785,9 @@
       } else {
         initialZoom = 14; // Tiny area (building level)
       }
-    } else if (userPositionMarker?.userPosition) {
+    } else if (userPosition) {
       // Use current GPS location
-      initialCenter = [userPositionMarker.userPosition.longitude, userPositionMarker.userPosition.latitude];
+      initialCenter = [userPosition.longitude, userPosition.latitude];
       initialZoom = 14; // Street level zoom for GPS location
     }
 
@@ -802,7 +836,7 @@
     });
 
     // Fallback: try to get user's location if we still don't have a good center
-    if (referencePoints.length === 0 && !userPositionMarker?.userPosition && navigator.geolocation) {
+    if (referencePoints.length === 0 && !userPosition && navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         (position) => {
           osmMap.setCenter([position.coords.longitude, position.coords.latitude]);
@@ -818,11 +852,17 @@
   async function saveReferencePoint() {
     if (!pendingReferencePoint || selectedLon === null || selectedLat === null) return;
 
+    // Capture the fix shown when Save was tapped: the GPS watch may deliver
+    // another position while the async save is in flight.
+    const lon = selectedLon;
+    const lat = selectedLat;
+    const accuracy = selectedAccuracy;
+
     // Refuse a point that would leave the map without a valid georeference,
     // rather than persisting a set that renders the map unusable.
     const candidate = [
       ...referencePoints,
-      { u: pendingReferencePoint.u, v: pendingReferencePoint.v, lon: selectedLon, lat: selectedLat },
+      { u: pendingReferencePoint.u, v: pendingReferencePoint.v, lon, lat },
     ];
     const transformError = transformErrorFor(candidate);
     if (transformError) {
@@ -836,9 +876,9 @@
         mapId: parseInt(mapId),
         u: pendingReferencePoint.u,
         v: pendingReferencePoint.v,
-        lon: selectedLon,
-        lat: selectedLat,
-        accuracy: selectedAccuracy,
+        lon,
+        lat,
+        accuracy,
       });
 
       hideCoordinateSelection();
@@ -851,8 +891,20 @@
   }
 
   let canSavePoint = $derived(pendingReferencePoint && selectedLon !== null && selectedLat !== null);
-  let needsMorePoints = $derived(referencePoints.length < 3);
-  let canCenterOnUser = $derived(Boolean(userPositionMarker?.userPosition && geoTransform));
+  // Two points are enough to fit the similarity model, so the add-point hint
+  // stops there rather than at the three-point affine threshold.
+  let needsMorePoints = $derived(referencePoints.length < 2);
+  // Input wording follows the primary pointer: a coarse pointer means touch.
+  const isTouchInput = (() => {
+    if (typeof window === 'undefined') return false;
+    if (typeof window.matchMedia === 'function') {
+      return window.matchMedia('(pointer: coarse)').matches;
+    }
+    return typeof navigator !== 'undefined' && (navigator.maxTouchPoints ?? 0) > 0;
+  })();
+  const pointerVerb = isTouchInput ? 'Tap' : 'Click';
+  const pointerVerbLower = pointerVerb.toLowerCase();
+  let canCenterOnUser = $derived(Boolean(userPosition && geoTransform));
   // A fitted map should not fold; if it does, a reference point is almost
   // certainly misplaced, so surface it as a likely error rather than rendering
   // a silently distorted map. The matrix models (2–4 points) and the MLS warp
@@ -870,14 +922,16 @@
   let grid = $derived(buildGraticule(geoTransform, imageWidth, imageHeight));
 </script>
 
+<svelte:window onkeydown={handleMenuKeydown} />
+
 <div class="viewer-container">
   <UserPositionMarker
     bind:this={userPositionMarker}
+    position={userPosition}
     {geoTransform}
     {transform}
     {imageWidth}
     {imageHeight}
-    scheduleRender={scheduleRender}
   />
   
   <canvas
@@ -893,44 +947,64 @@
     onmouseleave={handleMouseUp}
   ></canvas>
 
-  <div class="controls">
-    <button class="control-btn back-btn" onclick={goBack}>
-      <Icon name="arrow-left" size={14} />
-      Back
-    </button>
+  {#if menuOpen}
+    <div class="menu-backdrop" onclick={closeMenu} aria-hidden="true"></div>
+  {/if}
 
-    <button 
-      class="control-btn edit-points-btn {showingPoints ? 'active' : ''}" 
-      onclick={togglePoints}
-    >
-      <Icon name={showingPoints ? 'eye' : 'pencil'} size={14} />
-      Points ({referencePoints.length})
-    </button>
-
-    <button 
-      class="control-btn debug-btn {showingDebug ? 'active' : ''}" 
-      onclick={toggleDebug}
-    >
-      <Icon name="bug" size={14} />
-      Debug
-    </button>
-
+  <div class="menu-container">
     <button
-      class="control-btn grid-btn {showingGrid ? 'active' : ''}"
-      onclick={toggleGrid}
+      class="menu-btn {menuOpen ? 'active' : ''}"
+      onclick={toggleMenu}
+      aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+      aria-expanded={menuOpen}
+      title="Menu"
     >
-      <Icon name="grid" size={14} />
-      Grid
+      <Icon name={menuOpen ? 'x' : 'menu'} size={20} />
     </button>
 
-    <button
-      class="control-btn share-btn"
-      onclick={shareMap}
-      disabled={sharing}
-    >
-      <Icon name="share" size={14} />
-      Share
-    </button>
+    {#if menuOpen}
+      <div class="menu-panel">
+        <button
+          class="menu-item {showingPoints ? 'active' : ''}"
+          onclick={() => runMenuAction(togglePoints)}
+        >
+          <Icon name={showingPoints ? 'eye' : 'pencil'} size={16} />
+          <span>Points ({referencePoints.length})</span>
+        </button>
+
+        <button
+          class="menu-item {showingGrid ? 'active' : ''}"
+          onclick={() => runMenuAction(toggleGrid)}
+        >
+          <Icon name="grid" size={16} />
+          <span>Grid</span>
+        </button>
+
+        <button
+          class="menu-item {showingDebug ? 'active' : ''}"
+          onclick={() => runMenuAction(toggleDebug)}
+        >
+          <Icon name="bug" size={16} />
+          <span>Debug</span>
+        </button>
+
+        <button
+          class="menu-item"
+          onclick={() => runMenuAction(shareMap)}
+          disabled={sharing}
+        >
+          <Icon name="share" size={16} />
+          <span>Share map</span>
+        </button>
+
+        <div class="menu-divider"></div>
+
+        <button class="menu-item" onclick={() => runMenuAction(goBack)}>
+          <Icon name="arrow-left" size={16} />
+          <span>Exit</span>
+        </button>
+      </div>
+    {/if}
   </div>
 
   <button
@@ -963,56 +1037,50 @@
   {#if showingPoints && referencePoints.length > 0}
     <div class="points-info">
       <div class="points-hint">
-        <Icon name="lightbulb" size={14} className="icon-inline" /> Tap or click a point to edit
+        <Icon name="lightbulb" size={14} className="icon-inline" /> {pointerVerb} a point to edit
       </div>
-      <div class="points-hint">
-        <Icon name="map-pin" size={14} className="icon-inline" /> Add points: tap or click on the map
-      </div>
+      {#if needsMorePoints}
+        <div class="points-hint">
+          <Icon name="map-pin" size={14} className="icon-inline" /> Add points: {pointerVerbLower} on the map
+        </div>
+      {/if}
       {#if geoTransformError}
         <div class="transform-status transform-error">
           <Icon name="alert" size={14} className="icon-inline" /> Georeference unavailable: {geoTransformError}
         </div>
-      {:else}
-        <div class="transform-status">
-          {#if referencePoints.length === 2}
-            <Icon name="check" size={14} className="icon-inline" /> Similarity transform
-          {:else if referencePoints.length === 3}
-            <Icon name="check" size={14} className="icon-inline" /> Affine transform ({referencePoints.length} points)
-          {:else}
-            <Icon name="check" size={14} className="icon-inline" /> Moving-least-squares warp ({referencePoints.length} points)
-          {/if}
-        </div>
-        {#if geoTransformNearCollinear}
-          <div class="transform-status transform-error">
-            <Icon name="alert" size={14} className="icon-inline" /> Nearly collinear reference points: spread them out across the map
-          </div>
-        {:else if geoTransformFolded}
-          <div class="transform-status transform-error">
-            <Icon name="alert" size={14} className="icon-inline" /> Folded map: a reference point is likely misplaced
-          </div>
-        {/if}
-      {/if}
-    </div>
-  {:else if !showingPoints}
-    <div class="points-info">
-      {#if geoTransformError}
-        <div class="points-hint hint-error">
-          <Icon name="alert" size={14} className="icon-inline" /> Georeference unavailable: {geoTransformError}
-        </div>
       {:else if geoTransformNearCollinear}
-        <div class="points-hint hint-error">
+        <div class="transform-status transform-error">
           <Icon name="alert" size={14} className="icon-inline" /> Nearly collinear reference points: spread them out across the map
         </div>
       {:else if geoTransformFolded}
-        <div class="points-hint hint-error">
+        <div class="transform-status transform-error">
           <Icon name="alert" size={14} className="icon-inline" /> Folded map: a reference point is likely misplaced
-        </div>
-      {:else}
-        <div class="points-hint">
-          <Icon name="map-pin" size={14} className="icon-inline" /> Add reference points: tap or click on the map
         </div>
       {/if}
     </div>
+
+  {:else if !showingPoints}
+    {#if geoTransformError || geoTransformNearCollinear || geoTransformFolded || needsMorePoints}
+      <div class="points-info">
+        {#if geoTransformError}
+          <div class="points-hint hint-error">
+            <Icon name="alert" size={14} className="icon-inline" /> Georeference unavailable: {geoTransformError}
+          </div>
+        {:else if geoTransformNearCollinear}
+          <div class="points-hint hint-error">
+            <Icon name="alert" size={14} className="icon-inline" /> Nearly collinear reference points: spread them out across the map
+          </div>
+        {:else if geoTransformFolded}
+          <div class="points-hint hint-error">
+            <Icon name="alert" size={14} className="icon-inline" /> Folded map: a reference point is likely misplaced
+          </div>
+        {:else}
+          <div class="points-hint">
+            <Icon name="map-pin" size={14} className="icon-inline" /> Add reference points: {pointerVerbLower} on the map
+          </div>
+        {/if}
+      </div>
+    {/if}
   {/if}
 
   {#if editingPoint}
@@ -1070,22 +1138,22 @@
         
         <div class="debug-section">
           <h3>Current GPS Position</h3>
-          {#if userPositionMarker?.userPosition}
+          {#if userPosition}
             <div class="debug-info">
               <div class="info-row">
                 <strong>Latitude:</strong>
-                <span>{userPositionMarker.userPosition.latitude.toFixed(6)}</span>
+                <span>{userPosition.latitude.toFixed(6)}</span>
               </div>
               <div class="info-row">
                 <strong>Longitude:</strong>
-                <span>{userPositionMarker.userPosition.longitude.toFixed(6)}</span>
+                <span>{userPosition.longitude.toFixed(6)}</span>
               </div>
               <div class="info-row">
                 <strong>Accuracy:</strong>
-                <span>{userPositionMarker.userPosition.accuracy?.toFixed(0)}m</span>
+                <span>{userPosition.accuracy?.toFixed(0)}m</span>
               </div>
               {#if geoTransform}
-                {@const imgCoords = geoToUV(userPositionMarker.userPosition.longitude, userPositionMarker.userPosition.latitude, geoTransform)}
+                {@const imgCoords = geoToUV(userPosition.longitude, userPosition.latitude, geoTransform)}
                 <div class="info-row">
                   <strong>Image Coordinates:</strong>
                   <span>({imgCoords.u.toFixed(3)}, {imgCoords.v.toFixed(3)})</span>
@@ -1247,25 +1315,27 @@
           </div>
         {:else if coordinateMethod === 'gps'}
           <div class="coordinate-input">
-            {#if gpsError}
-              <div class="error-message">{gpsError}</div>
-              <button class="btn btn-secondary" onclick={getCurrentGPS}>Try Again</button>
-            {:else if gpsPosition}
+            {#if userPosition}
               <div class="success-message">
-                <Icon name="check" size={15} className="icon-inline" /> GPS location acquired
+                <Icon name={userPositionError ? 'alert' : 'crosshair'} size={15} className="icon-inline" />
+                {userPositionError ? 'Last GPS location' : 'Live GPS location'}
                 <div class="coords-display">
-                  Lat: {gpsPosition.lat.toFixed(6)}<br>
-                  Lon: {gpsPosition.lon.toFixed(6)}
-                  {#if gpsPosition.accuracy}
+                  Lat: {userPosition.latitude.toFixed(6)}<br>
+                  Lon: {userPosition.longitude.toFixed(6)}
+                  {#if userPosition.accuracy}
                     <br>
-                    Accuracy: ±{gpsPosition.accuracy.toFixed(0)}m
+                    Accuracy: ±{userPosition.accuracy.toFixed(0)}m
                   {/if}
                 </div>
               </div>
-            {:else}
+            {:else if !userPositionError}
               <div class="loading-message"><Icon name="loader" size={18} /> Getting GPS location...</div>
             {/if}
-            <button class="btn btn-secondary" onclick={() => coordinateMethod = null}>
+            {#if userPositionError}
+              <div class="error-message">{userPositionError}</div>
+              <button class="btn btn-secondary" onclick={startUserPositionWatch}>Try Again</button>
+            {/if}
+            <button class="btn btn-secondary" onclick={chooseDifferentMethod}>
               Choose Different Method
             </button>
           </div>
@@ -1294,7 +1364,7 @@
             <button class="btn btn-primary" onclick={useManualCoordinates}>
               Use These Coordinates
             </button>
-            <button class="btn btn-secondary" onclick={() => coordinateMethod = null}>
+            <button class="btn btn-secondary" onclick={chooseDifferentMethod}>
               Choose Different Method
             </button>
           </div>
@@ -1307,7 +1377,7 @@
                 Selected: {selectedLat.toFixed(6)}, {selectedLon.toFixed(6)}
               </div>
             {/if}
-            <button class="btn btn-secondary" onclick={() => coordinateMethod = null}>
+            <button class="btn btn-secondary" onclick={chooseDifferentMethod}>
               Choose Different Method
             </button>
           </div>

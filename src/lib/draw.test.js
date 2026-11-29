@@ -397,13 +397,27 @@ describe('drawGraticule', () => {
     expect(strokes).toBeLessThan(grid.lines.length);
   });
 
-  it('draws labels with a halo when enabled', () => {
+  it('draws white labels on black plates outside the image', () => {
     const ctx = fakeCtx();
     const grid = gridFor(linearGeo());
     drawGraticule(ctx, grid, { scale: 1, rotation: 0 }, 800, 600, { labels: true });
+
     const texts = ctx.calls.filter(c => c[0] === 'fillText');
     expect(texts.length).toBeGreaterThan(0);
-    expect(ctx.calls.some(c => c[0] === 'strokeText')).toBe(true);
+    expect(ctx.calls.filter(c => c[0] === 'fillRect').length).toBe(texts.length);
+    expect(ctx.calls.some(c => c[0] === 'strokeText')).toBe(false);
+
+    const fills = ctx.calls.filter(c => c[0] === 'fillStyle').map(c => c[1]);
+    expect(fills).toContain('#000');
+    expect(fills).toContain('#fff');
+
+    // Every label anchor is outside the image rectangle, in the black margin.
+    const anchors = ctx.calls.filter(c => c[0] === 'translate').map(c => c[1]);
+    expect(anchors.length).toBe(texts.length);
+    for (const [x, y] of anchors) {
+      expect(x < 0 || x > 800 || y < 0 || y > 600).toBe(true);
+    }
+
     // Labels are counter-rotated and scale-cancelled like point labels.
     expect(ctx.calls.some(c => c[0] === 'scale' && c[1][0] === 1)).toBe(true);
     expect(ctx.calls.some(c => c[0] === 'rotate')).toBe(true);

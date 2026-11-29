@@ -19,7 +19,7 @@ describe('createPositionWatch', () => {
     expect(watchIds()).toHaveLength(1);
     expect(firstWatcher()[1].options).toEqual({
       enableHighAccuracy: true,
-      maximumAge: 5000,
+      maximumAge: 1000,
       timeout: 10000,
     });
     watch.stop();
@@ -60,6 +60,17 @@ describe('createPositionWatch', () => {
     const watch = createPositionWatch({});
     globalThis.__geolocationTestUtil.emitWatchError(watchIds()[0], 'denied');
     expect(errorSpy).toHaveBeenCalledWith('GPS error:', expect.anything());
+    watch.stop();
+    errorSpy.mockRestore();
+  });
+
+  it('reports watch errors through onError when provided', () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const onError = vi.fn();
+    const watch = createPositionWatch({ onError });
+    globalThis.__geolocationTestUtil.emitWatchError(watchIds()[0], 'denied');
+    expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: 'denied' }));
+    expect(errorSpy).not.toHaveBeenCalled();
     watch.stop();
     errorSpy.mockRestore();
   });

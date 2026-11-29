@@ -89,10 +89,32 @@ function firstWatchId() {
   return id;
 }
 
+function lastWatcher() {
+  const entries = [...globalThis.__geolocationTestUtil.getWatchers().entries()];
+  return entries[entries.length - 1];
+}
+
+function lastWatchId() {
+  return lastWatcher()[0];
+}
+
 async function mountViewer() {
   const result = render(MapViewer, { props: { mapId: "1" } });
   await flushPromises();
-  return result.component;
+  return result;
+}
+
+function openMenu() {
+  fireEvent.click(screen.getByRole("button", { name: /Open menu/ }));
+}
+
+function menuItem(name) {
+  return screen.getByRole("button", { name });
+}
+
+function clickMenuItem(name) {
+  openMenu();
+  fireEvent.click(menuItem(name));
 }
 
 function clickCanvasAt(x, y) {
@@ -282,6 +304,51 @@ describe("MapViewer pointer input", () => {
   });
 });
 
+describe("MapViewer menu", () => {
+  it("shows one icon-only menu button and no menu actions until opened", async () => {
+    await mountViewer();
+
+    const menuButton = screen.getByRole("button", { name: /Open menu/ });
+    assert.equal(menuButton.textContent.trim(), "");
+    assert.ok(menuButton.querySelector("svg"), "menu button should be an icon");
+    assert.equal(screen.queryByRole("button", { name: /Debug/ }), null);
+    assert.equal(screen.queryByRole("button", { name: /Share/ }), null);
+    // The locate control is deliberately not a menu action.
+    assert.ok(screen.getByRole("button", { name: /Center on me/ }));
+
+    openMenu();
+    const items = Array.from(document.querySelectorAll(".menu-item"));
+    assert.deepEqual(
+      items.map((item) => item.textContent.trim()),
+      ["Points (0)", "Grid", "Debug", "Share map", "Exit"],
+    );
+
+    // Network-style share glyph, not the Apple box-with-arrow.
+    const share = screen.getByRole("button", { name: /^Share map$/ });
+    assert.equal(share.querySelectorAll("svg circle").length, 3);
+  });
+
+  it("closes on Escape and on a backdrop tap", async () => {
+    await mountViewer();
+    openMenu();
+    fireEvent.keyDown(window, { key: "Escape" });
+    assert.equal(screen.queryByRole("button", { name: /Debug/ }), null);
+
+    openMenu();
+    fireEvent.click(document.querySelector(".menu-backdrop"));
+    assert.equal(screen.queryByRole("button", { name: /Debug/ }), null);
+  });
+
+  it("closes after an action is chosen", async () => {
+    await mountViewer();
+    clickMenuItem(/Debug/);
+    await screen.findByText("No GPS data available");
+    const menuButton = screen.getByRole("button", { name: /Open menu/ });
+    assert.equal(menuButton.getAttribute("aria-expanded"), "false");
+    assert.equal(screen.queryByRole("button", { name: /Debug/ }), null);
+  });
+});
+
 describe("MapViewer GPS flows", () => {
   it("selects coordinates on the OSM map using the maplibre mock", async () => {
     maplibreState.maps.length = 0;
@@ -327,29 +394,22 @@ describe("MapViewer GPS flows", () => {
    assert.equal(map.options.zoom, 10);
    });
 
-  it("uses GPS: records options, success enables Save with the selection", async () => {
-    const gpsOptions = [];
-    const geo = navigator.geolocation;
-    const original = geo.getCurrentPosition.bind(geo);
-    geo.getCurrentPosition = function (...args) {
-      gpsOptions.push(args[2]);
-      return original(...args);
-    };
-
+  it("uses the viewer's live watch and enables Save with the current fix", async () => {
     await mountViewer();
-    await openUseGps();
 
-    assert.equal(gpsOptions.length, 1);
-    assert.deepEqual(gpsOptions[0], {
+    const [watchId, watcher] = lastWatcher();
+    assert.deepEqual(watcher.options, {
       enableHighAccuracy: true,
       timeout:  10000,
-      maximumAge:  0,
+      maximumAge:  1000,
     });
+
+    await openUseGps();
 
     const saveButton = screen.getByText("Save Point");
     assert.equal(saveButton.disabled, true);
 
-    globalThis.__geolocationTestUtil.emitCurrentPosition({
+    globalThis.__geolocationTestUtil.emitWatchPosition(watchId, {
       latitude:  40.7128,
       longitude: -74.0060,
       accuracy:  10,
@@ -357,27 +417,146 @@ describe("MapViewer GPS flows", () => {
     await flushPromises();
 
     assert.equal(saveButton.disabled, false);
-    await screen.findByText(/GPS location acquired/);
+    await screen.findByText(/Live GPS location/);
     await screen.findByText(/40.712800/);
+  });
+
+  it("uses the current position immediately when opening GPS", async () => {
+    await mountViewer();
+
+    globalThis.__geolocationTestUtil.emitWatchPosition(lastWatchId(), {
+      latitude:  40.7128,
+      longitude: -74.0060,
+      accuracy:  10,
+    });
+    await flushPromises();
+
+    await openUseGps();
+    const saveButton = screen.getByText("Save Point");
+    assert.equal(saveButton.disabled, false);
+    await screen.findByText(/Live GPS location/);
+    await screen.findByText(/40.712800/);
+  });
+
+  it("keeps updating the GPS selection until Save is tapped", async () => {
+    await mountViewer();
+    await openUseGps();
+
+    const watchId = lastWatchId();
+    globalThis.__geolocationTestUtil.emitWatchPosition(watchId, {
+      latitude:  40.7128,
+      longitude: -74.0060,
+      accuracy:  10,
+    });
+    await flushPromises();
+    await screen.findByText(/40.712800/);
+
+    globalThis.__geolocationTestUtil.emitWatchPosition(watchId, {
+      latitude:  40.7135,
+      longitude: -74.0052,
+      accuracy:  6,
+    });
+    await flushPromises();
+    await screen.findByText(/40.713500/);
+    await screen.findByText(/-74.005200/);
+    await screen.findByText(/Accuracy: ±6m/);
+
+    fireEvent.click(screen.getByText("Save Point"));
+    await flushPromises();
+
+    const args = addReferencePoint.mock.calls[0][0];
+    assert.equal(args.lat, 40.7135);
+    assert.equal(args.lon, -74.0052);
+    assert.equal(args.accuracy, 6);
+  });
+
+  it("clears the viewer's watch on destroy", async () => {
+    const result = await mountViewer();
+    assert.equal(globalThis.__geolocationTestUtil.getWatchers().size, 1);
+
+    result.unmount();
+    assert.equal(globalThis.__geolocationTestUtil.getWatchers().size, 0);
+  });
+
+  it("keeps one watch and clears the selection when leaving the GPS method", async () => {
+    await mountViewer();
+    assert.equal(globalThis.__geolocationTestUtil.getWatchers().size, 1);
+    await openUseGps();
+    assert.equal(globalThis.__geolocationTestUtil.getWatchers().size, 1);
+
+    globalThis.__geolocationTestUtil.emitWatchPosition(lastWatchId(), {
+      latitude:  40.7128,
+      longitude: -74.0060,
+      accuracy:  10,
+    });
+    await flushPromises();
+    const saveButton = screen.getByText("Save Point");
+    assert.equal(saveButton.disabled, false);
+
+    fireEvent.click(screen.getByText("Choose Different Method"));
+    await flushPromises();
+
+    assert.equal(globalThis.__geolocationTestUtil.getWatchers().size, 1);
+    assert.equal(saveButton.disabled, true);
+  });
+
+  it("keeps the last fix visible if the GPS watch errors after a fix", async () => {
+    await mountViewer();
+    await openUseGps();
+
+    const watchId = lastWatchId();
+    globalThis.__geolocationTestUtil.emitWatchPosition(watchId, {
+      latitude:  40.7128,
+      longitude: -74.0060,
+      accuracy:  10,
+    });
+    await flushPromises();
+    await screen.findByText(/Live GPS location/);
+
+    globalThis.__geolocationTestUtil.emitWatchError(watchId, "timeout");
+    await flushPromises();
+
+    await screen.findByText(/Last GPS location/);
+    await screen.findByText("GPS error: timeout");
+    await screen.findByText(/40.712800/);
+    assert.equal(screen.getByText("Save Point").disabled, false);
   });
 
   it("shows a GPS error and retries via Try Again", async () => {
     await mountViewer();
     await openUseGps();
 
-    globalThis.__geolocationTestUtil.emitCurrentError("denied");
+    const firstId = lastWatchId();
+    globalThis.__geolocationTestUtil.emitWatchError(firstId, "denied");
     await flushPromises();
     await screen.findByText("GPS error: denied");
 
     const tryAgain = screen.getByText("Try Again");
     fireEvent.click(tryAgain);
-    globalThis.__geolocationTestUtil.emitCurrentPosition({
+    await flushPromises();
+
+    const retryId = lastWatchId();
+    assert.notEqual(retryId, firstId);
+    globalThis.__geolocationTestUtil.emitWatchPosition(retryId, {
       latitude:  40.0,
       longitude: -74.0,
       accuracy:  null,
     });
     await flushPromises();
-    await screen.findByText(/GPS location acquired/);
+    await screen.findByText(/Live GPS location/);
+  });
+
+  it("reports when geolocation is unsupported", async () => {
+    const geo = navigator.geolocation;
+    delete navigator.geolocation;
+
+    try {
+      await mountViewer();
+      await openUseGps();
+      await screen.findByText("Geolocation not supported");
+    } finally {
+      navigator.geolocation = geo;
+    }
   });
 
   it("accepts valid manual coordinates and enables Save", async () => {
@@ -430,7 +609,7 @@ describe("MapViewer GPS flows", () => {
 
   it("debug modal shows a no-GPS message without position", async () => {
     await mountViewer();
-    fireEvent.click(screen.getByText(/Debug/));
+    clickMenuItem(/Debug/);
     await screen.findByText("No GPS data available");
   });
 
@@ -446,7 +625,7 @@ describe("MapViewer GPS flows", () => {
     });
     await flushPromises();
 
-    fireEvent.click(screen.getByText(/Debug/));
+    clickMenuItem(/Debug/);
     await screen.findByText(/40.500000/);
     await screen.findByText(/-73.500000/);
     await screen.findByText(/20m/);
@@ -463,7 +642,7 @@ describe("MapViewer GPS flows", () => {
     await mountViewer();
     await openUseGps();
 
-    globalThis.__geolocationTestUtil.emitCurrentPosition({
+    globalThis.__geolocationTestUtil.emitWatchPosition(lastWatchId(), {
       latitude:  40.7128,
       longitude: -74.0060,
       accuracy:  10,
@@ -494,16 +673,13 @@ describe("MapViewer center on user", () => {
     return screen.getByRole("button", { name: /Center on me/ });
   }
 
-  it("renders as an icon-only crosshair control outside the centred button bar", async () => {
+  it("stays outside the menu as a standalone crosshair control", async () => {
     await mountViewer();
 
     const button = centerButton();
-    // Icon-only: the SVG is hidden from assistive tech and the accessible
-    // name comes from aria-label, so there is no visible text at all.
-    assert.equal(button.textContent.trim(), "");
-    assert.equal(button.getAttribute("aria-label"), "Center on me");
     assert.equal(button.classList.contains("center-user-btn"), true);
-    assert.equal(button.classList.contains("control-btn"), false);
+    assert.equal(button.closest(".menu-panel"), null);
+    assert.equal(button.disabled, true);
 
     // A crosshair, not a target/emoji: circle plus four arms.
     const svg = button.querySelector("svg.center-user-icon");
@@ -513,9 +689,11 @@ describe("MapViewer center on user", () => {
     assert.equal(svg.querySelector("circle").getAttribute("r"), "7");
     assert.equal(svg.querySelectorAll("line").length, 4);
 
-    // Pinned bottom-right, not inside the flex control bar.
-    const controls = document.querySelector(".controls");
-    assert.equal(controls.contains(button), false);
+    // Opening the menu must not absorb the locate control, and the old
+    // centred control bar is gone.
+    openMenu();
+    assert.equal(button.closest(".menu-panel"), null);
+    assert.equal(document.querySelector(".controls"), null);
   });
 
   function viewOffset() {
@@ -617,7 +795,7 @@ describe("MapViewer degenerate georeference", () => {
     await sleep(30);
 
     // Reveal and open the first point for editing.
-    fireEvent.click(screen.getByText(/Points \(2\)/));
+    clickMenuItem(/Points \(2\)/);
     await flushPromises();
 
     const canvasWidth = window.innerWidth;
@@ -687,11 +865,12 @@ describe("MapViewer folded map warning", () => {
     await mountViewer();
     await sleep(30);
 
-    fireEvent.click(screen.getByText(/Points \(3\)/));
+    clickMenuItem(/Points \(3\)/);
     await flushPromises();
 
     assert.equal(screen.queryByText(/Folded map/), null);
-    await screen.findByText(/Affine transform/);
+    // The model name is no longer repeated in the points panel.
+    assert.equal(screen.queryByText(/Affine transform/), null);
   });
 });
 
@@ -717,14 +896,14 @@ describe("MapViewer near-collinear reference points", () => {
     await screen.findByText(/Nearly collinear reference points/);
 
     // The points panel offers the same diagnosis.
-    fireEvent.click(screen.getByText(/Points \(3\)/));
+    clickMenuItem(/Points \(3\)/);
     await flushPromises();
-    await screen.findByText(/Affine transform/);
+    assert.equal(screen.queryByText(/Affine transform/), null);
     await screen.findByText(/Nearly collinear reference points/);
     assert.equal(screen.queryByText(/Folded map/), null);
 
     // The debug modal still reports the raw fold state and the GPS margin.
-    fireEvent.click(screen.getByText(/Debug/));
+    clickMenuItem(/Debug/);
     await screen.findByText(/Near-collinear:/);
     await screen.findByText(/1\.0σ/);
     await screen.findByText(/Folded:/);
@@ -738,9 +917,9 @@ describe("MapViewer near-collinear reference points", () => {
     assert.equal(screen.queryByText(/Nearly collinear reference points/), null);
     assert.equal(screen.queryByText(/Folded map/), null);
 
-    fireEvent.click(screen.getByText(/Points \(4\)/));
+    clickMenuItem(/Points \(4\)/);
     await flushPromises();
-    await screen.findByText(/Moving-least-squares warp \(4 points\)/);
+    assert.equal(screen.queryByText(/Moving-least-squares warp/), null);
   });
 });
 
@@ -757,15 +936,16 @@ describe("MapViewer moving-least-squares warp", () => {
   const FOLDED = MLS_POINTS.map((point) =>
     point.id === 3 ? { ...point, lon: -74.0, lat: 40.5 } : point);
 
-  it("labels the model as a moving-least-squares warp for 4+ points", async () => {
+  it("does not repeat the transform model in the points panel", async () => {
     getReferencePoints.mockResolvedValue(MLS_POINTS.slice(0, 4));
     await mountViewer();
     await sleep(30);
 
-    fireEvent.click(screen.getByText(/Points \(4\)/));
+    clickMenuItem(/Points \(4\)/);
     await flushPromises();
 
-    await screen.findByText(/Moving-least-squares warp \(4 points\)/);
+    assert.equal(screen.queryByText(/Moving-least-squares warp/), null);
+    assert.equal(screen.queryByText(/Affine transform/), null);
   });
 
   it("warns that a reference point is likely misplaced when the warp folds", async () => {
@@ -782,7 +962,7 @@ describe("MapViewer moving-least-squares warp", () => {
     await mountViewer();
     await sleep(30);
 
-    fireEvent.click(screen.getByText(/Points \(5\)/));
+    clickMenuItem(/Points \(5\)/);
     await flushPromises();
 
     assert.equal(screen.queryByText(/Folded map/), null);
@@ -796,7 +976,7 @@ describe("MapViewer point editing", () => {
   async function openEditModal({ offsetX = 0, offsetY = 0 } = {}) {
     getReferencePoints.mockResolvedValue(REF_POINTS);
     await mountViewer();
-    fireEvent.click(screen.getByText(/Points \(2\)/));
+    clickMenuItem(/Points \(2\)/);
     await flushPromises();
 
     const canvasWidth = window.innerWidth;
@@ -862,6 +1042,41 @@ describe("MapViewer point editing", () => {
   });
 });
 
+describe("MapViewer hints", () => {
+  it("shows the add-points hint with fewer than two points", async () => {
+    getReferencePoints.mockResolvedValue(REF_POINTS.slice(0, 1));
+    await mountViewer();
+    await screen.findByText(/Add reference points: click on the map/);
+
+    clickMenuItem(/Points \(1\)/);
+    await flushPromises();
+    await screen.findByText(/Add points: click on the map/);
+  });
+
+  it("hides the add-points hint once two points are placed", async () => {
+    getReferencePoints.mockResolvedValue(REF_POINTS);
+    await mountViewer();
+    await sleep(30);
+
+    assert.equal(screen.queryByText(/Add reference points/), null);
+
+    clickMenuItem(/Points \(2\)/);
+    await flushPromises();
+    assert.equal(screen.queryByText(/Add points:/), null);
+  });
+
+  it("uses tap wording on a coarse pointer device", async () => {
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn(() => ({ matches: true }));
+    try {
+      await mountViewer();
+      await screen.findByText(/Add reference points: tap on the map/);
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
+  });
+});
+
 describe("MapViewer graticule", () => {
   function bezierCount() {
     return globalThis.__canvasTestUtil
@@ -870,7 +1085,8 @@ describe("MapViewer graticule", () => {
   }
 
   function gridButton() {
-    return screen.getByRole("button", { name: /Grid/ });
+    if (!screen.queryByRole("button", { name: /^Grid$/ })) openMenu();
+    return screen.getByRole("button", { name: /^Grid$/ });
   }
 
   it("does not draw the grid by default", async () => {
@@ -927,7 +1143,10 @@ describe("MapViewer graticule", () => {
 });
 
 describe("MapViewer sharing", () => {
-  const shareButton = () => screen.getByRole("button", { name: /Share/ });
+  const shareButton = () => {
+    if (!screen.queryByRole("button", { name: /^Share map$/ })) openMenu();
+    return screen.getByRole("button", { name: /^Share map$/ });
+  };
 
   // A real Blob, so the archive can actually be built; the default test map has
   // a placeholder imageBlob with no bytes.
