@@ -313,6 +313,10 @@ describe("MapViewer menu", () => {
       items.map((item) => item.textContent.trim()),
       ["Points (0)", "Grid", "Debug", "Share map", "Exit"],
     );
+
+    // Network-style share glyph, not the Apple box-with-arrow.
+    const share = screen.getByRole("button", { name: /^Share map$/ });
+    assert.equal(share.querySelectorAll("svg circle").length, 3);
   });
 
   it("closes on Escape and on a backdrop tap", async () => {
