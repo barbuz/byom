@@ -259,12 +259,45 @@ h1 {
   padding: var(--space-3) var(--space-4) var(--space-4);
 }
 
+.map-name-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
 .map-name {
+  flex: 1;
+  min-width: 0;
   font-weight: 600;
   color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* The rename control sits with the name it changes, not over the image. */
+.name-edit-btn {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin: -0.25rem -0.35rem -0.25rem 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  opacity: 0.7;
+  transition: opacity var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
+}
+
+.name-edit-btn:hover,
+.name-edit-btn:focus-visible {
+  opacity: 1;
+  color: var(--accent);
+  background: var(--surface-2);
 }
 
 .map-date {
@@ -304,10 +337,6 @@ h1 {
   opacity: 1;
   background: var(--accent);
   border-color: var(--accent);
-}
-
-.rename-btn {
-  right: 2.75rem;
 }
 
 .delete-btn {

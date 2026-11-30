@@ -589,7 +589,17 @@
       <img src={map.thumbnail} alt={map.name} />
     </div>
     <div class="map-info">
-      <div class="map-name">{map.name}</div>
+      <div class="map-name-row">
+        <div class="map-name">{map.name}</div>
+        <button
+          class="name-edit-btn"
+          onclick={(e) => handleRenameMap(map, e)}
+          aria-label={`Rename ${map.name}`}
+          title="Rename map"
+        >
+          <Icon name="pencil" size={13} />
+        </button>
+      </div>
       <div class="map-date">
         {new Date(map.timestamp).toLocaleDateString()}
       </div>
@@ -597,14 +607,6 @@
         <div class="map-badge">{badge}</div>
       {/if}
     </div>
-    <button
-      class="card-action rename-btn"
-      onclick={(e) => handleRenameMap(map, e)}
-      aria-label={`Rename ${map.name}`}
-      title="Rename map"
-    >
-      <Icon name="pencil" size={14} />
-    </button>
     <button
       class="card-action delete-btn"
       onclick={(e) => { e.stopPropagation(); handleDeleteMap(map.id, e); }}
