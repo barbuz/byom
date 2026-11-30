@@ -74,6 +74,44 @@ describe('IndexedDB wrapper — map CRUD', () => {
   });
 });
 
+describe('IndexedDB wrapper — renameMap', () => {
+  it('renames a map, trims the name and returns the updated record', async () => {
+    const id = await db.addMap({ name: 'IMG_1234', imageBlob: 'blob', thumbnail: null });
+
+    const updated = await db.renameMap(id, '  Harbour walk  ');
+    expect(updated.name).toBe('Harbour walk');
+    expect(updated.imageBlob).toBe('blob');
+
+    const stored = await db.getMap(id);
+    expect(stored.name).toBe('Harbour walk');
+  });
+
+  it('leaves other maps and the map timestamp untouched', async () => {
+    const first = await db.addMap({ name: 'A', imageBlob: 'a', thumbnail: null });
+    const second = await db.addMap({ name: 'B', imageBlob: 'b', thumbnail: null });
+    const before = await db.getMap(first);
+
+    await db.renameMap(first, 'Renamed');
+
+    const after = await db.getMap(first);
+    expect(after.name).toBe('Renamed');
+    expect(after.timestamp).toBe(before.timestamp);
+    expect((await db.getMap(second)).name).toBe('B');
+  });
+
+  it('rejects an empty or non-string name without changing the map', async () => {
+    const id = await db.addMap({ name: 'Map', imageBlob: 'blob', thumbnail: null });
+
+    await expect(db.renameMap(id, '   ')).rejects.toThrow('Map name is required');
+    await expect(db.renameMap(id, null)).rejects.toThrow('Map name is required');
+    expect((await db.getMap(id)).name).toBe('Map');
+  });
+
+  it('rejects a missing map', async () => {
+    await expect(db.renameMap(9999, 'Ghost')).rejects.toThrow('Map not found');
+  });
+});
+
 describe('IndexedDB wrapper — reference point CRUD', () => {
   it('adds and retrieves reference points for a map', async () => {
     const mapId = await db.addMap({ name: 'Map', imageBlob: 'blob', thumbnail: null });

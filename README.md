@@ -38,6 +38,8 @@ For detailed setup instructions, see [QUICKSTART.md](QUICKSTART.md)
 ### 1. Add a Map
 On the landing page, use the camera or file upload to add a map image or PDF. A PDF is rasterised to an image when you add it; if it has more than one page, a preview with a page slider lets you pick the right one. Everything is stored locally in IndexedDB.
 
+Each import offers a name prefilled with a readable version of the filename, so `IMG_20231114_123456.jpg` arrives as "14 Nov 2023" rather than the raw camera code. Accept it, edit it, or skip the prompt to keep the suggestion. Rename a map later with the pencil on its card or the **Rename** item in the viewer menu; the `.byom` export and share sheet use the current name.
+
 ### 2. Add Reference Points
 Select at least 2 reference points by:
 - **Tap on the image** to set image coordinates
@@ -91,6 +93,7 @@ byom/
 │       ├── transforms.js             # Transform algorithms
 │       ├── mapArchive.js             # `.byom` share format (ZIP read/write)
 │       ├── mapMatch.js               # Landing-page containment/classification
+│       ├── mapName.js                # Readable default names for imports
 │       └── geolocation.js            # Shared GPS watch
 ├── public/
 │   ├── manifest.json                 # PWA manifest
@@ -240,6 +243,7 @@ npm run test:coverage    # vitest run --coverage, enforces coverage thresholds
 | --- | --- |
 | `src/lib/transforms.js` | 100% |
 | `src/lib/mapMatch.js` | 100% |
+| `src/lib/mapName.js` | 100% |
 | `src/lib/geolocation.js` | 100% |
 | `src/lib/viewport.js` | 99% |
 | `src/lib/draw.js` | 99% |

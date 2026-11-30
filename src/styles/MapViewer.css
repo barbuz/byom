@@ -15,6 +15,28 @@ canvas {
   touch-action: none;
 }
 
+/* Map identity over the canvas. Bottom-left keeps the top row free for the
+   centred hints and the menu button; pointer-events: none so it never blocks a
+   gesture. */
+.map-title {
+  position: absolute;
+  left: 1rem;
+  bottom: 2rem;
+  z-index: 15;
+  max-width: min(45vw, 22rem);
+  padding: 0.35rem 0.7rem;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: var(--radius-pill);
+  background: rgba(10, 14, 23, 0.6);
+  color: #fff;
+  font-size: 0.82rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
 /* One icon-only menu button holds every viewer action, so a row of controls
    never covers the map. It sits on the right edge; the panel opens below it. */
 .menu-container {

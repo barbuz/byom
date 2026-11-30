@@ -1,5 +1,5 @@
 import { describe, it, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/svelte";
+import { render, screen, fireEvent, waitFor } from "@testing-library/svelte";
 import { flushPromises, FakeImage } from "../../../tests/setup.js";
 import MapViewer from "../../MapViewer.svelte";
 import {
@@ -8,6 +8,7 @@ import {
   addReferencePoint,
   updateReferencePoint,
   deleteReferencePoint,
+  renameMap,
 } from "../../lib/db.js";
 import assert from "node:assert/strict";
 
@@ -19,6 +20,7 @@ vi.mock("../../lib/db.js", () => ({
   addReferencePoint: vi.fn(),
   updateReferencePoint: vi.fn(),
   deleteReferencePoint: vi.fn(),
+  renameMap: vi.fn(),
 }));
 
 const mockMapClasses = () => ({
@@ -134,6 +136,7 @@ beforeEach(() => {
   addReferencePoint.mockReset();
   updateReferencePoint.mockReset();
   deleteReferencePoint.mockReset();
+  renameMap.mockReset();
   getMap.mockResolvedValue({ id: 1, imageBlob: { blob: true } });
   getReferencePoints.mockResolvedValue([]);
   vi.stubGlobal("Image", MapImage);
@@ -320,7 +323,7 @@ describe("MapViewer menu", () => {
     const items = Array.from(document.querySelectorAll(".menu-item"));
     assert.deepEqual(
       items.map((item) => item.textContent.trim()),
-      ["Points (0)", "Grid", "Debug", "Share map", "Exit"],
+      ["Points (0)", "Rename", "Grid", "Debug", "Share map", "Exit"],
     );
 
     // Network-style share glyph, not the Apple box-with-arrow.
@@ -346,6 +349,69 @@ describe("MapViewer menu", () => {
     const menuButton = screen.getByRole("button", { name: /Open menu/ });
     assert.equal(menuButton.getAttribute("aria-expanded"), "false");
     assert.equal(screen.queryByRole("button", { name: /Debug/ }), null);
+  });
+});
+
+describe("MapViewer rename", () => {
+  async function openRename(name = "Old town plan") {
+    getMap.mockResolvedValue({
+      id: 1,
+      name,
+      imageBlob: new Blob([new Uint8Array([137, 80, 78, 71])], { type: "image/png" }),
+      imageWidth: 800,
+      imageHeight: 600,
+    });
+    await mountViewer();
+    await sleep(20);
+    clickMenuItem(/Rename/);
+    return screen.findByRole("dialog");
+  }
+
+  it("shows the map title and renames it from the menu", async () => {
+    renameMap.mockResolvedValue({ id: 1, name: "New plan", imageBlob: { blob: true } });
+    const dialog = await openRename();
+
+    assert.equal(document.querySelector(".map-title").textContent, "Old town plan");
+    const input = dialog.querySelector("input");
+    assert.equal(input.value, "Old town plan");
+
+    await fireEvent.input(input, { target: { value: "New plan" } });
+    await fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
+
+    await waitFor(() => assert.deepEqual(renameMap.mock.calls[0], [1, "New plan"]));
+    await waitFor(() => assert.equal(document.querySelector(".map-title").textContent, "New plan"));
+  });
+
+  it("closes without writing when the rename is cancelled", async () => {
+    await openRename();
+    await fireEvent.click(screen.getByRole("button", { name: /^Cancel$/ }));
+
+    assert.equal(renameMap.mock.calls.length, 0);
+    assert.equal(document.querySelector(".map-title").textContent, "Old town plan");
+    assert.equal(screen.queryByRole("dialog"), null);
+  });
+
+  it("does not write when the name is unchanged", async () => {
+    await openRename();
+    await fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
+
+    assert.equal(renameMap.mock.calls.length, 0);
+    assert.equal(screen.queryByRole("dialog"), null);
+  });
+
+  it("alerts when renaming fails", async () => {
+    const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
+    renameMap.mockRejectedValue(new Error("nope"));
+    const dialog = await openRename();
+
+    const input = dialog.querySelector("input");
+    await fireEvent.input(input, { target: { value: "New plan" } });
+    await fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
+
+    await waitFor(() => assert.ok(
+      alertSpy.mock.calls.some(([message]) => message === "Failed to rename map"),
+    ));
+    alertSpy.mockRestore();
   });
 });
 

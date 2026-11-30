@@ -108,6 +108,39 @@ export async function getMap(mapId) {
 }
 
 /**
+ * Rename a map. The name is stored trimmed; an empty name is rejected so a map
+ * can never become unlabelled.
+ * @param {number} mapId
+ * @param {string} name
+ * @returns {Promise<Object>} The updated map
+ */
+export async function renameMap(mapId, name) {
+  const trimmed = typeof name === 'string' ? name.trim() : '';
+  if (!trimmed) throw new Error('Map name is required');
+
+  const db = await initDB();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction([MAPS_STORE], 'readwrite');
+    const store = transaction.objectStore(MAPS_STORE);
+
+    const getRequest = store.get(mapId);
+    getRequest.onsuccess = () => {
+      const map = getRequest.result;
+      if (!map) {
+        reject(new Error('Map not found'));
+        return;
+      }
+
+      const updatedMap = { ...map, name: trimmed };
+      const putRequest = store.put(updatedMap);
+      putRequest.onsuccess = () => resolve(updatedMap);
+      putRequest.onerror = () => reject(putRequest.error);
+    };
+    getRequest.onerror = () => reject(getRequest.error);
+  });
+}
+
+/**
  * Delete a map and all its reference points
  * @param {number} mapId 
  */

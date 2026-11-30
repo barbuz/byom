@@ -54,6 +54,7 @@ export default defineConfig({
         perFile: true,
         'src/lib/transforms.js': { lines: 100 },
         'src/lib/mapMatch.js': { lines: 100 },
+        'src/lib/mapName.js': { lines: 100 },
         'src/lib/geolocation.js': { lines: 100 },
         'src/lib/viewport.js': { lines: 100 },
         'src/lib/flagMark.js': { lines: 100 },
