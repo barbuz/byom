@@ -855,6 +855,11 @@ describe("MapViewer folded map warning", () => {
     await mountViewer();
     await sleep(30);
 
+    // Warnings live in the reference-points view, not the normal map view.
+    assert.equal(screen.queryByText(/Folded map/), null);
+    clickMenuItem(/Points \(3\)/);
+    await flushPromises();
+
     await screen.findByText(/Folded map: a reference point is likely misplaced/);
     // The transform itself is still shown, not reported as unavailable.
     assert.equal(screen.queryByText(/Georeference unavailable/), null);
@@ -893,13 +898,13 @@ describe("MapViewer near-collinear reference points", () => {
     await mountViewer();
     await sleep(30);
 
-    await screen.findByText(/Nearly collinear reference points/);
+    // Warnings live in the reference-points view, not the normal map view.
+    assert.equal(screen.queryByText(/Nearly collinear/), null);
 
-    // The points panel offers the same diagnosis.
     clickMenuItem(/Points \(3\)/);
     await flushPromises();
     assert.equal(screen.queryByText(/Affine transform/), null);
-    await screen.findByText(/Nearly collinear reference points/);
+    await screen.findByText(/Nearly collinear points: you should add a point off the line/);
     assert.equal(screen.queryByText(/Folded map/), null);
 
     // The debug modal still reports the raw fold state and the GPS margin.
@@ -914,11 +919,13 @@ describe("MapViewer near-collinear reference points", () => {
     await mountViewer();
     await sleep(30);
 
-    assert.equal(screen.queryByText(/Nearly collinear reference points/), null);
+    assert.equal(screen.queryByText(/Nearly collinear/), null);
     assert.equal(screen.queryByText(/Folded map/), null);
 
     clickMenuItem(/Points \(4\)/);
     await flushPromises();
+    assert.equal(screen.queryByText(/Nearly collinear/), null);
+    assert.equal(screen.queryByText(/Folded map/), null);
     assert.equal(screen.queryByText(/Moving-least-squares warp/), null);
   });
 });
@@ -952,6 +959,10 @@ describe("MapViewer moving-least-squares warp", () => {
     getReferencePoints.mockResolvedValue(FOLDED);
     await mountViewer();
     await sleep(30);
+
+    assert.equal(screen.queryByText(/Folded map/), null);
+    clickMenuItem(/Points \(5\)/);
+    await flushPromises();
 
     await screen.findByText(/Folded map: a reference point is likely misplaced/);
     assert.equal(screen.queryByText(/Georeference unavailable/), null);

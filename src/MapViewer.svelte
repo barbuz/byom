@@ -1050,7 +1050,7 @@
         </div>
       {:else if geoTransformNearCollinear}
         <div class="transform-status transform-error">
-          <Icon name="alert" size={14} className="icon-inline" /> Nearly collinear reference points: spread them out across the map
+          <Icon name="alert" size={14} className="icon-inline" /> Nearly collinear points: you should add a point off the line
         </div>
       {:else if geoTransformFolded}
         <div class="transform-status transform-error">
@@ -1060,19 +1060,11 @@
     </div>
 
   {:else if !showingPoints}
-    {#if geoTransformError || geoTransformNearCollinear || geoTransformFolded || needsMorePoints}
+    {#if geoTransformError || needsMorePoints}
       <div class="points-info">
         {#if geoTransformError}
           <div class="points-hint hint-error">
             <Icon name="alert" size={14} className="icon-inline" /> Georeference unavailable: {geoTransformError}
-          </div>
-        {:else if geoTransformNearCollinear}
-          <div class="points-hint hint-error">
-            <Icon name="alert" size={14} className="icon-inline" /> Nearly collinear reference points: spread them out across the map
-          </div>
-        {:else if geoTransformFolded}
-          <div class="points-hint hint-error">
-            <Icon name="alert" size={14} className="icon-inline" /> Folded map: a reference point is likely misplaced
           </div>
         {:else}
           <div class="points-hint">
