@@ -1,12 +1,22 @@
 import { geoToUV, geoDistanceToUV, imageDivisor } from './transforms.js';
 import { pickGridStepForScale, visibleLines } from './grid.js';
 import { MARK, MARK_BOUNDS, POINT_FLAG } from './flagMark.js';
+import { imageToScreen } from './viewport.js';
 
 // The user marker is a screen-space overlay: its radius is in CSS pixels and
 // must not grow with the map. The accuracy ring, however, is a ground distance
 // and does scale with the map.
 const USER_MARKER_RADIUS = 6;
 const USER_MARKER_INNER_RADIUS = 2;
+const USER_MARKER_COLOR = '#AF4C50';
+
+// When the fix falls outside the image, the marker is replaced by an arrow
+// whose tip sits on the nearest map border and whose body points back into the
+// map, so the arrow points outward at the user. Lengths are CSS pixels: the
+// arrow cancels the map scale, like the dot.
+const OFF_MAP_ARROW_LENGTH = 14;
+const OFF_MAP_ARROW_HALF_WIDTH = 8;
+const OFF_MAP_ARROW_HALO = 4;
 
 // Graticule styling. Widths are in CSS pixels and divided by the map scale so
 // the grid keeps a constant screen weight while zooming.
@@ -383,6 +393,42 @@ export function drawGraticule(ctx, grid, transform, imageWidth, imageHeight, opt
   }
 }
 
+/**
+ * Draw an arrow marker on the map border for a fix that falls outside the
+ * image. Its tip is the nearest point on the image rectangle and it points
+ * outward at the fix; the body lies inside the map. One `transform` matrix
+ * maps the arrow's local pixels straight to the canvas, so it keeps a constant
+ * screen size and follows the rotated map without extra `translate` calls.
+ */
+function drawOffMapArrow(ctx, x, y, transform, imageWidth, imageHeight) {
+  const borderX = Math.min(Math.max(x, 0), imageWidth);
+  const borderY = Math.min(Math.max(y, 0), imageHeight);
+  const angle = Math.atan2(y - borderY, x - borderX) + transform.rotation;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const screen = imageToScreen(borderX, borderY, transform, imageWidth, imageHeight);
+
+  ctx.save();
+  ctx.transform(cos, sin, -sin, cos, screen.x, screen.y);
+
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(-OFF_MAP_ARROW_LENGTH, -OFF_MAP_ARROW_HALF_WIDTH);
+  ctx.lineTo(-OFF_MAP_ARROW_LENGTH, OFF_MAP_ARROW_HALF_WIDTH);
+  ctx.closePath();
+
+  ctx.strokeStyle = 'white';
+  ctx.lineWidth = OFF_MAP_ARROW_HALO;
+  ctx.stroke();
+
+  ctx.fillStyle = USER_MARKER_COLOR;
+  ctx.fill();
+
+  ctx.restore();
+}
+
 export function drawUserMarker(ctx, position, geoTransform, transform, imageWidth, imageHeight) {
   if (!position || !geoTransform) return;
 
@@ -391,6 +437,11 @@ export function drawUserMarker(ctx, position, geoTransform, transform, imageWidt
     const divisor = imageDivisor(imageWidth, imageHeight);
     const x = uv.u * divisor;
     const y = uv.v * divisor;
+
+    if (x < 0 || x > imageWidth || y < 0 || y > imageHeight) {
+      drawOffMapArrow(ctx, x, y, transform, imageWidth, imageHeight);
+      return;
+    }
 
     ctx.save();
     // Place the marker in image space, then cancel the map scale about the
@@ -412,7 +463,7 @@ export function drawUserMarker(ctx, position, geoTransform, transform, imageWidt
     }
 
     scaleAbout(ctx, x, y, 1 / transform.scale);
-    ctx.fillStyle = '#AF4C50';
+    ctx.fillStyle = USER_MARKER_COLOR;
     ctx.beginPath();
     ctx.arc(x, y, USER_MARKER_RADIUS, 0, Math.PI * 2);
     ctx.fill();
