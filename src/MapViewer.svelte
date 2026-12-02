@@ -970,10 +970,6 @@
     onmouseleave={handleMouseUp}
   ></canvas>
 
-  {#if map?.name}
-    <div class="map-title" title={map.name}>{map.name}</div>
-  {/if}
-
   {#if menuOpen}
     <div class="menu-backdrop" onclick={closeMenu} aria-hidden="true"></div>
   {/if}

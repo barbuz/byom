@@ -12,10 +12,13 @@ const USER_MARKER_COLOR = '#AF4C50';
 
 // When the fix falls outside the image, the marker is replaced by an arrow
 // whose tip sits on the nearest map border and whose body points back into the
-// map, so the arrow points outward at the user. Lengths are CSS pixels: the
-// arrow cancels the map scale, like the dot.
-const OFF_MAP_ARROW_LENGTH = 14;
-const OFF_MAP_ARROW_HALF_WIDTH = 8;
+// map, so the arrow points outward at the user. The rear corners are closer
+// together than the sides and the back edge curves in toward the tip, so the
+// point is unmistakably the leading vertex. Lengths are CSS pixels: the arrow
+// is drawn in screen space, like the dot.
+const OFF_MAP_ARROW_LENGTH = 15;
+const OFF_MAP_ARROW_HALF_WIDTH = 7;
+const OFF_MAP_ARROW_BACK_CONTROL = 0.35;
 const OFF_MAP_ARROW_HALO = 4;
 
 // Graticule styling. Widths are in CSS pixels and divided by the map scale so
@@ -416,7 +419,12 @@ function drawOffMapArrow(ctx, x, y, transform, imageWidth, imageHeight) {
   ctx.beginPath();
   ctx.moveTo(0, 0);
   ctx.lineTo(-OFF_MAP_ARROW_LENGTH, -OFF_MAP_ARROW_HALF_WIDTH);
-  ctx.lineTo(-OFF_MAP_ARROW_LENGTH, OFF_MAP_ARROW_HALF_WIDTH);
+  ctx.quadraticCurveTo(
+    -OFF_MAP_ARROW_LENGTH * OFF_MAP_ARROW_BACK_CONTROL,
+    0,
+    -OFF_MAP_ARROW_LENGTH,
+    OFF_MAP_ARROW_HALF_WIDTH,
+  );
   ctx.closePath();
 
   ctx.strokeStyle = 'white';
