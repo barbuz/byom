@@ -370,12 +370,14 @@ describe('drawUserMarker off the map', () => {
     // 100x80 image centred on the origin, pointing outward (local +x).
     expectTransform(ctx, [1, 0, 0, 1, 50, 10]);
 
-    // A closed triangular head whose tip is on the border and whose body
-    // extends into the map.
+    // A closed arrowhead whose tip is on the border and whose body extends
+    // into the map. Its shorter back edge curves in toward the tip.
     expect(ctx.calls.filter((c) => c[0] === 'moveTo')[0][1]).toEqual([0, 0]);
     expect(ctx.calls.filter((c) => c[0] === 'lineTo')).toEqual([
-      ['lineTo', [-14, -8]],
-      ['lineTo', [-14, 8]],
+      ['lineTo', [-15, -7]],
+    ]);
+    expect(ctx.calls.filter((c) => c[0] === 'quadraticCurveTo')).toEqual([
+      ['quadraticCurveTo', [-15 * 0.35, 0, -15, 7]],
     ]);
     expect(ctx.calls.some((c) => c[0] === 'closePath')).toBe(true);
     expect(ctx.calls.filter((c) => c[0] === 'fillStyle').pop()[1]).toBe('#AF4C50');

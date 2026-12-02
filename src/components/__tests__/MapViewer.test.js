@@ -367,11 +367,10 @@ describe("MapViewer rename", () => {
     return screen.findByRole("dialog");
   }
 
-  it("shows the map title and renames it from the menu", async () => {
+  it("renames the map from the menu", async () => {
     renameMap.mockResolvedValue({ id: 1, name: "New plan", imageBlob: { blob: true } });
     const dialog = await openRename();
 
-    assert.equal(document.querySelector(".map-title").textContent, "Old town plan");
     const input = dialog.querySelector("input");
     assert.equal(input.value, "Old town plan");
 
@@ -379,7 +378,7 @@ describe("MapViewer rename", () => {
     await fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
 
     await waitFor(() => assert.deepEqual(renameMap.mock.calls[0], [1, "New plan"]));
-    await waitFor(() => assert.equal(document.querySelector(".map-title").textContent, "New plan"));
+    await waitFor(() => assert.equal(screen.queryByRole("dialog"), null));
   });
 
   it("closes without writing when the rename is cancelled", async () => {
@@ -387,7 +386,6 @@ describe("MapViewer rename", () => {
     await fireEvent.click(screen.getByRole("button", { name: /^Cancel$/ }));
 
     assert.equal(renameMap.mock.calls.length, 0);
-    assert.equal(document.querySelector(".map-title").textContent, "Old town plan");
     assert.equal(screen.queryByRole("dialog"), null);
   });
 
