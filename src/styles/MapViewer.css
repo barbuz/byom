@@ -94,6 +94,16 @@ canvas {
   color: var(--accent);
 }
 
+/* Shows the map's current overlay colour without relying on the icon. */
+.menu-swatch {
+  width: 0.9rem;
+  height: 0.9rem;
+  margin-left: auto;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  flex: 0 0 auto;
+}
+
 .menu-divider {
   height: 1px;
   margin: 0.25rem;

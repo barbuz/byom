@@ -1,5 +1,7 @@
 // IndexedDB wrapper for BYOM
 
+import { normalizeOverlayColor } from './overlayColor.js';
+
 const DB_NAME = 'byom-db';
 const DB_VERSION = 1;
 const MAPS_STORE = 'maps';
@@ -50,7 +52,7 @@ export async function initDB() {
 
 /**
  * Add a new map to the database
- * @param {Object} mapData - { name, imageBlob, thumbnail, imageWidth, imageHeight }
+ * @param {Object} mapData - { name, imageBlob, thumbnail, imageWidth, imageHeight, overlayColor }
  * @returns {Promise<number>} The ID of the newly created map
  */
 export async function addMap(mapData) {
@@ -65,6 +67,7 @@ export async function addMap(mapData) {
       thumbnail: mapData.thumbnail,
       imageWidth: mapData.imageWidth ?? null,
       imageHeight: mapData.imageHeight ?? null,
+      overlayColor: normalizeOverlayColor(mapData.overlayColor),
       timestamp: Date.now(),
     };
 
@@ -132,6 +135,39 @@ export async function renameMap(mapId, name) {
       }
 
       const updatedMap = { ...map, name: trimmed };
+      const putRequest = store.put(updatedMap);
+      putRequest.onsuccess = () => resolve(updatedMap);
+      putRequest.onerror = () => reject(putRequest.error);
+    };
+    getRequest.onerror = () => reject(getRequest.error);
+  });
+}
+
+/**
+ * Set the colour used for everything drawn on a map (flags, graticule, user
+ * marker). The value is normalised, so an invalid colour falls back to the
+ * default rather than being stored.
+ * @param {number} mapId
+ * @param {string} color
+ * @returns {Promise<Object>} The updated map
+ */
+export async function setMapOverlayColor(mapId, color) {
+  const overlayColor = normalizeOverlayColor(color);
+
+  const db = await initDB();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction([MAPS_STORE], 'readwrite');
+    const store = transaction.objectStore(MAPS_STORE);
+
+    const getRequest = store.get(mapId);
+    getRequest.onsuccess = () => {
+      const map = getRequest.result;
+      if (!map) {
+        reject(new Error('Map not found'));
+        return;
+      }
+
+      const updatedMap = { ...map, overlayColor };
       const putRequest = store.put(updatedMap);
       putRequest.onsuccess = () => resolve(updatedMap);
       putRequest.onerror = () => reject(putRequest.error);
@@ -283,7 +319,7 @@ export async function deleteReferencePoint(pointId) {
  * Store an imported map and all its reference points in a single transaction,
  * so a failure cannot leave a half-populated map behind. Ids are assigned
  * fresh, so the same archive can be imported any number of times.
- * @param {Object} mapData - { name, imageBlob, thumbnail, imageWidth, imageHeight, timestamp }
+ * @param {Object} mapData - { name, imageBlob, thumbnail, imageWidth, imageHeight, overlayColor, timestamp }
  * @param {Array<Object>} referencePoints - [{ u, v, lon, lat, accuracy }]
  * @returns {Promise<number>} The ID of the imported map
  */
@@ -300,6 +336,7 @@ export async function importMap(mapData, referencePoints = []) {
       thumbnail: mapData.thumbnail,
       imageWidth: mapData.imageWidth ?? null,
       imageHeight: mapData.imageHeight ?? null,
+      overlayColor: normalizeOverlayColor(mapData.overlayColor),
       timestamp: Number.isFinite(mapData.timestamp) ? mapData.timestamp : Date.now(),
     };
 

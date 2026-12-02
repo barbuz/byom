@@ -20,6 +20,7 @@
 
 import { unzipSync, zipSync } from 'fflate';
 import { wrapLongitude } from './transforms.js';
+import { normalizeOverlayColor } from './overlayColor.js';
 
 export const ARCHIVE_FORMAT = 'byom-map';
 export const ARCHIVE_FORMAT_VERSION = 1;
@@ -280,6 +281,7 @@ function validateDocument(doc) {
       imageMime,
       imageWidth: positiveIntOrNull(source.imageWidth),
       imageHeight: positiveIntOrNull(source.imageHeight),
+      overlayColor: normalizeOverlayColor(source.overlayColor),
       createdAt: Number.isFinite(Number(source.createdAt)) ? Number(source.createdAt) : null,
     },
     referencePoints: rawPoints.map(validateReferencePoint),
@@ -351,6 +353,7 @@ export async function buildMapArchive({ map, referencePoints = [], imageBlob }) 
       name: map?.name ?? 'Untitled map',
       imageWidth: map?.imageWidth ?? null,
       imageHeight: map?.imageHeight ?? null,
+      overlayColor: normalizeOverlayColor(map?.overlayColor),
       imageFile,
       imageMime,
       createdAt: Number.isFinite(map?.timestamp) ? map.timestamp : null,

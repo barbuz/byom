@@ -112,6 +112,37 @@ describe('IndexedDB wrapper — renameMap', () => {
   });
 });
 
+describe('IndexedDB wrapper — overlay colour', () => {
+  it('defaults a new map to the flag blue', async () => {
+    const id = await db.addMap({ name: 'Map', imageBlob: 'blob', thumbnail: null });
+    expect((await db.getMap(id)).overlayColor).toBe('#1d4ed8');
+  });
+
+  it('stores a supplied colour and updates it later', async () => {
+    const id = await db.addMap({
+      name: 'Map',
+      imageBlob: 'blob',
+      thumbnail: null,
+      overlayColor: '#C81E1E',
+    });
+    expect((await db.getMap(id)).overlayColor).toBe('#c81e1e');
+
+    const updated = await db.setMapOverlayColor(id, '#047857');
+    expect(updated.overlayColor).toBe('#047857');
+    expect((await db.getMap(id)).overlayColor).toBe('#047857');
+  });
+
+  it('normalises an invalid colour instead of storing it', async () => {
+    const id = await db.addMap({ name: 'Map', imageBlob: 'blob', thumbnail: null });
+    const updated = await db.setMapOverlayColor(id, 'not-a-colour');
+    expect(updated.overlayColor).toBe('#1d4ed8');
+  });
+
+  it('rejects a missing map', async () => {
+    await expect(db.setMapOverlayColor(9999, '#c81e1e')).rejects.toThrow('Map not found');
+  });
+});
+
 describe('IndexedDB wrapper — reference point CRUD', () => {
   it('adds and retrieves reference points for a map', async () => {
     const mapId = await db.addMap({ name: 'Map', imageBlob: 'blob', thumbnail: null });
@@ -219,7 +250,7 @@ describe('IndexedDB wrapper — cascade delete', () => {
 describe('IndexedDB wrapper — importMap', () => {
   it('stores a map and all its points with fresh ids', async () => {
     const id = await db.importMap(
-      { name: 'Shared map', imageBlob: 'blob', thumbnail: 'thumb', imageWidth: 800, imageHeight: 600, timestamp: 1700000000000 },
+      { name: 'Shared map', imageBlob: 'blob', thumbnail: 'thumb', imageWidth: 800, imageHeight: 600, overlayColor: '#047857', timestamp: 1700000000000 },
       [
         { u: 0.1, v: 0.2, lon: 1, lat: 2, accuracy: 5 },
         { u: 0.3, v: 0.4, lon: 3, lat: 4, accuracy: null },
@@ -229,6 +260,7 @@ describe('IndexedDB wrapper — importMap', () => {
     const map = await db.getMap(id);
     expect(map.name).toBe('Shared map');
     expect(map.imageWidth).toBe(800);
+    expect(map.overlayColor).toBe('#047857');
     expect(map.timestamp).toBe(1700000000000);
 
     const points = await db.getReferencePoints(id);

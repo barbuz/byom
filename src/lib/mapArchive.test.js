@@ -204,6 +204,7 @@ const SAMPLE_MAP = {
   name: 'Old town plan',
   imageWidth: 800,
   imageHeight: 600,
+  overlayColor: '#047857',
   timestamp: 1700000000000,
 };
 
@@ -230,6 +231,7 @@ describe('buildMapArchive / readMapArchive', () => {
     expect(result.map.name).toBe('Old town plan');
     expect(result.map.imageWidth).toBe(800);
     expect(result.map.imageHeight).toBe(600);
+    expect(result.map.overlayColor).toBe('#047857');
     expect(result.map.createdAt).toBe(1700000000000);
     expect(result.referencePoints).toHaveLength(2);
     expect(result.referencePoints[0]).toEqual({
@@ -304,6 +306,7 @@ describe('buildMapArchive / readMapArchive', () => {
     ]);
     const result = await readMapArchive(new Blob([zip], { type: 'application/zip' }));
     expect(result.map.name).toBe('From the future');
+    expect(result.map.overlayColor).toBe('#1d4ed8');
     expect(result.warnings).toHaveLength(1);
     expect(result.warnings[0]).toMatch(/newer version/i);
   });

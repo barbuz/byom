@@ -166,6 +166,30 @@ describe('drawReferencePoints', () => {
     expect(fs[0][1]).toBe('rgba(29, 78, 216, 0.1)');
     expect(ss[0][1]).toBe('rgba(29, 78, 216, 0.35)');
   });
+
+  it('uses the map overlay colour for the flags and accuracy ring', () => {
+    const ctx = fakeCtx();
+    drawPoints(
+      ctx,
+      [{ id: 1, u: 0.1, v: 0.2, lon: 1, lat: 2, accuracy: 100 }],
+      {
+        color: '#c81e1e',
+        geoTransform: { m: [10000, 0, 0, 0, 10000, 0, 0, 0, 1], type: 'similarity', lon0: 1, lat0: 2 },
+      },
+    );
+    const fs = ctx.calls.filter((c) => c[0] === 'fillStyle').map((c) => c[1]);
+    const ss = ctx.calls.filter((c) => c[0] === 'strokeStyle').map((c) => c[1]);
+    expect(fs).toContain('rgba(200, 30, 30, 0.1)');
+    expect(fs).toContain('#c81e1e');
+    expect(ss).toContain('rgba(200, 30, 30, 0.35)');
+  });
+
+  it('lightens the map overlay colour for a hovered flag', () => {
+    const ctx = fakeCtx();
+    drawPoints(ctx, [{ id: 1, u: 0.1, v: 0.2 }], { color: '#000000', hoverPointIndex: 0 });
+    expect(ctx.calls.filter((c) => c[0] === 'fillStyle').map((c) => c[1]))
+      .toContain('rgb(51, 51, 51)');
+  });
 });
 
 describe('drawUserMarker error path', () => {
@@ -202,9 +226,28 @@ describe('drawUserMarker', () => {
     expect(ctx.calls.filter(c => c[0] === 'restore')).toHaveLength(1);
     const ss = ctx.calls.filter(c => c[0] === 'strokeStyle');
     const fs = ctx.calls.filter(c => c[0] === 'fillStyle');
-    expect(ss[0][1]).toMatch(/^rgba\(175,\s*76,\s*80,\s*0\.4\)$/);
-    expect(fs[0][1]).toMatch(/^rgba\(175,\s*76,\s*80,\s*0\.15\)$/);
+    expect(ss[0][1]).toMatch(/^rgba\(29,\s*78,\s*216,\s*0\.4\)$/);
+    expect(fs[0][1]).toMatch(/^rgba\(29,\s*78,\s*216,\s*0\.15\)$/);
    });
+
+  it('uses the map overlay colour for the dot and its accuracy ring', () => {
+    const ctx = fakeCtx();
+    const geoTransform = { m: [10000, 0, 0, 0, 10000, 0, 0, 0, 1], type: 'similarity', lon0: 0, lat0: 0 };
+    drawUserMarker(
+      ctx,
+      { longitude: 0, latitude: 0, accuracy: 5 },
+      geoTransform,
+      { scale: 1, rotation: 0, translateX: 0, translateY: 0 },
+      100,
+      80,
+      { color: '#c81e1e' },
+    );
+    const ss = ctx.calls.filter(c => c[0] === 'strokeStyle').map(c => c[1]);
+    const fs = ctx.calls.filter(c => c[0] === 'fillStyle').map(c => c[1]);
+    expect(ss).toContain('rgba(200, 30, 30, 0.4)');
+    expect(fs).toContain('rgba(200, 30, 30, 0.15)');
+    expect(fs).toContain('#c81e1e');
+  });
 
   it('places the marker north of a lower point, i.e. toward smaller image y', () => {
     // A north-up map: the top edge (v = 0) is north, the bottom (v = 1) south.
@@ -380,9 +423,23 @@ describe('drawUserMarker off the map', () => {
       ['quadraticCurveTo', [-15 * 0.35, 0, -15, 7]],
     ]);
     expect(ctx.calls.some((c) => c[0] === 'closePath')).toBe(true);
-    expect(ctx.calls.filter((c) => c[0] === 'fillStyle').pop()[1]).toBe('#AF4C50');
+    expect(ctx.calls.filter((c) => c[0] === 'fillStyle').pop()[1]).toBe('#1d4ed8');
     expect(ctx.calls.filter((c) => c[0] === 'strokeStyle')[0][1]).toBe('white');
     expect(ctx.lw).toBe(4);
+  });
+
+  it('colours the off-map arrow with the map overlay colour', () => {
+    const ctx = fakeCtx();
+    drawUserMarker(
+      ctx,
+      { longitude: 0, latitude: 0, accuracy: null },
+      geoAt(1.5, 0.5),
+      { scale: 1, rotation: 0, translateX: 0, translateY: 0 },
+      100,
+      80,
+      { color: '#c81e1e' },
+    );
+    expect(ctx.calls.filter((c) => c[0] === 'fillStyle').pop()[1]).toBe('#c81e1e');
   });
 
   it('keeps the arrow a constant screen size at any zoom', () => {
@@ -518,6 +575,14 @@ describe('drawGraticule', () => {
     // Labels are counter-rotated and scale-cancelled like point labels.
     expect(ctx.calls.some(c => c[0] === 'scale' && c[1][0] === 1)).toBe(true);
     expect(ctx.calls.some(c => c[0] === 'rotate')).toBe(true);
+  });
+
+  it('strokes the grid in the map overlay colour', () => {
+    const ctx = fakeCtx();
+    const grid = gridFor(linearGeo());
+    drawGraticule(ctx, grid, { scale: 1, rotation: 0 }, 800, 600, { color: '#c81e1e' });
+    const strokes = ctx.calls.filter((c) => c[0] === 'strokeStyle').map((c) => c[1]);
+    expect(strokes).toContain('rgba(200, 30, 30, 0.35)');
   });
 
   it('omits labels by default', () => {

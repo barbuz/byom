@@ -1,13 +1,15 @@
 <script>
-  import { getMap, getReferencePoints, renameMap } from './lib/db.js';
+  import { getMap, getReferencePoints, renameMap, setMapOverlayColor } from './lib/db.js';
   import { createGeoreference, geoToUV, imageDivisor } from './lib/transforms.js';
   import { screenToImage, getPointAtScreen, pinchZoomTransform, centerOnImagePoint } from './lib/viewport.js';
   import { buildGraticule } from './lib/grid.js';
   import { drawGraticule, drawPendingPoint, drawReferencePoints } from './lib/draw.js';
   import { buildMapArchive, suggestedArchiveName, ARCHIVE_MIME } from './lib/mapArchive.js';
   import { createPositionWatch } from './lib/geolocation.js';
+  import { DEFAULT_OVERLAY_COLOR, normalizeOverlayColor } from './lib/overlayColor.js';
   import UserPositionMarker from './components/UserPositionMarker.svelte';
   import MapNameDialog from './components/MapNameDialog.svelte';
+  import MapColorDialog from './components/MapColorDialog.svelte';
   import Icon from './lib/Icon.svelte';
   import './styles/MapViewer.css';
 
@@ -66,6 +68,8 @@
   let showingGrid = $state(false);
   let sharing = $state(false);
   let renaming = $state(false);
+  let editingColor = $state(false);
+  let overlayColor = $state(DEFAULT_OVERLAY_COLOR);
   let pendingReferencePoint = $state(null);
   let showingCoordinateSelection = $state(false);
   let coordinateMethod = $state(null);
@@ -130,6 +134,7 @@
         goBack();
         return;
       }
+      overlayColor = normalizeOverlayColor(map.overlayColor);
 
       // Convert blob to URL
       imageUrl = URL.createObjectURL(map.imageBlob);
@@ -228,7 +233,7 @@
     // Draw the graticule over the image but under the reference points, so the
     // points stay readable on top of it.
     if (showingGrid && grid) {
-      drawGraticule(ctx, grid, transform, imageWidth, imageHeight, { labels: true });
+      drawGraticule(ctx, grid, transform, imageWidth, imageHeight, { labels: true, color: overlayColor });
     }
 
     // Draw reference points
@@ -244,6 +249,7 @@
       editingPointId: editingPoint ? editingPoint.id : null,
       hoverPointIndex,
       geoTransform,
+      color: overlayColor,
     });
 
     // Draw pending reference point
@@ -551,6 +557,32 @@
   function startRename() {
     if (!map) return;
     renaming = true;
+  }
+
+  function startColorChange() {
+    if (!map) return;
+    editingColor = true;
+  }
+
+  function cancelColorChange() {
+    editingColor = false;
+  }
+
+  async function saveOverlayColor(color) {
+    editingColor = false;
+    if (!map) return;
+
+    const next = normalizeOverlayColor(color);
+    if (next === overlayColor) return;
+
+    try {
+      map = await setMapOverlayColor(map.id, next);
+      overlayColor = normalizeOverlayColor(map.overlayColor);
+      scheduleRender();
+    } catch (error) {
+      console.error('Error changing map color:', error);
+      alert('Failed to change map color');
+    }
   }
 
   function cancelRename() {
@@ -955,6 +987,7 @@
     {transform}
     {imageWidth}
     {imageHeight}
+    color={overlayColor}
   />
   
   <canvas
@@ -998,6 +1031,12 @@
         <button class="menu-item" onclick={() => runMenuAction(startRename)}>
           <Icon name="tag" size={16} />
           <span>Rename</span>
+        </button>
+
+        <button class="menu-item" onclick={() => runMenuAction(startColorChange)}>
+          <Icon name="palette" size={16} />
+          <span>Color</span>
+          <span class="menu-swatch" style="background: {overlayColor}" aria-hidden="true"></span>
         </button>
 
         <button
@@ -1101,6 +1140,14 @@
         {/if}
       </div>
     {/if}
+  {/if}
+
+  {#if editingColor}
+    <MapColorDialog
+      initialColor={overlayColor}
+      onconfirm={saveOverlayColor}
+      oncancel={cancelColorChange}
+    />
   {/if}
 
   {#if renaming}

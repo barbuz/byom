@@ -256,6 +256,7 @@
         thumbnail,
         imageWidth: map.imageWidth ?? width,
         imageHeight: map.imageHeight ?? height,
+        overlayColor: map.overlayColor,
         timestamp: map.createdAt ?? Date.now(),
       },
       referencePoints,

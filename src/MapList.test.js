@@ -635,7 +635,7 @@ describe('MapList .byom imports', () => {
 
   async function archiveFile(name = 'shared.byom') {
     const blob = await buildMapArchive({
-      map: { name: 'Shared map', imageWidth: 800, imageHeight: 600, timestamp: 1700000000000 },
+      map: { name: 'Shared map', imageWidth: 800, imageHeight: 600, overlayColor: '#047857', timestamp: 1700000000000 },
       referencePoints: [
         { u: 0.1, v: 0.2, lon: 8.0, lat: 47.0, accuracy: 5 },
         { u: 0.3, v: 0.4, lon: 8.01, lat: 46.99, accuracy: null },
@@ -658,6 +658,7 @@ describe('MapList .byom imports', () => {
     const [mapData, points] = dbMocks.importMap.mock.calls[0];
     expect(mapData.name).toBe('Shared map');
     expect(mapData.imageWidth).toBe(800);
+    expect(mapData.overlayColor).toBe('#047857');
     expect(mapData.timestamp).toBe(1700000000000);
     expect(points).toHaveLength(2);
     expect(points[0].lon).toBe(8.0);

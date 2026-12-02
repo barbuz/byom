@@ -13,6 +13,7 @@ A Progressive Web App for georeferencing map photos and viewing your GPS locatio
 - ⚡ **No server required** - completely serverless PWA
 - 🎯 **High accuracy** - similarity, affine or moving-least-squares transform by point count
 - 🌐 **Optional coordinate grid** - overlay a real lat/lon graticule that refines as you zoom in
+- 🎨 **Per-map overlay color** - recolour the flags, grid and position marker when a map's imagery needs it
 - 📤 **Share a map as one file** - export a map and its reference points as a single `.byom` file to send to another BYOM user
 
 ## 🚀 Quick Start
@@ -50,10 +51,12 @@ Select at least 2 reference points by:
 
 ### 3. View Your Location
 Once reference points are set, your GPS position appears on the map image automatically:
-- **Green dot** shows your current position
+- **A dot** shows your current position
 - **Circle** indicates GPS accuracy
 - **Arrow on the map edge** points toward your position when it falls outside the map image
 - Updates in real-time as you move
+
+The position dot, its accuracy ring, the reference-point flags and the grid all share one colour per map. The default is the flag blue; when that colour disappears into the imagery, open the viewer menu and choose **Color** to pick a preset or a custom colour. The setting is stored with the map, so it survives reopening and travels in the `.byom` export.
 
 GPS is best-effort and comes straight from the browser, so a known browser bug can prevent it from working at all. See [Known GPS issues](#known-gps-issues) below.
 
