@@ -331,6 +331,101 @@ describe('drawUserMarker', () => {
   });
 });
 
+describe('drawUserMarker off the map', () => {
+  /** A georeference whose fix always lands at the given image fractions. */
+  function geoAt(u, v) {
+    return {
+      type: 'similarity',
+      lon0: 0,
+      lat0: 0,
+      m: [1, 0, 0, 0, 1, 0, 0, 0, 1],
+      geoToUV() { return { u, v }; },
+    };
+  }
+
+  function drawAt(uv, transform, imageWidth = 100, imageHeight = 80) {
+    const ctx = fakeCtx();
+    drawUserMarker(
+      ctx,
+      { longitude: 0, latitude: 0, accuracy: null },
+      geoAt(uv.u, uv.v),
+      transform,
+      imageWidth,
+      imageHeight,
+    );
+    return ctx;
+  }
+
+  function expectTransform(ctx, expected) {
+    const actual = ctx.calls.filter((c) => c[0] === 'transform')[0][1];
+    expected.forEach((value, i) => expect(actual[i]).toBeCloseTo(value, 9));
+  }
+
+  it('draws an arrow on the nearest border instead of the usual marker', () => {
+    const ctx = drawAt({ u: 1.5, v: 0.5 }, { scale: 1, rotation: 0, translateX: 0, translateY: 0 });
+
+    // No dot, no accuracy ring: the fix is not on the map.
+    expect(ctx.calls.filter((c) => c[0] === 'arc')).toHaveLength(0);
+    // Tip at the right border (100, 50), which is screen (50, 10) for a
+    // 100x80 image centred on the origin, pointing outward (local +x).
+    expectTransform(ctx, [1, 0, 0, 1, 50, 10]);
+
+    // A closed triangular head whose tip is on the border and whose body
+    // extends into the map.
+    expect(ctx.calls.filter((c) => c[0] === 'moveTo')[0][1]).toEqual([0, 0]);
+    expect(ctx.calls.filter((c) => c[0] === 'lineTo')).toEqual([
+      ['lineTo', [-14, -8]],
+      ['lineTo', [-14, 8]],
+    ]);
+    expect(ctx.calls.some((c) => c[0] === 'closePath')).toBe(true);
+    expect(ctx.calls.filter((c) => c[0] === 'fillStyle').pop()[1]).toBe('#AF4C50');
+    expect(ctx.calls.filter((c) => c[0] === 'strokeStyle')[0][1]).toBe('white');
+    expect(ctx.lw).toBe(4);
+  });
+
+  it('keeps the arrow a constant screen size at any zoom', () => {
+    const scaleFor = (scale) => drawAt(
+      { u: 1.5, v: 0.5 },
+      { scale, rotation: 0, translateX: 0, translateY: 0 },
+    ).calls.filter((c) => c[0] === 'transform')[0][1];
+
+    const at1 = scaleFor(1);
+    const at4 = scaleFor(4);
+    // The arrow's own matrix stays unit-scaled, so its screen size is fixed;
+    // only its anchor moves with the zoomed map.
+    [1, 0, 0, 1, 50, 10].forEach((value, i) => expect(at1[i]).toBeCloseTo(value, 9));
+    [1, 0, 0, 1, 200, 40].forEach((value, i) => expect(at4[i]).toBeCloseTo(value, 9));
+  });
+
+  it('clamps a diagonal fix to the nearest corner and points at the fix', () => {
+    const ctx = drawAt({ u: 1.5, v: -0.5 }, { scale: 1, rotation: 0, translateX: 0, translateY: 0 });
+    const expected = Math.atan2(-50, 50);
+
+    // Tip at the top-right corner (100, 0), i.e. screen (50, -40), aimed up
+    // and to the right.
+    expectTransform(ctx, [Math.cos(expected), Math.sin(expected), -Math.sin(expected), Math.cos(expected), 50, -40]);
+  });
+
+  it('follows the map rotation when placing and aiming the arrow', () => {
+    const ctx = drawAt(
+      { u: 1.5, v: 0.5 },
+      { scale: 2, rotation: Math.PI / 2, translateX: 10, translateY: 20 },
+    );
+    const [a, b, c, d, e, f] = ctx.calls.filter((call) => call[0] === 'transform')[0][1];
+
+    // The border point (100, 50) rotated a quarter turn about the image
+    // centre and scaled lands at (-10, 120).
+    expect(e).toBeCloseTo(-10, 9);
+    expect(f).toBeCloseTo(120, 9);
+    // Image +x becomes screen down, so the arrow points down at its usual
+    // screen size.
+    expect(a).toBeCloseTo(0, 9);
+    expect(b).toBeCloseTo(1, 9);
+    expect(c).toBeCloseTo(-1, 9);
+    expect(d).toBeCloseTo(0, 9);
+  });
+});
+
 describe('drawGraticule', () => {
   /** A linear georeference: image fractions map 1:1 to metres / 1000. */
   function linearGeo() {

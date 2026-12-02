@@ -52,6 +52,7 @@ Select at least 2 reference points by:
 Once reference points are set, your GPS position appears on the map image automatically:
 - **Green dot** shows your current position
 - **Circle** indicates GPS accuracy
+- **Arrow on the map edge** points toward your position when it falls outside the map image
 - Updates in real-time as you move
 
 GPS is best-effort and comes straight from the browser, so a known browser bug can prevent it from working at all. See [Known GPS issues](#known-gps-issues) below.
