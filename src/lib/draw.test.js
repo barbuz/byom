@@ -435,14 +435,16 @@ describe('drawUserMarker off the map', () => {
     expected.forEach((value, i) => expect(actual[i]).toBeCloseTo(value, 9));
   }
 
-  it('draws an arrow on the nearest border instead of the usual marker', () => {
+  it('draws an arrow on the border the fix lies toward instead of the usual marker', () => {
     const ctx = drawAt({ u: 1.5, v: 0.5 }, { scale: 1, rotation: 0, translateX: 0, translateY: 0 });
 
     // No dot, no accuracy ring: the fix is not on the map.
     expect(ctx.calls.filter((c) => c[0] === 'arc')).toHaveLength(0);
-    // Tip at the right border (100, 50), which is screen (50, 10) for a
-    // 100x80 image centred on the origin, pointing outward (local +x).
-    expectTransform(ctx, [1, 0, 0, 1, 50, 10]);
+    // The ray from the image centre (50, 40) to the fix (150, 50) crosses the
+    // right border at (100, 45), which is screen (50, 5) for a 100x80 image
+    // centred on the origin. The arrow points outward along that ray.
+    const angle = Math.atan2(50 - 45, 150 - 100);
+    expectTransform(ctx, [Math.cos(angle), Math.sin(angle), -Math.sin(angle), Math.cos(angle), 50, 5]);
 
     // A closed arrowhead whose tip is on the border and whose body extends
     // into the map. Its shorter back edge curves in toward the tip.
@@ -487,6 +489,18 @@ describe('drawUserMarker off the map', () => {
     expect(ctx.calls.filter((c) => c[0] === 'strokeStyle')[0][1]).toBe('white');
   });
 
+  it('keeps a diagonal fix off the corner and on the edge it lies toward', () => {
+    // Clamping each axis independently would put this fix on the bottom-right
+    // corner (100, 80). The bearing ray crosses the bottom edge instead.
+    const ctx = drawAt({ u: 1.5, v: 2 }, { scale: 1, rotation: 0, translateX: 0, translateY: 0 });
+
+    // Centre (50, 40) to fix (150, 200): t = min(50/100, 40/160) = 1/4.
+    // Tip at (75, 80) -> screen (25, 40).
+    const screen = ctx.calls.filter((c) => c[0] === 'transform')[0][1];
+    expect(screen[4]).toBeCloseTo(25, 9);
+    expect(screen[5]).toBeCloseTo(40, 9);
+  });
+
   it('keeps the arrow a constant screen size at any zoom', () => {
     const scaleFor = (scale) => drawAt(
       { u: 1.5, v: 0.5 },
@@ -495,19 +509,29 @@ describe('drawUserMarker off the map', () => {
 
     const at1 = scaleFor(1);
     const at4 = scaleFor(4);
+    const angle = Math.atan2(5, 50);
     // The arrow's own matrix stays unit-scaled, so its screen size is fixed;
     // only its anchor moves with the zoomed map.
-    [1, 0, 0, 1, 50, 10].forEach((value, i) => expect(at1[i]).toBeCloseTo(value, 9));
-    [1, 0, 0, 1, 200, 40].forEach((value, i) => expect(at4[i]).toBeCloseTo(value, 9));
+    [Math.cos(angle), Math.sin(angle), -Math.sin(angle), Math.cos(angle), 50, 5]
+      .forEach((value, i) => expect(at1[i]).toBeCloseTo(value, 9));
+    [Math.cos(angle), Math.sin(angle), -Math.sin(angle), Math.cos(angle), 200, 20]
+      .forEach((value, i) => expect(at4[i]).toBeCloseTo(value, 9));
   });
 
-  it('clamps a diagonal fix to the nearest corner and points at the fix', () => {
+  it('puts a diagonal fix on the top edge, not the top-right corner', () => {
     const ctx = drawAt({ u: 1.5, v: -0.5 }, { scale: 1, rotation: 0, translateX: 0, translateY: 0 });
-    const expected = Math.atan2(-50, 50);
 
-    // Tip at the top-right corner (100, 0), i.e. screen (50, -40), aimed up
-    // and to the right.
-    expectTransform(ctx, [Math.cos(expected), Math.sin(expected), -Math.sin(expected), Math.cos(expected), 50, -40]);
+    // Centre (50, 40) to fix (150, -50): t = min(50/100, 40/90) = 4/9.
+    // Tip at (94.44, 0) -> screen (44.44, -40), aimed up and to the right.
+    const expected = Math.atan2(-50, 150 - 94.4444444444);
+    expectTransform(ctx, [
+      Math.cos(expected),
+      Math.sin(expected),
+      -Math.sin(expected),
+      Math.cos(expected),
+      400 / 9,
+      -40,
+    ]);
   });
 
   it('follows the map rotation when placing and aiming the arrow', () => {
@@ -517,16 +541,17 @@ describe('drawUserMarker off the map', () => {
     );
     const [a, b, c, d, e, f] = ctx.calls.filter((call) => call[0] === 'transform')[0][1];
 
-    // The border point (100, 50) rotated a quarter turn about the image
-    // centre and scaled lands at (-10, 120).
-    expect(e).toBeCloseTo(-10, 9);
+    // The border point (100, 45) rotated a quarter turn about the image
+    // centre and scaled lands at (0, 120).
+    expect(e).toBeCloseTo(0, 9);
     expect(f).toBeCloseTo(120, 9);
     // Image +x becomes screen down, so the arrow points down at its usual
-    // screen size.
-    expect(a).toBeCloseTo(0, 9);
-    expect(b).toBeCloseTo(1, 9);
-    expect(c).toBeCloseTo(-1, 9);
-    expect(d).toBeCloseTo(0, 9);
+    // screen size, with the bearing ray's slight tilt carried through.
+    const angle = Math.atan2(5, 50) + Math.PI / 2;
+    expect(a).toBeCloseTo(Math.cos(angle), 9);
+    expect(b).toBeCloseTo(Math.sin(angle), 9);
+    expect(c).toBeCloseTo(-Math.sin(angle), 9);
+    expect(d).toBeCloseTo(Math.cos(angle), 9);
   });
 });
 

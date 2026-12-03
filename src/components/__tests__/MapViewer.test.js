@@ -934,6 +934,45 @@ describe("MapViewer center on user", () => {
     assert.ok(Math.abs(offset[0] - expectedX) < 1e-6, `x ${offset[0]} vs ${expectedX}`);
     assert.ok(Math.abs(offset[1] - expectedY) < 1e-6, `y ${offset[1]} vs ${expectedY}`);
   });
+
+  it("centres on the off-map arrow when the fix is outside the image", async () => {
+    getReferencePoints.mockResolvedValue(REF_POINTS);
+    await mountViewer();
+    await sleep(50);
+
+    const id = firstWatchId();
+    // Well past the bottom-right of the 800x600 image.
+    globalThis.__geolocationTestUtil.emitWatchPosition(id, {
+      latitude:  41.8,
+      longitude: -71.5,
+      accuracy:  10,
+    });
+    await flushPromises();
+
+    fireEvent.click(centerButton());
+    await sleep(30);
+
+    const { geoToUV, calculateTransform } = await import("../../lib/transforms.js");
+    const { projectToImageBorder } = await import("../../lib/viewport.js");
+    const geoTransform = calculateTransform(REF_POINTS);
+    const image = geoToUV(-71.5, 41.8, geoTransform);
+    const rawX = image.u * IMAGE_DIVISOR;
+    const rawY = image.v * IMAGE_DIVISOR;
+    const border = projectToImageBorder(rawX, rawY, 800, 600);
+
+    // The arrow sits on an edge, not the corner the raw fix would clamp to.
+    assert.ok(border.y === 600 && border.x > 0 && border.x < 800);
+
+    const canvasWidth = window.innerWidth;
+    const canvasHeight = window.innerHeight;
+    const scale = Math.min(canvasWidth / 800, canvasHeight / 600) * 0.9;
+    const expectedX = canvasWidth / 2 - (border.x - 400) * scale;
+    const expectedY = canvasHeight / 2 - (border.y - 300) * scale;
+
+    const offset = viewOffset();
+    assert.ok(Math.abs(offset[0] - expectedX) < 1e-6, `x ${offset[0]} vs ${expectedX}`);
+    assert.ok(Math.abs(offset[1] - expectedY) < 1e-6, `y ${offset[1]} vs ${expectedY}`);
+  });
 });
 
 describe("MapViewer degenerate georeference", () => {

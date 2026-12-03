@@ -56,6 +56,22 @@ export function imageToScreen(imageX, imageY, transform, imageWidth, imageHeight
 }
 
 /**
+ * Return where the ray from the image centre through (imageX,imageY) crosses
+ * the image border. Used to anchor the off-map arrow: clamping each axis
+ * independently would send most off-map fixes to a corner, whereas this keeps
+ * the arrow on the edge the fix lies toward. Only meaningful for points
+ * outside the image rectangle.
+ */
+export function projectToImageBorder(imageX, imageY, imageWidth, imageHeight) {
+  const halfWidth = imageWidth / 2;
+  const halfHeight = imageHeight / 2;
+  const dx = imageX - halfWidth;
+  const dy = imageY - halfHeight;
+  const t = Math.min(halfWidth / Math.abs(dx), halfHeight / Math.abs(dy));
+  return { x: halfWidth + dx * t, y: halfHeight + dy * t };
+}
+
+/**
  * Return a transform that pans (without zooming or rotating) so the image
  * point (imageX,imageY) sits at the screen point `center`.
  */

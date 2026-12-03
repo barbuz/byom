@@ -5,6 +5,7 @@ import {
   getPointAtScreen,
   pinchZoomTransform,
   centerOnImagePoint,
+  projectToImageBorder,
 } from './viewport.js';
 import { FLAG_HIT } from './flagMark.js';
 
@@ -136,6 +137,23 @@ describe('pinchZoomTransform', () => {
 
     expect(screen.x).toBeCloseTo(center.x,  5);
     expect(screen.y).toBeCloseTo(center.y,  5);
+  });
+});
+
+describe('projectToImageBorder', () => {
+  it('crosses the border along the ray from the image centre', () => {
+    // Centre (50, 40) to (150, 50): the x axis is the first to hit.
+    expect(projectToImageBorder(150, 50, 100, 80)).toEqual({ x: 100, y: 45 });
+  });
+
+  it('keeps a diagonal point off the corner', () => {
+    // Centre (50, 40) to (150, 200): the y axis is hit first, so the point
+    // lands on the bottom edge rather than the bottom-right corner.
+    expect(projectToImageBorder(150, 200, 100, 80)).toEqual({ x: 75, y: 80 });
+  });
+
+  it('handles a ray with no horizontal offset', () => {
+    expect(projectToImageBorder(50, -50, 100, 80)).toEqual({ x: 50, y: 0 });
   });
 });
 
