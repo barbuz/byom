@@ -23,37 +23,6 @@
   box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.25);
 }
 
-.color-sheet-head {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin-bottom: 0.5rem;
-}
-
-.color-sheet-head h2 {
-  margin: 0;
-  font-size: 0.95rem;
-}
-
-.color-chip {
-  display: grid;
-  place-items: center;
-  width: 1.6rem;
-  height: 1.6rem;
-  margin-left: auto;
-  border-radius: 4px;
-  font-size: 0.8rem;
-  font-weight: 700;
-}
-
-.color-hex {
-  min-width: 4.5rem;
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-  color: var(--muted);
-  text-align: right;
-}
-
 .color-spectrum-row {
   display: grid;
   grid-template-columns: 4.5rem 1fr;
@@ -63,9 +32,8 @@
 
 .color-spectrum-row span {
   font-family: var(--font-mono);
-  font-size: 0.62rem;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  font-size: 0.7rem;
+  letter-spacing: 0.02em;
   color: var(--muted);
 }
 

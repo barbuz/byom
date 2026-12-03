@@ -5,7 +5,6 @@
     hexToHsl,
     hslToHex,
     normalizeOverlayColor,
-    overlayTextColor,
   } from '../lib/overlayColor.js';
   import '../styles/MapColorDialog.css';
 
@@ -37,8 +36,6 @@
   let color = $state(initial);
   let slider = $state(null);
 
-  const textColor = $derived(overlayTextColor(color));
-
   // The sheet sits over the map, so every spectrum movement previews the new
   // colour on the flags and marker immediately; Save is what persists it.
   $effect(() => {
@@ -57,20 +54,14 @@
   class="color-sheet-backdrop"
   role="dialog"
   aria-modal="true"
-  aria-labelledby="color-dialog-title"
+  aria-label="Map color"
   tabindex="-1"
   onclick={(e) => { if (e.target === e.currentTarget) oncancel(); }}
   onkeydown={(e) => { if (e.key === 'Escape') oncancel(); }}
 >
   <div class="color-sheet">
-    <div class="color-sheet-head">
-      <h2 id="color-dialog-title">Map color</h2>
-      <span class="color-chip" style="background: {color}; color: {textColor}" aria-hidden="true">1</span>
-      <span class="color-hex">{color}</span>
-    </div>
-
     <label class="color-spectrum-row">
-      <span>Spectrum</span>
+      <span>Color</span>
       <input
         bind:this={slider}
         class="color-spectrum"

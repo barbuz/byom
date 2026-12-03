@@ -6,7 +6,6 @@ import {
   lightenOverlayColor,
   normalizeOverlayColor,
   overlayColorWithAlpha,
-  overlayTextColor,
 } from './overlayColor.js';
 
 describe('normalizeOverlayColor', () => {
@@ -98,18 +97,4 @@ describe('hslToHex', () => {
   });
 });
 
-describe('overlayTextColor', () => {
-  it('uses white on dark overlays and dark text on light overlays', () => {
-    expect(overlayTextColor(DEFAULT_OVERLAY_COLOR)).toBe('#ffffff');
-    expect(overlayTextColor('#000000')).toBe('#ffffff');
-    expect(overlayTextColor('#ffffff')).toBe('#111827');
-    expect(overlayTextColor('#ffff00')).toBe('#111827');
-    expect(overlayTextColor('#ff9800')).toBe('#111827');
-    expect(overlayTextColor('rgb(255, 255, 255)')).toBe('#111827');
-    expect(overlayTextColor('rgb(0, 0, 0)')).toBe('#ffffff');
-  });
 
-  it('falls back to the default colour for invalid input', () => {
-    expect(overlayTextColor('nonsense')).toBe('#ffffff');
-  });
-});

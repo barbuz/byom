@@ -56,7 +56,7 @@ Once reference points are set, your GPS position appears on the map image automa
 - **Arrow on the map edge** points toward your position when it falls outside the map image
 - Updates in real-time as you move
 
-The position dot, its accuracy ring, the reference-point flags and the grid all share one colour per map. The default is the flag blue; when that colour disappears into the imagery, open the viewer menu and choose **Color**. The picker is a compact sheet at the bottom of the screen, so the map and its markers stay visible while you slide through the spectrum. Changes preview immediately, **Save** stores them, and **Cancel** restores the old colour. A very light flag switches its number and border to dark automatically. The setting is stored with the map, so it survives reopening and travels in the `.byom` export.
+The position dot, its accuracy ring, the reference-point flags and the grid all share one colour per map. The default is the flag blue; when that colour disappears into the imagery, open the viewer menu and choose **Color**. The picker is a compact sheet at the bottom of the screen with one **Color** slider, so the map and its markers stay visible while you slide through the spectrum. Changes preview immediately, **Save** stores them, and **Cancel** restores the old colour. Flag numbers and the other white details stay white. The setting is stored with the map, so it survives reopening and travels in the `.byom` export.
 
 GPS is best-effort and comes straight from the browser, so a known browser bug can prevent it from working at all. See [Known GPS issues](#known-gps-issues) below.
 

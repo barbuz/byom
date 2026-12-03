@@ -21,7 +21,7 @@ function mount(props = {}) {
 }
 
 function spectrum() {
-  return screen.getByLabelText('Spectrum');
+  return screen.getByLabelText('Color');
 }
 
 async function setHue(hue) {
@@ -29,44 +29,32 @@ async function setHue(hue) {
 }
 
 describe('MapColorDialog', () => {
-  it('renders a compact bottom sheet with one spectrum slider and the current colour', async () => {
+  it('renders a compact bottom sheet with only a Color slider and the actions', async () => {
     mount({ initialColor: '#047857' });
 
-    expect(screen.getByRole('heading', { name: 'Map color' })).toBeTruthy();
     expect(document.querySelector('.color-sheet')).toBeTruthy();
     expect(document.querySelectorAll('.color-spectrum')).toHaveLength(1);
-    expect(document.querySelector('.color-hex').textContent).toBe('#047857');
-    expect(document.querySelector('.color-chip').style.color).toBe('rgb(255, 255, 255)');
+    expect(screen.queryByText('Spectrum')).toBe(null);
+    expect(document.querySelector('.color-chip')).toBe(null);
+    expect(document.querySelector('.color-hex')).toBe(null);
     expect(document.activeElement).toBe(spectrum());
 
-    await waitFor(() => expect(document.querySelector('.color-hex').textContent).toBe('#047857'));
+    await waitFor(() => expect(document.activeElement).toBe(spectrum()));
   });
 
-  it('falls back to the default colour for an invalid initial value', () => {
-    mount({ initialColor: 'not-a-colour' });
-    expect(document.querySelector('.color-hex').textContent).toBe('#1d4ed8');
+  it('falls back to the default colour for an invalid initial value', async () => {
+    const { onpreview } = mount({ initialColor: 'not-a-colour' });
+    await waitFor(() => expect(onpreview).toHaveBeenCalledWith('#1d4ed8'));
   });
 
-  it('previews every spectrum change without confirming', async () => {
+  it('previews every slider change without confirming', async () => {
     const { onpreview, onconfirm } = mount();
 
     await waitFor(() => expect(onpreview).toHaveBeenCalledWith('#1d4ed8'));
     await setHue(120);
 
-    const expected = spectrumColor(120);
-    expect(onpreview).toHaveBeenLastCalledWith(expected);
+    expect(onpreview).toHaveBeenLastCalledWith(spectrumColor(120));
     expect(onconfirm).not.toHaveBeenCalled();
-    expect(document.querySelector('.color-hex').textContent).toBe(expected);
-  });
-
-  it('turns the sample flag number dark for a light part of the spectrum', async () => {
-    mount();
-    await setHue(60);
-
-    const expected = spectrumColor(60);
-    const chip = document.querySelector('.color-chip');
-    expect(document.querySelector('.color-hex').textContent).toBe(expected);
-    expect(chip.style.color).toBe('rgb(17, 24, 39)');
   });
 
   it('confirms the selected colour', async () => {

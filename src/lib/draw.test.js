@@ -133,28 +133,20 @@ describe('drawReferencePoints', () => {
 
     // Compare the pennant's fill, since the number is painted last.
     expect(fillStyleBefore(editing, 'fill')).not.toBe(fillStyleBefore(normal, 'fill'));
-    // Orange is light enough that the number switches to dark text.
-    expect(editing.fs).toBe('#111827');
+    // Details stay white whatever the flag colour.
+    expect(editing.fs).toBe('white');
   });
 
-  it('turns the flag number dark on a very light overlay colour', () => {
+  it('keeps the flag number and border white on a light overlay colour', () => {
     const light = fakeCtx();
     drawPoints(light, [{ id: 1, u: 0.1, v: 0.2 }], { color: '#ffff00' });
-    expect(fillStyleBefore(light, 'fillText')).toBe('#111827');
+    expect(fillStyleBefore(light, 'fillText')).toBe('white');
+    expect(light.calls.filter((c) => c[0] === 'strokeStyle')[0][1]).toBe('white');
 
     const dark = fakeCtx();
     drawPoints(dark, [{ id: 1, u: 0.1, v: 0.2 }], { color: '#1d4ed8' });
-    expect(fillStyleBefore(dark, 'fillText')).toBe('#ffffff');
-  });
-
-  it('turns the flag border dark along with the number', () => {
-    const light = fakeCtx();
-    drawPoints(light, [{ id: 1, u: 0.1, v: 0.2 }], { color: '#ffff00' });
-    expect(light.calls.filter((c) => c[0] === 'strokeStyle')[0][1]).toBe('#111827');
-
-    const dark = fakeCtx();
-    drawPoints(dark, [{ id: 1, u: 0.1, v: 0.2 }], { color: '#1d4ed8' });
-    expect(dark.calls.filter((c) => c[0] === 'strokeStyle')[0][1]).toBe('#ffffff');
+    expect(fillStyleBefore(dark, 'fillText')).toBe('white');
+    expect(dark.calls.filter((c) => c[0] === 'strokeStyle')[0][1]).toBe('white');
   });
 
   it('draws the accuracy ring around the point, scaled by its ground radius', () => {
@@ -270,7 +262,7 @@ describe('drawUserMarker', () => {
     expect(fs).toContain('#c81e1e');
   });
 
-  it('turns the dot halo and centre dark with a light overlay colour', () => {
+  it('keeps the dot halo and centre white with a light overlay colour', () => {
     const ctx = fakeCtx();
     const geoTransform = { m: [10000, 0, 0, 0, 10000, 0, 0, 0, 1], type: 'similarity', lon0: 0, lat0: 0 };
     drawUserMarker(
@@ -284,8 +276,8 @@ describe('drawUserMarker', () => {
     );
     const ss = ctx.calls.filter(c => c[0] === 'strokeStyle').map(c => c[1]);
     const fs = ctx.calls.filter(c => c[0] === 'fillStyle').map(c => c[1]);
-    expect(ss).toContain('#111827');
-    expect(fs).toContain('#111827');
+    expect(ss).toContain('white');
+    expect(fs).toContain('white');
   });
 
   it('places the marker north of a lower point, i.e. toward smaller image y', () => {
@@ -463,7 +455,7 @@ describe('drawUserMarker off the map', () => {
     ]);
     expect(ctx.calls.some((c) => c[0] === 'closePath')).toBe(true);
     expect(ctx.calls.filter((c) => c[0] === 'fillStyle').pop()[1]).toBe('#1d4ed8');
-    expect(ctx.calls.filter((c) => c[0] === 'strokeStyle')[0][1]).toBe('#ffffff');
+    expect(ctx.calls.filter((c) => c[0] === 'strokeStyle')[0][1]).toBe('white');
     expect(ctx.lw).toBe(4);
   });
 
@@ -481,7 +473,7 @@ describe('drawUserMarker off the map', () => {
     expect(ctx.calls.filter((c) => c[0] === 'fillStyle').pop()[1]).toBe('#c81e1e');
   });
 
-  it('turns the off-map arrow halo dark with a light overlay colour', () => {
+  it('keeps the off-map arrow halo white with a light overlay colour', () => {
     const ctx = fakeCtx();
     drawUserMarker(
       ctx,
@@ -492,7 +484,7 @@ describe('drawUserMarker off the map', () => {
       80,
       { color: '#ffff00' },
     );
-    expect(ctx.calls.filter((c) => c[0] === 'strokeStyle')[0][1]).toBe('#111827');
+    expect(ctx.calls.filter((c) => c[0] === 'strokeStyle')[0][1]).toBe('white');
   });
 
   it('keeps the arrow a constant screen size at any zoom', () => {

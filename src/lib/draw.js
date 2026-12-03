@@ -6,7 +6,6 @@ import {
   DEFAULT_OVERLAY_COLOR,
   lightenOverlayColor,
   overlayColorWithAlpha,
-  overlayTextColor,
 } from './overlayColor.js';
 
 // The user marker is a screen-space overlay: its radius is in CSS pixels and
@@ -137,10 +136,9 @@ function drawFlag(ctx, color, scale = 1) {
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
 
-  // Stroke a halo first; the fills painted over it leave only the rim, which
-  // keeps the flag readable. The halo follows the number's contrast choice so
-  // a light flag does not keep a white border that disappears into pale maps.
-  ctx.strokeStyle = overlayTextColor(color);
+  // Stroke a white halo first; the fills painted over it leave only the rim,
+  // which keeps the flag readable over dark map features.
+  ctx.strokeStyle = 'white';
   ctx.lineWidth = POINT_FLAG.halo * 2;
   pennantPath(ctx, s);
   ctx.stroke();
@@ -166,13 +164,13 @@ function drawFlag(ctx, color, scale = 1) {
 }
 
 /** The point's number, set inside the pennant. */
-function drawPointLabel(ctx, label, box, flagColor) {
+function drawPointLabel(ctx, label, box) {
   // Numbers past 9 are rare, so the face shrinks instead of the flag growing.
   const fit = label.length === 1 ? 0.4 : label.length === 2 ? 0.33 : 0.26;
   ctx.font = `bold ${box.width * fit}px sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = overlayTextColor(flagColor);
+  ctx.fillStyle = 'white';
   ctx.fillText(
     label,
     box.left + box.width * POINT_FLAG.labelX,
@@ -223,7 +221,7 @@ export function drawReferencePoints(ctx, points, transform, imageWidth, imageHei
 
     enterMarkerFrame(ctx, x, y, mapScale, transform.rotation);
     const box = drawFlag(ctx, pointColor, flagScale);
-    drawPointLabel(ctx, (index + 1).toString(), box, pointColor);
+    drawPointLabel(ctx, (index + 1).toString(), box);
     ctx.restore();
   });
 }
@@ -437,7 +435,7 @@ function drawOffMapArrow(ctx, x, y, transform, imageWidth, imageHeight, color) {
   );
   ctx.closePath();
 
-  ctx.strokeStyle = overlayTextColor(color);
+  ctx.strokeStyle = 'white';
   ctx.lineWidth = OFF_MAP_ARROW_HALO;
   ctx.stroke();
 
@@ -482,16 +480,15 @@ export function drawUserMarker(ctx, position, geoTransform, transform, imageWidt
     }
 
     scaleAbout(ctx, x, y, 1 / transform.scale);
-    const contrast = overlayTextColor(color);
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.arc(x, y, USER_MARKER_RADIUS, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = contrast;
+    ctx.strokeStyle = 'white';
     ctx.lineWidth = 3;
     ctx.stroke();
 
-    ctx.fillStyle = contrast;
+    ctx.fillStyle = 'white';
     ctx.beginPath();
     ctx.arc(x, y, USER_MARKER_INNER_RADIUS, 0, Math.PI * 2);
     ctx.fill();
