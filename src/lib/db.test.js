@@ -113,7 +113,7 @@ describe('IndexedDB wrapper — renameMap', () => {
 });
 
 describe('IndexedDB wrapper — overlay colour', () => {
-  it('defaults a new map to the flag blue', async () => {
+  it('defaults a new map to blue', async () => {
     const id = await db.addMap({ name: 'Map', imageBlob: 'blob', thumbnail: null });
     expect((await db.getMap(id)).overlayColor).toBe('#1d4ed8');
   });

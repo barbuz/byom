@@ -9,7 +9,7 @@
   import '../styles/MapColorDialog.css';
 
   // One spectrum keeps the picker small enough to sit over the map. Its
-  // saturation is anchored to the app's default flag blue; each hue's lightness
+  // saturation is anchored to the app's default blue; each hue's lightness
   // is then reduced only as far as needed to keep white details readable.
   const DEFAULT_HSL = hexToHsl(DEFAULT_OVERLAY_COLOR);
   const SPECTRUM_SATURATION = DEFAULT_HSL.s;

@@ -1,6 +1,6 @@
 // One colour per map for everything drawn on the map itself: reference-point
 // flags, the graticule, the user marker and its accuracy rings. The default is
-// the flag blue the app has always used; a map whose imagery makes that hard to
+// the blue the app has always used; a map whose imagery makes that hard to
 // read can override it without touching the rest of the chrome.
 
 export const DEFAULT_OVERLAY_COLOR = '#1d4ed8';

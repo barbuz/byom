@@ -29,7 +29,7 @@ describe('normalizeOverlayColor', () => {
     expect(normalizeOverlayColor('#gggggg')).toBe(DEFAULT_OVERLAY_COLOR);
   });
 
-  it('defaults to the flag blue', () => {
+  it('defaults to blue', () => {
     expect(DEFAULT_OVERLAY_COLOR).toBe('#1d4ed8');
   });
 });
