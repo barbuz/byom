@@ -6,6 +6,7 @@ import {
   DEFAULT_OVERLAY_COLOR,
   lightenOverlayColor,
   overlayColorWithAlpha,
+  overlayTextColor,
 } from './overlayColor.js';
 
 // The user marker is a screen-space overlay: its radius is in CSS pixels and
@@ -164,13 +165,13 @@ function drawFlag(ctx, color, scale = 1) {
 }
 
 /** The point's number, set inside the pennant. */
-function drawPointLabel(ctx, label, box) {
+function drawPointLabel(ctx, label, box, flagColor) {
   // Numbers past 9 are rare, so the face shrinks instead of the flag growing.
   const fit = label.length === 1 ? 0.4 : label.length === 2 ? 0.33 : 0.26;
   ctx.font = `bold ${box.width * fit}px sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = 'white';
+  ctx.fillStyle = overlayTextColor(flagColor);
   ctx.fillText(
     label,
     box.left + box.width * POINT_FLAG.labelX,
@@ -221,7 +222,7 @@ export function drawReferencePoints(ctx, points, transform, imageWidth, imageHei
 
     enterMarkerFrame(ctx, x, y, mapScale, transform.rotation);
     const box = drawFlag(ctx, pointColor, flagScale);
-    drawPointLabel(ctx, (index + 1).toString(), box);
+    drawPointLabel(ctx, (index + 1).toString(), box, pointColor);
     ctx.restore();
   });
 }

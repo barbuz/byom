@@ -1,10 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import {
   DEFAULT_OVERLAY_COLOR,
-  OVERLAY_COLOR_PRESETS,
+  hexToHsl,
+  hslToHex,
   lightenOverlayColor,
   normalizeOverlayColor,
   overlayColorWithAlpha,
+  overlayTextColor,
 } from './overlayColor.js';
 
 describe('normalizeOverlayColor', () => {
@@ -56,12 +58,58 @@ describe('lightenOverlayColor', () => {
   });
 });
 
-describe('OVERLAY_COLOR_PRESETS', () => {
-  it('offers named colours and includes the default first', () => {
-    expect(OVERLAY_COLOR_PRESETS[0]).toEqual({ name: 'Blue', color: DEFAULT_OVERLAY_COLOR });
-    for (const preset of OVERLAY_COLOR_PRESETS) {
-      expect(preset.name).toBeTruthy();
-      expect(normalizeOverlayColor(preset.color)).toBe(preset.color);
-    }
+describe('hexToHsl', () => {
+  it('converts primaries and greys', () => {
+    expect(hexToHsl('#ff0000')).toEqual({ h: 0, s: 100, l: 50 });
+    expect(hexToHsl('#00ff00')).toEqual({ h: 120, s: 100, l: 50 });
+    expect(hexToHsl('#0000ff')).toEqual({ h: 240, s: 100, l: 50 });
+    const grey = hexToHsl('#808080');
+    expect(grey.h).toBe(0);
+    expect(grey.s).toBe(0);
+    expect(grey.l).toBeCloseTo(50.2, 1);
+    expect(hexToHsl('#ffffff')).toEqual({ h: 0, s: 0, l: 100 });
+  });
+
+  it('round-trips the app default and three-digit input', () => {
+    expect(hslToHex(...Object.values(hexToHsl(DEFAULT_OVERLAY_COLOR)))).toBe(DEFAULT_OVERLAY_COLOR);
+    expect(hexToHsl('#f00')).toEqual({ h: 0, s: 100, l: 50 });
+  });
+});
+
+describe('hslToHex', () => {
+  it('builds the primary and neutral colours', () => {
+    expect(hslToHex(0, 100, 50)).toBe('#ff0000');
+    expect(hslToHex(120, 100, 50)).toBe('#00ff00');
+    expect(hslToHex(240, 100, 50)).toBe('#0000ff');
+    expect(hslToHex(300, 100, 50)).toBe('#ff00ff');
+    expect(hslToHex(0, 0, 100)).toBe('#ffffff');
+    expect(hslToHex(0, 0, 0)).toBe('#000000');
+  });
+
+  it('wraps hue and clamps saturation and lightness', () => {
+    expect(hslToHex(360, 100, 50)).toBe('#ff0000');
+    expect(hslToHex(-120, 100, 50)).toBe('#0000ff');
+    expect(hslToHex(0, 150, 50)).toBe('#ff0000');
+    expect(hslToHex(0, 100, 150)).toBe('#ffffff');
+  });
+
+  it('falls back to a valid colour for non-numeric input', () => {
+    expect(hslToHex('not-a-number', 'x', 'y')).toBe('#000000');
+  });
+});
+
+describe('overlayTextColor', () => {
+  it('uses white on dark overlays and dark text on light overlays', () => {
+    expect(overlayTextColor(DEFAULT_OVERLAY_COLOR)).toBe('#ffffff');
+    expect(overlayTextColor('#000000')).toBe('#ffffff');
+    expect(overlayTextColor('#ffffff')).toBe('#111827');
+    expect(overlayTextColor('#ffff00')).toBe('#111827');
+    expect(overlayTextColor('#ff9800')).toBe('#111827');
+    expect(overlayTextColor('rgb(255, 255, 255)')).toBe('#111827');
+    expect(overlayTextColor('rgb(0, 0, 0)')).toBe('#ffffff');
+  });
+
+  it('falls back to the default colour for invalid input', () => {
+    expect(overlayTextColor('nonsense')).toBe('#ffffff');
   });
 });

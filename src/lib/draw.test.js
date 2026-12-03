@@ -131,9 +131,20 @@ describe('drawReferencePoints', () => {
     const editing = fakeCtx();
     drawPoints(editing, [{ id: 1, u: 0.1, v: 0.2 }], { editingPointId: 1 });
 
-    // The number is painted white last, so compare the pennant's fill instead.
+    // Compare the pennant's fill, since the number is painted last.
     expect(fillStyleBefore(editing, 'fill')).not.toBe(fillStyleBefore(normal, 'fill'));
-    expect(editing.fs).toBe('white');
+    // Orange is light enough that the number switches to dark text.
+    expect(editing.fs).toBe('#111827');
+  });
+
+  it('turns the flag number dark on a very light overlay colour', () => {
+    const light = fakeCtx();
+    drawPoints(light, [{ id: 1, u: 0.1, v: 0.2 }], { color: '#ffff00' });
+    expect(fillStyleBefore(light, 'fillText')).toBe('#111827');
+
+    const dark = fakeCtx();
+    drawPoints(dark, [{ id: 1, u: 0.1, v: 0.2 }], { color: '#1d4ed8' });
+    expect(fillStyleBefore(dark, 'fillText')).toBe('#ffffff');
   });
 
   it('draws the accuracy ring around the point, scaled by its ground radius', () => {

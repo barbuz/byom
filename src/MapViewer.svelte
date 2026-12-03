@@ -70,6 +70,7 @@
   let renaming = $state(false);
   let editingColor = $state(false);
   let overlayColor = $state(DEFAULT_OVERLAY_COLOR);
+  let colorBeforeEdit = DEFAULT_OVERLAY_COLOR;
   let pendingReferencePoint = $state(null);
   let showingCoordinateSelection = $state(false);
   let coordinateMethod = $state(null);
@@ -245,7 +246,7 @@
     ctx.translate(-imageWidth / 2, -imageHeight / 2);
 
     drawReferencePoints(ctx, referencePoints, transform, imageWidth, imageHeight, {
-      showingPoints,
+      showingPoints: showingPoints || editingColor,
       editingPointId: editingPoint ? editingPoint.id : null,
       hoverPointIndex,
       geoTransform,
@@ -561,28 +562,41 @@
 
   function startColorChange() {
     if (!map) return;
+    colorBeforeEdit = overlayColor;
     editingColor = true;
   }
 
+  function previewOverlayColor(color) {
+    overlayColor = normalizeOverlayColor(color);
+    scheduleRender();
+  }
+
   function cancelColorChange() {
+    overlayColor = colorBeforeEdit;
     editingColor = false;
+    scheduleRender();
   }
 
   async function saveOverlayColor(color) {
-    editingColor = false;
-    if (!map) return;
-
     const next = normalizeOverlayColor(color);
-    if (next === overlayColor) return;
+    editingColor = false;
+
+    if (!map || next === colorBeforeEdit) {
+      overlayColor = colorBeforeEdit;
+      scheduleRender();
+      return;
+    }
 
     try {
       map = await setMapOverlayColor(map.id, next);
       overlayColor = normalizeOverlayColor(map.overlayColor);
-      scheduleRender();
     } catch (error) {
+      overlayColor = colorBeforeEdit;
       console.error('Error changing map color:', error);
       alert('Failed to change map color');
     }
+
+    scheduleRender();
   }
 
   function cancelRename() {
@@ -1145,6 +1159,7 @@
   {#if editingColor}
     <MapColorDialog
       initialColor={overlayColor}
+      onpreview={previewOverlayColor}
       onconfirm={saveOverlayColor}
       oncancel={cancelColorChange}
     />

@@ -374,7 +374,7 @@ function zipStore(entries) {
     expect(dbMocks.addMap).toHaveBeenCalledWith(expect.objectContaining({ name: 'Old town' }));
   });
 
-  it('keeps the derived name when the prompt is skipped', async () => {
+  it('keeps the derived name when Import is confirmed without editing', async () => {
     dbMocks.getAllMaps.mockResolvedValue([]);
     dbMocks.getAllReferencePoints.mockResolvedValue([]);
     render(MapList);
@@ -388,7 +388,8 @@ function zipStore(entries) {
     fireEvent.change(input);
 
     await screen.findByRole('dialog');
-    await fireEvent.click(screen.getByRole('button', { name: /^Skip$/ }));
+    expect(screen.queryByRole('button', { name: /^Skip$/ })).toBeNull();
+    await fireEvent.click(screen.getByRole('button', { name: /^Import$/ }));
 
     await waitFor(() => expect(dbMocks.addMap).toHaveBeenCalled());
     expect(dbMocks.addMap).toHaveBeenCalledWith(expect.objectContaining({ name: 'Harbour walk' }));

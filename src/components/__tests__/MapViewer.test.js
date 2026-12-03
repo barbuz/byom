@@ -436,33 +436,61 @@ describe("MapViewer map color", () => {
     return screen.findByRole("dialog");
   }
 
+  async function setSpectrum({ hue = 0, saturation = 100, lightness = 50 }) {
+    await fireEvent.input(screen.getByLabelText("Hue"), { target: { value: String(hue) } });
+    await fireEvent.input(screen.getByLabelText("Saturation"), { target: { value: String(saturation) } });
+    await fireEvent.input(screen.getByLabelText("Lightness"), { target: { value: String(lightness) } });
+  }
+
+  function openSwatch() {
+    openMenu();
+    return document.querySelector(".menu-swatch");
+  }
+
   it("shows the map colour in the menu and opens the dialog with it", async () => {
     stubColoredMap("#047857");
     await mountViewer();
     await sleep(20);
 
-    openMenu();
-    const swatch = document.querySelector(".menu-swatch");
-    assert.equal(swatch.style.backgroundColor, "rgb(4, 120, 87)");
+    assert.equal(openSwatch().style.backgroundColor, "rgb(4, 120, 87)");
 
     fireEvent.click(menuItem(/^Color$/));
     const dialog = await screen.findByRole("dialog");
-    assert.equal(dialog.querySelector('input[type="color"]').value, "#047857");
+    assert.equal(dialog.querySelector(".color-hex").textContent, "#047857");
   });
 
   it("saves a new colour and updates the menu swatch", async () => {
-    setMapOverlayColor.mockResolvedValue({ id: 1, overlayColor: "#c81e1e" });
+    setMapOverlayColor.mockResolvedValue({ id: 1, overlayColor: "#ff0000" });
     await openColorDialog("#047857");
 
-    await fireEvent.click(screen.getByRole("button", { name: "Red" }));
+    await setSpectrum({ hue: 0, saturation: 100, lightness: 50 });
     await fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
 
-    await waitFor(() => assert.deepEqual(setMapOverlayColor.mock.calls[0], [1, "#c81e1e"]));
+    await waitFor(() => assert.deepEqual(setMapOverlayColor.mock.calls[0], [1, "#ff0000"]));
     await waitFor(() => assert.equal(screen.queryByRole("dialog"), null));
 
-    openMenu();
-    const swatch = document.querySelector(".menu-swatch");
-    assert.equal(swatch.style.backgroundColor, "rgb(200, 30, 30)");
+    assert.equal(openSwatch().style.backgroundColor, "rgb(255, 0, 0)");
+  });
+
+  it("previews changes live and restores the old colour on cancel", async () => {
+    await openColorDialog("#047857");
+
+    await setSpectrum({ hue: 0, saturation: 100, lightness: 50 });
+    assert.equal(document.querySelector(".color-hex").textContent, "#ff0000");
+    assert.equal(setMapOverlayColor.mock.calls.length, 0);
+
+    await fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    assert.equal(screen.queryByRole("dialog"), null);
+    assert.equal(openSwatch().style.backgroundColor, "rgb(4, 120, 87)");
+  });
+
+  it("shows the reference-point flags while choosing a colour", async () => {
+    getReferencePoints.mockResolvedValue(REF_POINTS);
+    await openColorDialog("#047857");
+
+    await waitFor(() => assert.ok(
+      globalThis.__canvasTestUtil.getCtxCalls().some(([method, args]) => method === "fillText" && args[0] === "2"),
+    ));
   });
 
   it("closes without writing when the colour is unchanged", async () => {
@@ -473,17 +501,18 @@ describe("MapViewer map color", () => {
     assert.equal(screen.queryByRole("dialog"), null);
   });
 
-  it("alerts when saving the colour fails", async () => {
+  it("alerts when saving the colour fails and keeps the old colour", async () => {
     const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
     setMapOverlayColor.mockRejectedValue(new Error("nope"));
     await openColorDialog("#047857");
 
-    await fireEvent.click(screen.getByRole("button", { name: "Red" }));
+    await setSpectrum({ hue: 0, saturation: 100, lightness: 50 });
     await fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
 
     await waitFor(() => assert.ok(
       alertSpy.mock.calls.some(([message]) => message === "Failed to change map color"),
     ));
+    assert.equal(openSwatch().style.backgroundColor, "rgb(4, 120, 87)");
     alertSpy.mockRestore();
   });
 });
