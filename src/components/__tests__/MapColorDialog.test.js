@@ -1,6 +1,14 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import MapColorDialog from '../MapColorDialog.svelte';
+import {
+  DEFAULT_OVERLAY_COLOR,
+  hexToHsl,
+  hslToHex,
+} from '../../lib/overlayColor.js';
+
+const BASE = hexToHsl(DEFAULT_OVERLAY_COLOR);
+const spectrumColor = (hue) => hslToHex(hue, BASE.s, BASE.l);
 
 function mount(props = {}) {
   const onpreview = vi.fn();
@@ -12,30 +20,24 @@ function mount(props = {}) {
   return { ...result, onpreview, onconfirm, oncancel };
 }
 
-function sliders() {
-  return {
-    hue: screen.getByLabelText('Hue'),
-    saturation: screen.getByLabelText('Saturation'),
-    lightness: screen.getByLabelText('Lightness'),
-  };
+function spectrum() {
+  return screen.getByLabelText('Spectrum');
 }
 
-async function setColor({ hue, saturation, lightness }) {
-  const inputs = sliders();
-  if (hue !== undefined) await fireEvent.input(inputs.hue, { target: { value: String(hue) } });
-  if (saturation !== undefined) await fireEvent.input(inputs.saturation, { target: { value: String(saturation) } });
-  if (lightness !== undefined) await fireEvent.input(inputs.lightness, { target: { value: String(lightness) } });
+async function setHue(hue) {
+  await fireEvent.input(spectrum(), { target: { value: String(hue) } });
 }
 
 describe('MapColorDialog', () => {
-  it('renders a compact bottom sheet with the current colour and focuses the hue slider', async () => {
+  it('renders a compact bottom sheet with one spectrum slider and the current colour', async () => {
     mount({ initialColor: '#047857' });
 
     expect(screen.getByRole('heading', { name: 'Map color' })).toBeTruthy();
     expect(document.querySelector('.color-sheet')).toBeTruthy();
+    expect(document.querySelectorAll('.color-spectrum')).toHaveLength(1);
     expect(document.querySelector('.color-hex').textContent).toBe('#047857');
     expect(document.querySelector('.color-chip').style.color).toBe('rgb(255, 255, 255)');
-    expect(document.activeElement).toBe(sliders().hue);
+    expect(document.activeElement).toBe(spectrum());
 
     await waitFor(() => expect(document.querySelector('.color-hex').textContent).toBe('#047857'));
   });
@@ -45,34 +47,35 @@ describe('MapColorDialog', () => {
     expect(document.querySelector('.color-hex').textContent).toBe('#1d4ed8');
   });
 
-  it('previews every slider change without confirming', async () => {
+  it('previews every spectrum change without confirming', async () => {
     const { onpreview, onconfirm } = mount();
 
     await waitFor(() => expect(onpreview).toHaveBeenCalledWith('#1d4ed8'));
-    await setColor({ hue: 120, saturation: 100, lightness: 50 });
+    await setHue(120);
 
-    expect(onpreview).toHaveBeenLastCalledWith('#00ff00');
+    const expected = spectrumColor(120);
+    expect(onpreview).toHaveBeenLastCalledWith(expected);
     expect(onconfirm).not.toHaveBeenCalled();
-    expect(document.querySelector('.color-hex').textContent).toBe('#00ff00');
+    expect(document.querySelector('.color-hex').textContent).toBe(expected);
   });
 
-  it('turns the sample flag number dark for a very light colour', async () => {
+  it('turns the sample flag number dark for a light part of the spectrum', async () => {
     mount();
+    await setHue(60);
 
-    await setColor({ saturation: 0, lightness: 100 });
-
+    const expected = spectrumColor(60);
     const chip = document.querySelector('.color-chip');
-    expect(chip.style.backgroundColor).toBe('rgb(255, 255, 255)');
+    expect(document.querySelector('.color-hex').textContent).toBe(expected);
     expect(chip.style.color).toBe('rgb(17, 24, 39)');
   });
 
   it('confirms the selected colour', async () => {
     const { onconfirm } = mount();
 
-    await setColor({ hue: 240, saturation: 100, lightness: 50 });
+    await setHue(240);
     await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
-    expect(onconfirm).toHaveBeenCalledWith('#0000ff');
+    expect(onconfirm).toHaveBeenCalledWith(spectrumColor(240));
   });
 
   it('cancels from the button', async () => {

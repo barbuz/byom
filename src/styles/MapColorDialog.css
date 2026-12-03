@@ -54,19 +54,14 @@
   text-align: right;
 }
 
-.color-sliders {
-  display: grid;
-  gap: 0.35rem;
-}
-
-.color-slider {
+.color-spectrum-row {
   display: grid;
   grid-template-columns: 4.5rem 1fr;
   align-items: center;
   gap: 0.6rem;
 }
 
-.color-slider span {
+.color-spectrum-row span {
   font-family: var(--font-mono);
   font-size: 0.62rem;
   letter-spacing: 0.05em;
@@ -74,32 +69,20 @@
   color: var(--muted);
 }
 
-.color-slider input[type="range"] {
+.color-spectrum {
   width: 100%;
-  height: 18px;
+  height: 24px;
   margin: 0;
   border: 1px solid var(--line);
-  border-radius: 9px;
+  border-radius: 12px;
   appearance: none;
   -webkit-appearance: none;
   cursor: pointer;
 }
 
-.color-slider.hue input {
-  background: linear-gradient(to right, #f00 0%, #ff0 17%, #0f0 33%, #0ff 50%, #00f 67%, #f0f 83%, #f00 100%);
-}
-
-.color-slider.saturation input {
-  background: linear-gradient(to right, hsl(var(--hue) 0% 50%), hsl(var(--hue) 100% 50%));
-}
-
-.color-slider.lightness input {
-  background: linear-gradient(to right, #000, hsl(var(--hue) var(--sat) 50%), #fff);
-}
-
-.color-slider input[type="range"]::-webkit-slider-thumb {
-  width: 20px;
-  height: 20px;
+.color-spectrum::-webkit-slider-thumb {
+  width: 22px;
+  height: 22px;
   border: 2px solid var(--text);
   border-radius: 50%;
   background: #fff;
@@ -107,16 +90,20 @@
   -webkit-appearance: none;
 }
 
-.color-slider input[type="range"]::-moz-range-thumb {
-  width: 16px;
-  height: 16px;
+.color-spectrum::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
   border: 2px solid var(--text);
   border-radius: 50%;
   background: #fff;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
 }
 
-.color-slider input[type="range"]:focus-visible {
+.color-spectrum::-moz-range-track {
+  background: transparent;
+}
+
+.color-spectrum:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }

@@ -137,9 +137,10 @@ function drawFlag(ctx, color, scale = 1) {
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
 
-  // Stroke a white halo first; the fills painted over it leave only the rim,
-  // which keeps the flag readable over dark map features.
-  ctx.strokeStyle = 'white';
+  // Stroke a halo first; the fills painted over it leave only the rim, which
+  // keeps the flag readable. The halo follows the number's contrast choice so
+  // a light flag does not keep a white border that disappears into pale maps.
+  ctx.strokeStyle = overlayTextColor(color);
   ctx.lineWidth = POINT_FLAG.halo * 2;
   pennantPath(ctx, s);
   ctx.stroke();
@@ -436,7 +437,7 @@ function drawOffMapArrow(ctx, x, y, transform, imageWidth, imageHeight, color) {
   );
   ctx.closePath();
 
-  ctx.strokeStyle = 'white';
+  ctx.strokeStyle = overlayTextColor(color);
   ctx.lineWidth = OFF_MAP_ARROW_HALO;
   ctx.stroke();
 
@@ -481,15 +482,16 @@ export function drawUserMarker(ctx, position, geoTransform, transform, imageWidt
     }
 
     scaleAbout(ctx, x, y, 1 / transform.scale);
+    const contrast = overlayTextColor(color);
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.arc(x, y, USER_MARKER_RADIUS, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = 'white';
+    ctx.strokeStyle = contrast;
     ctx.lineWidth = 3;
     ctx.stroke();
 
-    ctx.fillStyle = 'white';
+    ctx.fillStyle = contrast;
     ctx.beginPath();
     ctx.arc(x, y, USER_MARKER_INNER_RADIUS, 0, Math.PI * 2);
     ctx.fill();

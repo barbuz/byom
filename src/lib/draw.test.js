@@ -147,6 +147,16 @@ describe('drawReferencePoints', () => {
     expect(fillStyleBefore(dark, 'fillText')).toBe('#ffffff');
   });
 
+  it('turns the flag border dark along with the number', () => {
+    const light = fakeCtx();
+    drawPoints(light, [{ id: 1, u: 0.1, v: 0.2 }], { color: '#ffff00' });
+    expect(light.calls.filter((c) => c[0] === 'strokeStyle')[0][1]).toBe('#111827');
+
+    const dark = fakeCtx();
+    drawPoints(dark, [{ id: 1, u: 0.1, v: 0.2 }], { color: '#1d4ed8' });
+    expect(dark.calls.filter((c) => c[0] === 'strokeStyle')[0][1]).toBe('#ffffff');
+  });
+
   it('draws the accuracy ring around the point, scaled by its ground radius', () => {
     const ringFor = (accuracy) => {
       const ctx = fakeCtx();
@@ -258,6 +268,24 @@ describe('drawUserMarker', () => {
     expect(ss).toContain('rgba(200, 30, 30, 0.4)');
     expect(fs).toContain('rgba(200, 30, 30, 0.15)');
     expect(fs).toContain('#c81e1e');
+  });
+
+  it('turns the dot halo and centre dark with a light overlay colour', () => {
+    const ctx = fakeCtx();
+    const geoTransform = { m: [10000, 0, 0, 0, 10000, 0, 0, 0, 1], type: 'similarity', lon0: 0, lat0: 0 };
+    drawUserMarker(
+      ctx,
+      { longitude: 0, latitude: 0, accuracy: null },
+      geoTransform,
+      { scale: 1, rotation: 0, translateX: 0, translateY: 0 },
+      100,
+      80,
+      { color: '#ffff00' },
+    );
+    const ss = ctx.calls.filter(c => c[0] === 'strokeStyle').map(c => c[1]);
+    const fs = ctx.calls.filter(c => c[0] === 'fillStyle').map(c => c[1]);
+    expect(ss).toContain('#111827');
+    expect(fs).toContain('#111827');
   });
 
   it('places the marker north of a lower point, i.e. toward smaller image y', () => {
@@ -435,7 +463,7 @@ describe('drawUserMarker off the map', () => {
     ]);
     expect(ctx.calls.some((c) => c[0] === 'closePath')).toBe(true);
     expect(ctx.calls.filter((c) => c[0] === 'fillStyle').pop()[1]).toBe('#1d4ed8');
-    expect(ctx.calls.filter((c) => c[0] === 'strokeStyle')[0][1]).toBe('white');
+    expect(ctx.calls.filter((c) => c[0] === 'strokeStyle')[0][1]).toBe('#ffffff');
     expect(ctx.lw).toBe(4);
   });
 
@@ -451,6 +479,20 @@ describe('drawUserMarker off the map', () => {
       { color: '#c81e1e' },
     );
     expect(ctx.calls.filter((c) => c[0] === 'fillStyle').pop()[1]).toBe('#c81e1e');
+  });
+
+  it('turns the off-map arrow halo dark with a light overlay colour', () => {
+    const ctx = fakeCtx();
+    drawUserMarker(
+      ctx,
+      { longitude: 0, latitude: 0, accuracy: null },
+      geoAt(1.5, 0.5),
+      { scale: 1, rotation: 0, translateX: 0, translateY: 0 },
+      100,
+      80,
+      { color: '#ffff00' },
+    );
+    expect(ctx.calls.filter((c) => c[0] === 'strokeStyle')[0][1]).toBe('#111827');
   });
 
   it('keeps the arrow a constant screen size at any zoom', () => {

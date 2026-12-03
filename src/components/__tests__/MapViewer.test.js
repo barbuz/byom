@@ -11,7 +11,19 @@ import {
   renameMap,
   setMapOverlayColor,
 } from "../../lib/db.js";
+import {
+  DEFAULT_OVERLAY_COLOR,
+  hexToHsl,
+  hslToHex,
+} from "../../lib/overlayColor.js";
 import assert from "node:assert/strict";
+
+const SPECTRUM_BASE = hexToHsl(DEFAULT_OVERLAY_COLOR);
+const spectrumColor = (hue) => hslToHex(hue, SPECTRUM_BASE.s, SPECTRUM_BASE.l);
+const rgbCss = (hex) => {
+  const value = Number.parseInt(hex.slice(1), 16);
+  return `rgb(${value >> 16}, ${(value >> 8) & 255}, ${value & 255})`;
+};
 
 const maplibreState = vi.hoisted(() => ({ maps: [], markers: [] }));
 
@@ -436,10 +448,8 @@ describe("MapViewer map color", () => {
     return screen.findByRole("dialog");
   }
 
-  async function setSpectrum({ hue = 0, saturation = 100, lightness = 50 }) {
-    await fireEvent.input(screen.getByLabelText("Hue"), { target: { value: String(hue) } });
-    await fireEvent.input(screen.getByLabelText("Saturation"), { target: { value: String(saturation) } });
-    await fireEvent.input(screen.getByLabelText("Lightness"), { target: { value: String(lightness) } });
+  async function setSpectrum(hue = 0) {
+    await fireEvent.input(screen.getByLabelText("Spectrum"), { target: { value: String(hue) } });
   }
 
   function openSwatch() {
@@ -460,23 +470,24 @@ describe("MapViewer map color", () => {
   });
 
   it("saves a new colour and updates the menu swatch", async () => {
-    setMapOverlayColor.mockResolvedValue({ id: 1, overlayColor: "#ff0000" });
+    const expected = spectrumColor(0);
+    setMapOverlayColor.mockResolvedValue({ id: 1, overlayColor: expected });
     await openColorDialog("#047857");
 
-    await setSpectrum({ hue: 0, saturation: 100, lightness: 50 });
+    await setSpectrum(0);
     await fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
 
-    await waitFor(() => assert.deepEqual(setMapOverlayColor.mock.calls[0], [1, "#ff0000"]));
+    await waitFor(() => assert.deepEqual(setMapOverlayColor.mock.calls[0], [1, expected]));
     await waitFor(() => assert.equal(screen.queryByRole("dialog"), null));
 
-    assert.equal(openSwatch().style.backgroundColor, "rgb(255, 0, 0)");
+    assert.equal(openSwatch().style.backgroundColor, rgbCss(expected));
   });
 
   it("previews changes live and restores the old colour on cancel", async () => {
     await openColorDialog("#047857");
 
-    await setSpectrum({ hue: 0, saturation: 100, lightness: 50 });
-    assert.equal(document.querySelector(".color-hex").textContent, "#ff0000");
+    await setSpectrum(0);
+    assert.equal(document.querySelector(".color-hex").textContent, spectrumColor(0));
     assert.equal(setMapOverlayColor.mock.calls.length, 0);
 
     await fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
@@ -506,7 +517,7 @@ describe("MapViewer map color", () => {
     setMapOverlayColor.mockRejectedValue(new Error("nope"));
     await openColorDialog("#047857");
 
-    await setSpectrum({ hue: 0, saturation: 100, lightness: 50 });
+    await setSpectrum(0);
     await fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
 
     await waitFor(() => assert.ok(
