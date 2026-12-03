@@ -1,7 +1,7 @@
 import { geoToUV, geoDistanceToUV, imageDivisor } from './transforms.js';
 import { pickGridStepForScale, visibleLines } from './grid.js';
 import { MARK, MARK_BOUNDS, POINT_FLAG } from './flagMark.js';
-import { imageToScreen } from './viewport.js';
+import { imageToScreen, projectToImageBorder } from './viewport.js';
 import {
   DEFAULT_OVERLAY_COLOR,
   lightenOverlayColor,
@@ -15,11 +15,12 @@ const USER_MARKER_RADIUS = 6;
 const USER_MARKER_INNER_RADIUS = 2;
 
 // When the fix falls outside the image, the marker is replaced by an arrow
-// whose tip sits on the nearest map border and whose body points back into the
-// map, so the arrow points outward at the user. The rear corners are closer
-// together than the sides and the back edge curves in toward the tip, so the
-// point is unmistakably the leading vertex. Lengths are CSS pixels: the arrow
-// is drawn in screen space, like the dot.
+// whose tip sits on the map border, where the ray from the image centre to the
+// fix crosses it, and whose body points back into the map, so the arrow points
+// outward at the user. The rear corners are closer together than the sides and
+// the back edge curves in toward the tip, so the point is unmistakably the
+// leading vertex. Lengths are CSS pixels: the arrow is drawn in screen space,
+// like the dot.
 const OFF_MAP_ARROW_LENGTH = 15;
 const OFF_MAP_ARROW_HALF_WIDTH = 7;
 const OFF_MAP_ARROW_BACK_CONTROL = 0.35;
@@ -406,18 +407,18 @@ export function drawGraticule(ctx, grid, transform, imageWidth, imageHeight, opt
 
 /**
  * Draw an arrow marker on the map border for a fix that falls outside the
- * image. Its tip is the nearest point on the image rectangle and it points
- * outward at the fix; the body lies inside the map. One `transform` matrix
- * maps the arrow's local pixels straight to the canvas, so it keeps a constant
- * screen size and follows the rotated map without extra `translate` calls.
+ * image. Its tip is where the ray from the image centre to the fix crosses the
+ * border, and it points outward at the fix; the body lies inside the map. One
+ * `transform` matrix maps the arrow's local pixels straight to the canvas, so
+ * it keeps a constant screen size and follows the rotated map without extra
+ * `translate` calls.
  */
 function drawOffMapArrow(ctx, x, y, transform, imageWidth, imageHeight, color) {
-  const borderX = Math.min(Math.max(x, 0), imageWidth);
-  const borderY = Math.min(Math.max(y, 0), imageHeight);
-  const angle = Math.atan2(y - borderY, x - borderX) + transform.rotation;
+  const border = projectToImageBorder(x, y, imageWidth, imageHeight);
+  const angle = Math.atan2(y - border.y, x - border.x) + transform.rotation;
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
-  const screen = imageToScreen(borderX, borderY, transform, imageWidth, imageHeight);
+  const screen = imageToScreen(border.x, border.y, transform, imageWidth, imageHeight);
 
   ctx.save();
   ctx.transform(cos, sin, -sin, cos, screen.x, screen.y);

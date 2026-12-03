@@ -1,7 +1,7 @@
 <script>
   import { getMap, getReferencePoints, renameMap, setMapOverlayColor } from './lib/db.js';
   import { createGeoreference, geoToUV, imageDivisor } from './lib/transforms.js';
-  import { screenToImage, getPointAtScreen, pinchZoomTransform, centerOnImagePoint } from './lib/viewport.js';
+  import { screenToImage, getPointAtScreen, pinchZoomTransform, centerOnImagePoint, projectToImageBorder } from './lib/viewport.js';
   import { buildGraticule } from './lib/grid.js';
   import { drawGraticule, drawPendingPoint, drawReferencePoints } from './lib/draw.js';
   import { buildMapArchive, suggestedArchiveName, ARCHIVE_MIME } from './lib/mapArchive.js';
@@ -525,19 +525,27 @@
     const position = userPosition;
     if (!position || !geoTransform) return;
 
-    let imageCoords;
+    let imageX;
+    let imageY;
     try {
       const { u, v } = geoToUV(position.longitude, position.latitude, geoTransform);
       const divisor = imageDivisor(imageWidth, imageHeight);
-      imageCoords = { imageX: u * divisor, imageY: v * divisor };
+      imageX = u * divisor;
+      imageY = v * divisor;
     } catch (error) {
       console.error('Error centering on user position:', error);
       return;
     }
 
+    // Off the map, the marker is an arrow on the border; centre on that rather
+    // than on the unreachable ground position, which would pan the map away.
+    if (imageX < 0 || imageX > imageWidth || imageY < 0 || imageY > imageHeight) {
+      ({ x: imageX, y: imageY } = projectToImageBorder(imageX, imageY, imageWidth, imageHeight));
+    }
+
     transform = centerOnImagePoint(
-      imageCoords.imageX,
-      imageCoords.imageY,
+      imageX,
+      imageY,
       transform,
       imageWidth,
       imageHeight,
