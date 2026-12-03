@@ -4,11 +4,11 @@ import MapColorDialog from '../MapColorDialog.svelte';
 import {
   DEFAULT_OVERLAY_COLOR,
   hexToHsl,
-  hslToHex,
+  spectrumOverlayColor,
 } from '../../lib/overlayColor.js';
 
 const BASE = hexToHsl(DEFAULT_OVERLAY_COLOR);
-const spectrumColor = (hue) => hslToHex(hue, BASE.s, BASE.l);
+const spectrumColor = (hue) => spectrumOverlayColor(hue, BASE.s, BASE.l);
 
 function mount(props = {}) {
   const onpreview = vi.fn();

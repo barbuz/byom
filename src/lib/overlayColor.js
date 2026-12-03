@@ -4,7 +4,7 @@
 // read can override it without touching the rest of the chrome.
 
 export const DEFAULT_OVERLAY_COLOR = '#1d4ed8';
-
+export const WHITE_TEXT_CONTRAST = 4.5;
 
 const HEX_COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 
@@ -120,4 +120,42 @@ export function hslToHex(h, s, l) {
   return `#${channel(r)}${channel(g)}${channel(b)}`;
 }
 
+function relativeLuminance(color) {
+  const { r, g, b } = parseHex(color);
+  const channel = (value) => {
+    const c = value / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+}
 
+/** Contrast ratio between white and the given colour. */
+export function whiteContrast(color) {
+  return 1.05 / (relativeLuminance(color) + 0.05);
+}
+
+/**
+ * The brightest version of a hue that still keeps white text readable.
+ * Blue and violet already pass at the base lightness; yellow, green and cyan
+ * are darkened until they reach `WHITE_TEXT_CONTRAST`.
+ * @param {number} hue degrees
+ * @param {number} saturation percentage
+ * @param {number} lightness percentage
+ * @returns {string}
+ */
+export function spectrumOverlayColor(hue, saturation, lightness) {
+  const maxLuminance = 1.05 / WHITE_TEXT_CONTRAST - 0.05;
+  const high = clamp(Number.isFinite(Number(lightness)) ? Number(lightness) : 0, 0, 100);
+  if (relativeLuminance(hslToHex(hue, saturation, high)) <= maxLuminance) {
+    return hslToHex(hue, saturation, high);
+  }
+
+  let low = 0;
+  let upper = high;
+  for (let i = 0; i < 24; i += 1) {
+    const mid = (low + upper) / 2;
+    if (relativeLuminance(hslToHex(hue, saturation, mid)) <= maxLuminance) low = mid;
+    else upper = mid;
+  }
+  return hslToHex(hue, saturation, low);
+}

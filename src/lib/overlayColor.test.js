@@ -6,6 +6,9 @@ import {
   lightenOverlayColor,
   normalizeOverlayColor,
   overlayColorWithAlpha,
+  spectrumOverlayColor,
+  whiteContrast,
+  WHITE_TEXT_CONTRAST,
 } from './overlayColor.js';
 
 describe('normalizeOverlayColor', () => {
@@ -97,4 +100,38 @@ describe('hslToHex', () => {
   });
 });
 
+describe('whiteContrast', () => {
+  it('reports the white and black extremes', () => {
+    expect(whiteContrast('#ffffff')).toBeCloseTo(1, 5);
+    expect(whiteContrast('#000000')).toBeCloseTo(21, 5);
+  });
+});
 
+describe('spectrumOverlayColor', () => {
+  const BASE = hexToHsl(DEFAULT_OVERLAY_COLOR);
+
+  it('keeps every hue readable with white text', () => {
+    for (let hue = 0; hue < 360; hue += 1) {
+      const color = spectrumOverlayColor(hue, BASE.s, BASE.l);
+      expect(whiteContrast(color)).toBeGreaterThanOrEqual(WHITE_TEXT_CONTRAST - 1e-9);
+    }
+  });
+
+  it('leaves hues that already pass at the base lightness unchanged', () => {
+    expect(spectrumOverlayColor(BASE.h, BASE.s, BASE.l)).toBe(hslToHex(BASE.h, BASE.s, BASE.l));
+    expect(spectrumOverlayColor(240, BASE.s, BASE.l)).toBe(hslToHex(240, BASE.s, BASE.l));
+  });
+
+  it('darkens light hues until they pass', () => {
+    const tooLight = hslToHex(60, BASE.s, BASE.l);
+    expect(whiteContrast(tooLight)).toBeLessThan(WHITE_TEXT_CONTRAST);
+
+    const tuned = spectrumOverlayColor(60, BASE.s, BASE.l);
+    expect(tuned).not.toBe(tooLight);
+    expect(whiteContrast(tuned)).toBeGreaterThanOrEqual(WHITE_TEXT_CONTRAST - 1e-9);
+  });
+
+  it('falls back to black for non-numeric input', () => {
+    expect(spectrumOverlayColor('not-a-number', 'x', 'y')).toBe('#000000');
+  });
+});

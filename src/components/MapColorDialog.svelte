@@ -3,20 +3,20 @@
   import {
     DEFAULT_OVERLAY_COLOR,
     hexToHsl,
-    hslToHex,
     normalizeOverlayColor,
+    spectrumOverlayColor,
   } from '../lib/overlayColor.js';
   import '../styles/MapColorDialog.css';
 
   // One spectrum keeps the picker small enough to sit over the map. Its
-  // saturation and lightness are anchored to the app's default flag blue, so
-  // the hue strip shows the same family of colours the overlay has always used.
+  // saturation is anchored to the app's default flag blue; each hue's lightness
+  // is then reduced only as far as needed to keep white details readable.
   const DEFAULT_HSL = hexToHsl(DEFAULT_OVERLAY_COLOR);
   const SPECTRUM_SATURATION = DEFAULT_HSL.s;
   const SPECTRUM_LIGHTNESS = DEFAULT_HSL.l;
   const SPECTRUM_STOPS = Array.from(
-    { length: 13 },
-    (_, index) => hslToHex(index * 30, SPECTRUM_SATURATION, SPECTRUM_LIGHTNESS),
+    { length: 37 },
+    (_, index) => spectrumOverlayColor(index * 10, SPECTRUM_SATURATION, SPECTRUM_LIGHTNESS),
   );
   const SPECTRUM_GRADIENT = `linear-gradient(to right, ${SPECTRUM_STOPS.join(', ')})`;
 
@@ -46,7 +46,7 @@
 
   function pickHue(event) {
     hue = Number(event.currentTarget.value);
-    color = hslToHex(hue, SPECTRUM_SATURATION, SPECTRUM_LIGHTNESS);
+    color = spectrumOverlayColor(hue, SPECTRUM_SATURATION, SPECTRUM_LIGHTNESS);
   }
 </script>
 

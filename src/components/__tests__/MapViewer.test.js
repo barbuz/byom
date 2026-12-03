@@ -14,12 +14,12 @@ import {
 import {
   DEFAULT_OVERLAY_COLOR,
   hexToHsl,
-  hslToHex,
+  spectrumOverlayColor,
 } from "../../lib/overlayColor.js";
 import assert from "node:assert/strict";
 
 const SPECTRUM_BASE = hexToHsl(DEFAULT_OVERLAY_COLOR);
-const spectrumColor = (hue) => hslToHex(hue, SPECTRUM_BASE.s, SPECTRUM_BASE.l);
+const spectrumColor = (hue) => spectrumOverlayColor(hue, SPECTRUM_BASE.s, SPECTRUM_BASE.l);
 const rgbCss = (hex) => {
   const value = Number.parseInt(hex.slice(1), 16);
   return `rgb(${value >> 16}, ${(value >> 8) & 255}, ${value & 255})`;
