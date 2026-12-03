@@ -212,15 +212,15 @@
       const { thumbnail, width, height } = await createThumbnail(source.blob);
 
       // Offer the derived name rather than forcing the raw filename on the
-      // user. Dismissing the prompt keeps the derived name, so naming is
-      // optional and a multi-file import costs one confirmation per file.
+      // user. Import is the only action: confirming without editing keeps the
+      // derived name, and a multi-file import costs one confirmation per file.
       const suggested = deriveMapName(source.name, { fallbackDate: file.lastModified });
       const chosen = await askForName({
         title: 'Name this map',
         subtitle: `Imported from ${file.name}`,
         initialName: suggested,
         confirmLabel: 'Import',
-        cancelLabel: 'Skip',
+        cancelLabel: null,
       });
 
       await addMap({
@@ -256,6 +256,7 @@
         thumbnail,
         imageWidth: map.imageWidth ?? width,
         imageHeight: map.imageHeight ?? height,
+        overlayColor: map.overlayColor,
         timestamp: map.createdAt ?? Date.now(),
       },
       referencePoints,
@@ -456,11 +457,11 @@
 
   {#if namePrompt}
     <MapNameDialog
-      title={namePrompt.title}
-      subtitle={namePrompt.subtitle}
-      initialName={namePrompt.initialName}
-      confirmLabel={namePrompt.confirmLabel}
-      cancelLabel={namePrompt.cancelLabel}
+      title={namePrompt?.title}
+      subtitle={namePrompt?.subtitle}
+      initialName={namePrompt?.initialName}
+      confirmLabel={namePrompt?.confirmLabel}
+      cancelLabel={namePrompt?.cancelLabel}
       onconfirm={confirmName}
       oncancel={cancelName}
     />

@@ -2,13 +2,17 @@ import { geoToUV, geoDistanceToUV, imageDivisor } from './transforms.js';
 import { pickGridStepForScale, visibleLines } from './grid.js';
 import { MARK, MARK_BOUNDS, POINT_FLAG } from './flagMark.js';
 import { imageToScreen } from './viewport.js';
+import {
+  DEFAULT_OVERLAY_COLOR,
+  lightenOverlayColor,
+  overlayColorWithAlpha,
+} from './overlayColor.js';
 
 // The user marker is a screen-space overlay: its radius is in CSS pixels and
 // must not grow with the map. The accuracy ring, however, is a ground distance
 // and does scale with the map.
 const USER_MARKER_RADIUS = 6;
 const USER_MARKER_INNER_RADIUS = 2;
-const USER_MARKER_COLOR = '#AF4C50';
 
 // When the fix falls outside the image, the marker is replaced by an arrow
 // whose tip sits on the nearest map border and whose body points back into the
@@ -41,10 +45,8 @@ const GRID_LABEL_EDGES = {
   lon: ['bottom', 'top', 'left', 'right'],
 };
 
-// Reference-point flags: the accent marks a placed point, the warning orange
-// one being edited or dropped.
-const POINT_COLOR = '#1d4ed8';
-const POINT_COLOR_HOVER = '#2563eb';
+// Reference-point flags use the map's overlay colour; warning orange marks the
+// transient point being edited or dropped, so state stays distinct from it.
 const POINT_COLOR_PENDING = '#ff9800';
 
 // Scale the current transform about a fixed point, so a marker drawn afterwards
@@ -68,12 +70,12 @@ function toPixels(u, v, imageWidth, imageHeight) {
   return { x: u * divisor, y: v * divisor };
 }
 
-function drawAccuracyRing(ctx, point, geoTransform, imageWidth, imageHeight) {
+function drawAccuracyRing(ctx, point, geoTransform, imageWidth, imageHeight, color) {
   const accuracyRadius = geoDistanceToUV(point.lon, point.lat, point.accuracy, geoTransform)
     * imageDivisor(imageWidth, imageHeight);
   const { x, y } = toPixels(point.u, point.v, imageWidth, imageHeight);
-  ctx.fillStyle = 'rgba(29, 78, 216, 0.1)';
-  ctx.strokeStyle = 'rgba(29, 78, 216, 0.35)';
+  ctx.fillStyle = overlayColorWithAlpha(color, 0.1);
+  ctx.strokeStyle = overlayColorWithAlpha(color, 0.35);
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.arc(x, y, accuracyRadius, 0, Math.PI * 2);
@@ -195,6 +197,7 @@ export function drawReferencePoints(ctx, points, transform, imageWidth, imageHei
     hoverPointIndex = -1,
     scale = transform.scale,
     geoTransform = null,
+    color = DEFAULT_OVERLAY_COLOR,
   } = options;
   const mapScale = markerScale(scale);
 
@@ -205,15 +208,19 @@ export function drawReferencePoints(ctx, points, transform, imageWidth, imageHei
     if (!showingPoints && !isEditing) return;
 
     if (point.accuracy && geoTransform) {
-      drawAccuracyRing(ctx, point, geoTransform, imageWidth, imageHeight);
+      drawAccuracyRing(ctx, point, geoTransform, imageWidth, imageHeight, color);
     }
 
     const { x, y } = toPixels(point.u, point.v, imageWidth, imageHeight);
-    const color = isEditing ? POINT_COLOR_PENDING : isHovered ? POINT_COLOR_HOVER : POINT_COLOR;
+    const pointColor = isEditing
+      ? POINT_COLOR_PENDING
+      : isHovered
+        ? lightenOverlayColor(color)
+        : color;
     const flagScale = isHovered || isEditing ? POINT_FLAG.hoverScale : 1;
 
     enterMarkerFrame(ctx, x, y, mapScale, transform.rotation);
-    const box = drawFlag(ctx, color, flagScale);
+    const box = drawFlag(ctx, pointColor, flagScale);
     drawPointLabel(ctx, (index + 1).toString(), box);
     ctx.restore();
   });
@@ -345,10 +352,11 @@ function drawGraticuleLabel(ctx, text, crossing, scale, rotation) {
  * @param {number} imageHeight
  * @param {Object} [options]
  * @param {boolean} [options.labels]
+ * @param {string} [options.color] - The map's overlay colour.
  */
 export function drawGraticule(ctx, grid, transform, imageWidth, imageHeight, options = {}) {
   if (!grid || !grid.lines || grid.lines.length === 0) return;
-  const { labels = false } = options;
+  const { labels = false, color = DEFAULT_OVERLAY_COLOR } = options;
   const scale = Number.isFinite(transform?.scale) && transform.scale !== 0 ? transform.scale : 1;
   const rotation = Number.isFinite(transform?.rotation) ? transform.rotation : 0;
   const divisor = imageDivisor(imageWidth, imageHeight);
@@ -360,7 +368,7 @@ export function drawGraticule(ctx, grid, transform, imageWidth, imageHeight, opt
   ctx.clip();
 
   ctx.lineWidth = GRID_LINE_WIDTH / scale;
-  ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)';
+  ctx.strokeStyle = overlayColorWithAlpha(color, 0.35);
 
   const drawLevel = (kind, step) => {
     for (const line of visibleLines(grid, step, kind)) {
@@ -403,7 +411,7 @@ export function drawGraticule(ctx, grid, transform, imageWidth, imageHeight, opt
  * maps the arrow's local pixels straight to the canvas, so it keeps a constant
  * screen size and follows the rotated map without extra `translate` calls.
  */
-function drawOffMapArrow(ctx, x, y, transform, imageWidth, imageHeight) {
+function drawOffMapArrow(ctx, x, y, transform, imageWidth, imageHeight, color) {
   const borderX = Math.min(Math.max(x, 0), imageWidth);
   const borderY = Math.min(Math.max(y, 0), imageHeight);
   const angle = Math.atan2(y - borderY, x - borderX) + transform.rotation;
@@ -431,14 +439,15 @@ function drawOffMapArrow(ctx, x, y, transform, imageWidth, imageHeight) {
   ctx.lineWidth = OFF_MAP_ARROW_HALO;
   ctx.stroke();
 
-  ctx.fillStyle = USER_MARKER_COLOR;
+  ctx.fillStyle = color;
   ctx.fill();
 
   ctx.restore();
 }
 
-export function drawUserMarker(ctx, position, geoTransform, transform, imageWidth, imageHeight) {
+export function drawUserMarker(ctx, position, geoTransform, transform, imageWidth, imageHeight, options = {}) {
   if (!position || !geoTransform) return;
+  const { color = DEFAULT_OVERLAY_COLOR } = options;
 
   try {
     const uv = geoToUV(position.longitude, position.latitude, geoTransform);
@@ -447,7 +456,7 @@ export function drawUserMarker(ctx, position, geoTransform, transform, imageWidt
     const y = uv.v * divisor;
 
     if (x < 0 || x > imageWidth || y < 0 || y > imageHeight) {
-      drawOffMapArrow(ctx, x, y, transform, imageWidth, imageHeight);
+      drawOffMapArrow(ctx, x, y, transform, imageWidth, imageHeight, color);
       return;
     }
 
@@ -461,8 +470,8 @@ export function drawUserMarker(ctx, position, geoTransform, transform, imageWidt
     if (position.accuracy) {
       const accuracyInPixels = geoDistanceToUV(position.longitude, position.latitude, position.accuracy, geoTransform) * divisor;
 
-      ctx.strokeStyle = 'rgba(175, 76, 80, 0.4)';
-      ctx.fillStyle = 'rgba(175, 76, 80, 0.15)';
+      ctx.strokeStyle = overlayColorWithAlpha(color, 0.4);
+      ctx.fillStyle = overlayColorWithAlpha(color, 0.15);
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(x, y, accuracyInPixels, 0, Math.PI * 2);
@@ -471,7 +480,7 @@ export function drawUserMarker(ctx, position, geoTransform, transform, imageWidt
     }
 
     scaleAbout(ctx, x, y, 1 / transform.scale);
-    ctx.fillStyle = USER_MARKER_COLOR;
+    ctx.fillStyle = color;
     ctx.beginPath();
     ctx.arc(x, y, USER_MARKER_RADIUS, 0, Math.PI * 2);
     ctx.fill();

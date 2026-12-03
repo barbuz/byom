@@ -18,6 +18,7 @@
   let input = $state(null);
 
   const trimmed = $derived(name.trim());
+  const cancellable = $derived(Boolean(cancelLabel));
 
   onMount(() => {
     input?.focus();
@@ -36,8 +37,8 @@
   aria-modal="true"
   aria-labelledby="name-dialog-title"
   tabindex="-1"
-  onclick={(e) => { if (e.target === e.currentTarget) oncancel(); }}
-  onkeydown={(e) => { if (e.key === 'Escape') oncancel(); }}
+  onclick={(e) => { if (cancellable && e.target === e.currentTarget) oncancel(); }}
+  onkeydown={(e) => { if (cancellable && e.key === 'Escape') oncancel(); }}
 >
   <form
     class="name-dialog"
@@ -58,7 +59,9 @@
       />
     </label>
     <div class="name-dialog-actions">
-      <button type="button" onclick={oncancel}>{cancelLabel}</button>
+      {#if cancelLabel}
+        <button type="button" onclick={oncancel}>{cancelLabel}</button>
+      {/if}
       <button type="submit" class="primary" disabled={!trimmed}>{confirmLabel}</button>
     </div>
   </form>

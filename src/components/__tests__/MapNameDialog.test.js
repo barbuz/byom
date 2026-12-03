@@ -76,4 +76,17 @@ describe('MapNameDialog', () => {
     expect(screen.getByRole('button', { name: 'Import' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Skip' })).toBeTruthy();
   });
+
+  it('hides the cancel action and ignores dismissal when cancelLabel is null', async () => {
+    const { oncancel } = mount({ confirmLabel: 'Import', cancelLabel: null });
+
+    expect(screen.getByRole('button', { name: 'Import' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+
+    const dialog = screen.getByRole('dialog');
+    await fireEvent.keyDown(dialog, { key: 'Escape' });
+    await fireEvent.click(dialog);
+
+    expect(oncancel).not.toHaveBeenCalled();
+  });
 });

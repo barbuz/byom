@@ -13,6 +13,7 @@ A Progressive Web App for georeferencing map photos and viewing your GPS locatio
 - ⚡ **No server required** - completely serverless PWA
 - 🎯 **High accuracy** - similarity, affine or moving-least-squares transform by point count
 - 🌐 **Optional coordinate grid** - overlay a real lat/lon graticule that refines as you zoom in
+- 🎨 **Per-map overlay color** - recolour the flags, grid and position marker when a map's imagery needs it
 - 📤 **Share a map as one file** - export a map and its reference points as a single `.byom` file to send to another BYOM user
 
 ## 🚀 Quick Start
@@ -38,7 +39,7 @@ For detailed setup instructions, see [QUICKSTART.md](QUICKSTART.md)
 ### 1. Add a Map
 On the landing page, use the camera or file upload to add a map image or PDF. A PDF is rasterised to an image when you add it; if it has more than one page, a preview with a page slider lets you pick the right one. Everything is stored locally in IndexedDB.
 
-Each import offers a name prefilled with a readable version of the filename, so `IMG_20231114_123456.jpg` arrives as "14 Nov 2023" rather than the raw camera code. Accept it, edit it, or skip the prompt to keep the suggestion. Rename a map later with the pencil on its card or the **Rename** item in the viewer menu; the `.byom` export and share sheet use the current name.
+Each import offers a name prefilled with a readable version of the filename, so `IMG_20231114_123456.jpg` arrives as "14 Nov 2023" rather than the raw camera code. Accept it with **Import**, or edit it first. Rename a map later with the pencil on its card or the **Rename** item in the viewer menu; the `.byom` export and share sheet use the current name.
 
 ### 2. Add Reference Points
 Select at least 2 reference points by:
@@ -50,10 +51,12 @@ Select at least 2 reference points by:
 
 ### 3. View Your Location
 Once reference points are set, your GPS position appears on the map image automatically:
-- **Green dot** shows your current position
+- **A dot** shows your current position
 - **Circle** indicates GPS accuracy
 - **Arrow on the map edge** points toward your position when it falls outside the map image
 - Updates in real-time as you move
+
+The position dot, its accuracy ring, the reference-point flags and the grid all share one colour per map. The default is blue; when that colour disappears into the imagery, open the viewer menu and choose **Color**. The picker is a compact sheet at the bottom of the screen with one **Color** slider, so the map and its markers stay visible while you slide through the spectrum. Changes preview immediately, **Save** stores them, and **Cancel** restores the old colour. Flag numbers and the other white details stay white, and every colour in the spectrum is dark enough to keep them readable. The setting is stored with the map, so it survives reopening and travels in the `.byom` export.
 
 GPS is best-effort and comes straight from the browser, so a known browser bug can prevent it from working at all. See [Known GPS issues](#known-gps-issues) below.
 

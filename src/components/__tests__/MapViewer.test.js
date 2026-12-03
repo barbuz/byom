@@ -9,8 +9,21 @@ import {
   updateReferencePoint,
   deleteReferencePoint,
   renameMap,
+  setMapOverlayColor,
 } from "../../lib/db.js";
+import {
+  DEFAULT_OVERLAY_COLOR,
+  hexToHsl,
+  spectrumOverlayColor,
+} from "../../lib/overlayColor.js";
 import assert from "node:assert/strict";
+
+const SPECTRUM_BASE = hexToHsl(DEFAULT_OVERLAY_COLOR);
+const spectrumColor = (hue) => spectrumOverlayColor(hue, SPECTRUM_BASE.s, SPECTRUM_BASE.l);
+const rgbCss = (hex) => {
+  const value = Number.parseInt(hex.slice(1), 16);
+  return `rgb(${value >> 16}, ${(value >> 8) & 255}, ${value & 255})`;
+};
 
 const maplibreState = vi.hoisted(() => ({ maps: [], markers: [] }));
 
@@ -21,6 +34,7 @@ vi.mock("../../lib/db.js", () => ({
   updateReferencePoint: vi.fn(),
   deleteReferencePoint: vi.fn(),
   renameMap: vi.fn(),
+  setMapOverlayColor: vi.fn(),
 }));
 
 const mockMapClasses = () => ({
@@ -137,6 +151,7 @@ beforeEach(() => {
   updateReferencePoint.mockReset();
   deleteReferencePoint.mockReset();
   renameMap.mockReset();
+  setMapOverlayColor.mockReset();
   getMap.mockResolvedValue({ id: 1, imageBlob: { blob: true } });
   getReferencePoints.mockResolvedValue([]);
   vi.stubGlobal("Image", MapImage);
@@ -323,7 +338,7 @@ describe("MapViewer menu", () => {
     const items = Array.from(document.querySelectorAll(".menu-item"));
     assert.deepEqual(
       items.map((item) => item.textContent.trim()),
-      ["Points (0)", "Rename", "Grid", "Debug", "Share map", "Exit"],
+      ["Points (0)", "Rename", "Color", "Grid", "Debug", "Share map", "Exit"],
     );
 
     // Network-style share glyph, not the Apple box-with-arrow.
@@ -409,6 +424,109 @@ describe("MapViewer rename", () => {
     await waitFor(() => assert.ok(
       alertSpy.mock.calls.some(([message]) => message === "Failed to rename map"),
     ));
+    alertSpy.mockRestore();
+  });
+});
+
+describe("MapViewer map color", () => {
+  function stubColoredMap(color = "#047857") {
+    getMap.mockResolvedValue({
+      id: 1,
+      name: "Old town plan",
+      imageBlob: new Blob([new Uint8Array([137, 80, 78, 71])], { type: "image/png" }),
+      imageWidth: 800,
+      imageHeight: 600,
+      overlayColor: color,
+    });
+  }
+
+  async function openColorDialog(color) {
+    stubColoredMap(color);
+    await mountViewer();
+    await sleep(20);
+    clickMenuItem(/^Color$/);
+    return screen.findByRole("dialog");
+  }
+
+  async function setSpectrum(hue = 0) {
+    await fireEvent.input(screen.getByLabelText("Color"), { target: { value: String(hue) } });
+  }
+
+  function openSwatch() {
+    openMenu();
+    return document.querySelector(".menu-swatch");
+  }
+
+  it("shows the map colour in the menu and opens the dialog with it", async () => {
+    stubColoredMap("#047857");
+    await mountViewer();
+    await sleep(20);
+
+    assert.equal(openSwatch().style.backgroundColor, "rgb(4, 120, 87)");
+
+    fireEvent.click(menuItem(/^Color$/));
+    const dialog = await screen.findByRole("dialog");
+    assert.equal(
+      Math.round(Number(dialog.querySelector(".color-spectrum").value)),
+      Math.round(hexToHsl("#047857").h),
+    );
+  });
+
+  it("saves a new colour and updates the menu swatch", async () => {
+    const expected = spectrumColor(0);
+    setMapOverlayColor.mockResolvedValue({ id: 1, overlayColor: expected });
+    await openColorDialog("#047857");
+
+    await setSpectrum(0);
+    await fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
+
+    await waitFor(() => assert.deepEqual(setMapOverlayColor.mock.calls[0], [1, expected]));
+    await waitFor(() => assert.equal(screen.queryByRole("dialog"), null));
+
+    assert.equal(openSwatch().style.backgroundColor, rgbCss(expected));
+  });
+
+  it("previews changes live and restores the old colour on cancel", async () => {
+    await openColorDialog("#047857");
+
+    await setSpectrum(0);
+    assert.equal(screen.getByLabelText("Color").value, "0");
+    assert.equal(setMapOverlayColor.mock.calls.length, 0);
+
+    await fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    assert.equal(screen.queryByRole("dialog"), null);
+    assert.equal(openSwatch().style.backgroundColor, "rgb(4, 120, 87)");
+  });
+
+  it("shows the reference-point flags while choosing a colour", async () => {
+    getReferencePoints.mockResolvedValue(REF_POINTS);
+    await openColorDialog("#047857");
+
+    await waitFor(() => assert.ok(
+      globalThis.__canvasTestUtil.getCtxCalls().some(([method, args]) => method === "fillText" && args[0] === "2"),
+    ));
+  });
+
+  it("closes without writing when the colour is unchanged", async () => {
+    await openColorDialog("#047857");
+    await fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
+
+    assert.equal(setMapOverlayColor.mock.calls.length, 0);
+    assert.equal(screen.queryByRole("dialog"), null);
+  });
+
+  it("alerts when saving the colour fails and keeps the old colour", async () => {
+    const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
+    setMapOverlayColor.mockRejectedValue(new Error("nope"));
+    await openColorDialog("#047857");
+
+    await setSpectrum(0);
+    await fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
+
+    await waitFor(() => assert.ok(
+      alertSpy.mock.calls.some(([message]) => message === "Failed to change map color"),
+    ));
+    assert.equal(openSwatch().style.backgroundColor, "rgb(4, 120, 87)");
     alertSpy.mockRestore();
   });
 });
