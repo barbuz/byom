@@ -278,6 +278,6 @@ Covered-but-unreachable,browser-only/build-infrastructure files (`src/main.js` -
 
 Contributions are welcome! This is an open-source project designed for outdoor navigation, hiking, orienteering, and any scenario where you need to see your position on a custom map.
 
-## 📄 License
+## 📄 Licence
 
-MIT License - feel free to use this project for any purpose.
+MIT — see [LICENSE](LICENSE).
