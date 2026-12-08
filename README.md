@@ -280,4 +280,4 @@ Contributions are welcome! This is an open-source project designed for outdoor n
 
 ## 📄 Licence
 
-MIT — see [LICENSE](LICENSE).
+MIT — see [LICENSE](LICENSE). The licence covers the code, not the app's icons or the barbuz mark; see [NOTICE](NOTICE).
