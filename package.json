@@ -1,6 +1,7 @@
 {
   "name": "byom",
   "version": "2026.12.7",
+  "license": "MIT",
   "type": "module",
   "description": "BYOM - Bring Your Own Map: Georeference map photos and view GPS location offline",
   "scripts": {

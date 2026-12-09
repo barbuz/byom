@@ -1,0 +1,8 @@
+The MIT licence in LICENSE covers the application's source code.
+
+It does not cover:
+- the barbuz mark in public/barbuz-mark.svg, which is © Leo Ghignone and is not
+  licensed for use as a mark;
+- the vendored brand tokens in src/brand/, which are brand assets;
+- the app's icons and favicons in public/ (icon-*.svg, icon-*.png,
+  apple-touch-icon.png, favicon.svg), which are the app's identity.
