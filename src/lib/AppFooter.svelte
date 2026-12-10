@@ -1,13 +1,14 @@
 <script>
+  import BARBUZ_LOCKUP from './barbuz-lockup.svg?raw';
+
   let { version = '' } = $props();
-  const barbuzMark = `${import.meta.env.BASE_URL}barbuz-mark.svg`;
 </script>
 
 <footer class="app-footer">
   <p class="app-footer__links">
     <a class="app-footer__brand" href="https://barbuz.github.io" aria-label="made by barbuz">
-      <img class="app-footer__mark" src={barbuzMark} alt="" />
-      <span>made by <strong>barbuz</strong></span>
+      <span>made by</span>
+      <span class="app-footer__lockup" aria-hidden="true">{@html BARBUZ_LOCKUP}</span>
     </a>
     <span class="app-footer__dot" aria-hidden="true">·</span>
     <a href="https://github.com/barbuz/byom">source <span aria-hidden="true">↗</span></a>
@@ -32,7 +33,7 @@
   .app-footer__links {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
+    align-items: baseline;
     justify-content: center;
     gap: 0.5rem;
     margin: 0;
@@ -50,23 +51,25 @@
 
   .app-footer__brand {
     display: inline-flex;
+    align-items: baseline;
+    gap: 0.45rem;
+  }
+
+  .app-footer__lockup {
+    display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
-  }
-
-  .app-footer__mark {
-    height: 1.05em;
-    width: auto;
-    display: block;
-  }
-
-  .app-footer__brand strong {
     color: var(--text);
-    font-weight: 600;
   }
 
-  .app-footer__brand:hover strong {
-    color: inherit;
+  .app-footer__lockup :global(svg) {
+    display: block;
+    width: auto;
+    height: 20px;
+    transform: translateY(calc(20px * 0.0686));
+  }
+
+  .app-footer__brand:hover .app-footer__lockup {
+    color: var(--accent);
   }
 
   .app-footer__dot {
