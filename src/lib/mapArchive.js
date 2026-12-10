@@ -25,8 +25,15 @@ import { normalizeOverlayColor } from './overlayColor.js';
 export const ARCHIVE_FORMAT = 'byom-map';
 export const ARCHIVE_FORMAT_VERSION = 1;
 export const BYOM_EXTENSION = '.byom';
-export const ARCHIVE_MIME = 'application/zip';
+// A custom MIME type, not `application/zip`: browsers and Android download
+// managers derive an extension from the MIME type, so a zip label turns a
+// shared or downloaded `map.byom` into `map.byom.zip`. An unregistered type has
+// no preferred extension, so the `.byom` name survives.
+export const ARCHIVE_MIME = 'application/x-byom';
 export const MAP_ENTRY_NAME = 'map.json';
+
+// ZIP MIME types that may still arrive from desktop zip tools or older exports.
+const ZIP_MIME_TYPES = new Set(['application/zip', 'application/x-zip-compressed']);
 
 // A `.byom` is a real ZIP; every local file header starts with this signature.
 const ZIP_MAGIC = [0x50, 0x4b, 0x03, 0x04];
@@ -315,19 +322,17 @@ export function suggestedArchiveName(name) {
 
 /**
  * Whether a picked file looks like a `.byom` archive: either the extension, or
- * a ZIP MIME type confirmed by the ZIP magic bytes.
+ * a BYOM/ZIP MIME type confirmed by the ZIP magic bytes.
  * @param {File|Blob} file
  * @returns {Promise<boolean>}
  */
 export async function isByomFile(file) {
   if (!file) return false;
   if ((file.name ?? '').toLowerCase().endsWith(BYOM_EXTENSION)) return true;
-  if (file.type === ARCHIVE_MIME || file.type === 'application/x-zip-compressed') {
-    if (typeof file.slice !== 'function') return true;
-    const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
-    return ZIP_MAGIC.every((byte, index) => head[index] === byte);
-  }
-  return false;
+  if (file.type !== ARCHIVE_MIME && !ZIP_MIME_TYPES.has(file.type)) return false;
+  if (typeof file.slice !== 'function') return true;
+  const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+  return ZIP_MAGIC.every((byte, index) => head[index] === byte);
 }
 
 /**
