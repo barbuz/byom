@@ -1411,7 +1411,7 @@ describe("MapViewer sharing", () => {
     assert.equal(shared.files.length, 1);
     assert.ok(shared.files[0] instanceof File);
     assert.equal(shared.files[0].name, "Old town plan.byom");
-    assert.equal(shared.files[0].type, "application/zip");
+    assert.equal(shared.files[0].type, "application/x-byom");
   });
 
   it("falls back to a download when files cannot be shared", async () => {

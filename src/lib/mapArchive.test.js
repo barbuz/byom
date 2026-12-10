@@ -225,7 +225,7 @@ describe('buildMapArchive / readMapArchive', () => {
       referencePoints: SAMPLE_POINTS,
       imageBlob,
     });
-    expect(archive.type).toBe('application/zip');
+    expect(archive.type).toBe('application/x-byom');
 
     const result = await readMapArchive(archive);
     expect(result.map.name).toBe('Old town plan');
@@ -510,6 +510,17 @@ describe('suggestedArchiveName', () => {
 describe('isByomFile', () => {
   it('accepts a .byom extension', async () => {
     expect(await isByomFile({ name: 'map.byom', type: '' })).toBe(true);
+  });
+
+  it('accepts the BYOM MIME type only when the magic bytes agree', async () => {
+    const zip = zipStore([{ name: 'a', data: new Uint8Array([1]) }]);
+    const file = new Blob([zip], { type: 'application/x-byom' });
+    file.name = 'map';
+    expect(await isByomFile(file)).toBe(true);
+
+    const notZip = new Blob([new Uint8Array([1, 2, 3, 4])], { type: 'application/x-byom' });
+    notZip.name = 'map';
+    expect(await isByomFile(notZip)).toBe(false);
   });
 
   it('accepts a zip MIME type only when the magic bytes agree', async () => {
