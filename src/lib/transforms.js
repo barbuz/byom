@@ -348,8 +348,9 @@ function minorToMajorSpread(points) {
  * orientation from collinear. For exactly three points this is the triangle
  * area divided by its propagated standard deviation, which is the direct test
  * of whether the affine determinant's sign is meaningful. For 4+ points there
- * is no single triangle, so it is the cloud's thin-direction standard
- * deviation over the RMS reported accuracy.
+ * is no single triangle, so it is the cloud's total thin-direction spread
+ * (the norm of the perpendicular offsets, which is the same "height in sigmas"
+ * scale the triangle test uses) over the RMS reported accuracy.
  *
  * Returns null when any accuracy is missing or every accuracy is zero, so the
  * caller falls back to the geometric ratio. A missing accuracy must not make
@@ -388,8 +389,13 @@ function accuracyMarginSigma(points, ground) {
   if (!(rms > 0)) {
     return null;
   }
-  // `minor` is a scatter sum; divide by the count for the per-point variance.
-  return Math.sqrt(scatterEigenvalues(ground).minor / ground.length) / rms;
+  // `minor` is the perpendicular scatter sum, so sqrt(minor) is the total
+  // perpendicular spread in metres. Dividing by the fix sigma gives the band
+  // width in fix-sigmas, the same scale as the triangle test's height/sigma.
+  // Do not divide by the count: that shrinks the margin when a point on the
+  // band's centreline (zero perpendicular information) is added, and puts the
+  // 4+ branch a factor sqrt(n) below the 3-point branch.
+  return Math.sqrt(scatterEigenvalues(ground).minor) / rms;
 }
 
 /**

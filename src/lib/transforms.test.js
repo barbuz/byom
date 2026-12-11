@@ -1276,13 +1276,13 @@ describe('computeReferenceLayout', () => {
   });
 
   it('uses the thin-direction spread for 4+ points', () => {
-    // A 4:1 rectangle: the geometric ratio is above 1%, but the 500 m thin
-    // half-width is only 2.5 sigma against the 200 m fixes.
+    // An 8:1 rectangle: the geometric ratio is above 1%, but the 500 m total
+    // thin-direction spread is only 2.5 sigma against the 200 m fixes.
     const rectangle = [
-      mlsPoint(-2000, -500, 200),
-      mlsPoint(2000, -500, 200),
-      mlsPoint(2000, 500, 200),
-      mlsPoint(-2000, 500, 200),
+      mlsPoint(-2000, -250, 200),
+      mlsPoint(2000, -250, 200),
+      mlsPoint(2000, 250, 200),
+      mlsPoint(-2000, 250, 200),
     ];
     const layout = computeReferenceLayout(rectangle);
     expect(layout.imageMinorToMajor).toBeGreaterThan(0.01);
@@ -1294,6 +1294,21 @@ describe('computeReferenceLayout', () => {
     const wideLayout = computeReferenceLayout(wide);
     expect(wideLayout.groundMarginSigma).toBeGreaterThan(3);
     expect(wideLayout.nearCollinear).toBe(false);
+  });
+
+  it('does not lower the margin when a point adds no perpendicular spread', () => {
+    // A point on the band's centreline adds no orientation information, so the
+    // fitted slope's uncertainty is unchanged and the margin must be too.
+    const rectangle = [
+      mlsPoint(-2000, -250, 200),
+      mlsPoint(2000, -250, 200),
+      mlsPoint(2000, 250, 200),
+      mlsPoint(-2000, 250, 200),
+    ];
+    const withCentre = [...rectangle, mlsPoint(0, 0, 200)];
+    const before = computeReferenceLayout(rectangle);
+    const after = computeReferenceLayout(withCentre);
+    expect(after.groundMarginSigma).toBeCloseTo(before.groundMarginSigma, 10);
   });
 
   it('falls back to the geometric ratio when accuracies are missing or zero', () => {
