@@ -150,6 +150,7 @@ If your position is still wrong after these, it is the browser, not the app. Rep
 
 - [QUICKSTART.md](QUICKSTART.md) - Comprehensive getting started guide
 - [SETUP.md](SETUP.md) - Deployment and configuration instructions
+- [docs/GROWTH.md](docs/GROWTH.md) - Working growth plan (positioning, beachheads, launch phases)
 
 ## 🔖 Versioning
 
