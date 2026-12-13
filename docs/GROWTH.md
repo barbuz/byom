@@ -1,13 +1,35 @@
 # BYOM growth plan
 
-**Status:** working draft — started December 2026. Not definitive. Treat it as a
-living document: keep what works, delete what does not, and update it as real
-users teach us more than this plan can.
+**Status:** working draft — started December 2026, revised to follow the app's
+lean-code philosophy. Not definitive. Treat it as a living document: keep what
+works, delete what does not, and update it as real users teach us more than this
+plan can.
 
 **How to use it:** pick the next unfinished item, do it, and mark it. The plan is
-deliberately ordered so that activation is fixed before traffic is bought or
+ordered so that the introduction and the basics are done before traffic is
 earned. If a later phase starts before an earlier one is done, expect the extra
 traffic to leak.
+
+---
+
+## Lean principles
+
+BYOM is deliberately lean: no piece of code ships unless it serves the user's
+task. Growth follows the same rule.
+
+1. **The app only grows by being better at its job.** Every runtime line must
+   serve georeferencing, position, offline use, or sharing a map. No analytics,
+   pixels, accounts, email capture, feature flags, or A/B frameworks.
+2. **Growth lives outside the app.** Content, community, partnerships, and the
+   `.byom` share loop. Zero runtime cost.
+3. **Measure with people first, platforms second, code last.** Conversations and
+   observation beat a dashboard; external platform signals beat a tracker.
+4. **One-question rule.** If a decision truly cannot be made without a number,
+   add the smallest measurement that answers that one question, document it, and
+   remove it afterwards.
+5. **No speculative features.** Build onboarding only where observed friction
+   justifies it. The introduction demo is the deliberate exception: it is small,
+   user-facing, and needed now.
 
 ---
 
@@ -19,11 +41,14 @@ warp, works **offline**, needs **no account**, and has a built-in **`.byom`**
 share format. That is a real wedge against Avenza, OruxMaps and Gaia.
 
 The bottleneck is **distribution and activation**. The repo has no homepage URL,
-no topics, no analytics, no demo map, and no landing content. A cold visitor
-lands on an empty gallery and has to already have a map photo and two known
-coordinates before they see anything work. So the plan is: make the first 60
-seconds magical, pick two beachheads, then earn attention where those people
-already are.
+no topics, no demo, and no landing content. A cold visitor lands on an empty
+gallery and has to already have a map photo and two known coordinates before
+they see anything work. So the plan is: make the first minute clear, pick two
+beachheads, then earn attention where those people already are.
+
+This plan deliberately does **not** add analytics. Growth decisions are made
+from conversations, external platform signals, and the product's own sharing
+loop.
 
 One naming caution: "BYOM" is crowded (BYOM AI, BYOM music, etc.). Always pair
 it with **"Bring Your Own Map"** or **"BYOM Maps"** in titles and metadata, and
@@ -63,53 +88,48 @@ differentiation × timing:
 | --- | --- | --- | --- |
 | **Skiers / snowboarders** | Resort piste maps are stylised and deliberately not to scale — exactly what the MLS warp was built for. Highly visual. | r/skiing, r/ski_touring, TGR forums, Snowheads, ski club groups, YouTube ski channels | **Now (Dec–Mar)** |
 | **Hikers / walkers** | The trailhead sign, park PDF or paper map they are carrying is not in AllTrails/Gaia. Largest audience. | r/hiking, r/WildernessBackpacking, r/Ultralight, hiking Facebook groups, local clubs, 14ers.com | Build now, peak **Mar–May** |
-| **Historical-map / local-history nerds** | High "wow" shareability: georeference a 1900s map and walk the old streets. Great launch content. | r/oldmaps, r/MapPorn, local historical societies, map-nerd YouTube, genealogy groups | Evergreen |
+| **Historical-map / local-history nerds** | High "wow" shareability: georeference a 1900s map and walk the old streets. Good launch content. | r/oldmaps, r/MapPorn, local historical societies, map-nerd YouTube, genealogy groups | Evergreen |
 | **Festivals / events / venues** | Stylised site maps, ephemeral, no app install wanted. Strong B2B/QR play. | Event organisers, r/festivals, convention/venue teams | **May–Sep** |
 | **Orienteering / adventure racing** | Custom maps, organised clubs, map-literate users. Rules-sensitive. | Attackpoint, local clubs, r/orienteering, AR forums | Spring–autumn |
 | **Field work** (archaeology, ecology, geology, agriculture, surveying) | High value, low volume, scans and site plans. | r/gis, professional societies, university departments | Evergreen |
 | **Geocaching, foraging, hunting, overlanding** | Custom and property maps; privacy-sensitive personal use. | r/geocaching, r/foraging, r/Hunting, 4x4 forums | Opportunistic |
 
 **Recommendation for the next 90 days:** lead with **ski (seasonal now) +
-hiking/trailhead (build to spring)**, and use **historical maps as the viral
-content hook**. Do not build features for the other verticals yet — just make
-sure the messaging does not exclude them.
+hiking/trailhead (build to spring)**, and use **historical maps as the most
+shareable content**. Do not build features for the other verticals yet — just
+make sure the messaging does not exclude them.
 
 ---
 
-## 3. Fix the funnel before driving traffic
+## 3. Do this first: the introduction and the basics
 
-Acquisition without activation wastes the spike. Do these first (1–2 weeks):
+The introduction is the one piece of onboarding worth building now. The rest is
+content, configuration and conversations.
 
-1. **Add a "Try a demo map" button.** Bundle one rights-cleared map (USGS topo,
-   David Rumsey, Library of Congress, OSM-derived, or a hand-drawn fictional
-   park map) with two pre-set reference points. A first-time visitor should see
-   a moving GPS dot in under 30 seconds. This is the single biggest activation
-   lever.
-2. **Add a 3-step onboarding overlay:** *Add a map → Mark 2 places you know →
-   Walk.* Dismissible, with "2 points is enough" reassurance.
-3. **Add privacy-friendly analytics** (GoatCounter, Cloudflare Web Analytics,
-   or self-hosted Umami/Plausible) and instrument the funnel: visit → demo →
-   own map added → 2 points → first GPS fix → return. Keep it cookie-less and
-   anonymous so it does not undermine the privacy promise.
-4. **Make the `.byom` recipient flow graceful.** A shared file is a growth loop
-   only if the recipient knows what to do: a landing route that says *"You have
-   been sent a BYOM map — install, then open the file"* with a one-tap install
-   and a drop zone.
-5. **Test iOS for real.** Installed PWAs on iOS have geolocation/storage quirks
+1. **Build the introduction demo (do now).** A quick, optional, dismissible
+   introduction: a generic drawing georeferenced around the user's real
+   position, so their real dot moves on an arbitrary picture. Real location
+   only — no simulated mode. One drawing asset, reuse the existing viewer, no
+   new dependency. See [The introduction demo](#10-the-introduction-demo).
+2. **Keep the first real map short.** A 3-step hint (*add a map → mark 2 places
+   you know → walk*) and a "2 points is enough" line. No onboarding framework.
+3. **Make the `.byom` recipient path clear, statically first.** Add a short
+   "You have been sent a BYOM map" page or section explaining install + open.
+   Add in-app recipient code only if people report confusion.
+4. **Test iOS for real.** Installed PWAs on iOS have geolocation/storage quirks
    and no background GPS. Document "keep this tab open," recommend Chrome on
-   Android, and decide later whether a Capacitor wrapper is worth it.
-6. **Build a proper landing/marketing page** (separate from the app) with the
-   demo video, 3-step how-it-works, use-case cards, and SEO pages per vertical.
-7. **GitHub hygiene:** set the homepage URL, add topics (`pwa`,
-   `offline-first`, `georeferencing`, `maps`, `gps`, `svelte`), add a hero GIF,
-   live link and screenshots to the README, add a social preview,
-   `CONTRIBUTING.md`, issue templates, and a Discussions tab.
-8. **Add a privacy policy, safety disclaimer, and map-copyright guidance.** The
-   safety disclaimer matters for ski/backcountry/marine framing. The copyright
-   guidance matters before a public map gallery is ever hosted.
-9. **Add a feedback channel** (GitHub Issues plus a simple form/email link in
-   the footer).
-10. **Fill in manifest `screenshots`** so the install prompt is richer.
+   Android, and decide later whether a wrapper is worth it.
+5. **Build a static landing/use-case site** (or README pages) with the
+   how-it-works, use-case cards, and SEO pages per vertical. Content, not app
+   code.
+6. **GitHub hygiene:** homepage URL, topics (`pwa`, `offline-first`,
+   `georeferencing`, `maps`, `gps`, `svelte`), hero GIF, live link, screenshots,
+   social preview, `CONTRIBUTING.md`, issue templates.
+7. **Privacy policy, safety disclaimer, map-copyright guidance.** Static
+   content; necessary for trust and for any future gallery.
+8. **Feedback channel:** GitHub Issues plus a `mailto:` link. No form service
+   unless it proves necessary.
+9. **Fill in manifest `screenshots`** so the install prompt is richer.
 
 ---
 
@@ -117,34 +137,38 @@ Acquisition without activation wastes the spike. Do these first (1–2 weeks):
 
 ### Phase 0 — Launch readiness (weeks 1–2)
 
-- [ ] Ship items 1–10 above.
-- [ ] Record **one 60-second demo** (screen recording, captioned, vertical and
-      horizontal cuts).
-- [ ] Build the landing page and three use-case pages: `/ski`, `/hiking`,
-      `/historical`.
-- [ ] Create 3–5 rights-cleared sample `.byom` maps for demos.
+- [ ] Build the introduction demo (real location only).
+- [ ] Add the 3-step hint and "2 points is enough".
+- [ ] Static landing + `/ski`, `/hiking`, `/historical` pages.
+- [ ] GitHub hygiene, privacy/safety/copyright, feedback link, manifest
+      screenshots.
+- [ ] Create 3–5 rights-cleared `.byom` sample maps for demos.
+- [ ] Run 5 usability sessions on the real flow (no code).
+- [ ] Optional: one 60-second screen recording for the README/landing page.
 
 ### Phase 1 — Seed and proof (weeks 2–6)
 
-- [ ] Publish **3–5 short videos/week** (see content engine below).
-- [ ] Publish **1 blog/use-case article/week**.
-- [ ] **Join 5 communities and participate without linking** for a week
+- [ ] Join 5 communities and participate without linking for a week
       (r/hiking, r/skiing, r/orienteering, r/gis, r/PWA). Then answer questions
       where BYOM is genuinely the answer, disclosing you are the maker.
-- [ ] **Outreach to 20–50 micro-creators/newsletters** in hiking, skiing,
-      orienteering, local history, GIS, and open source. Offer a free custom map
+- [ ] Write a useful article when there is something worth saying (not a weekly
+      quota).
+- [ ] Outreach to 10–20 micro-creators/newsletters in hiking, skiing,
+      orienteering, local history, GIS and open source. Offer a free custom map
       or a demo, not payment.
-- [ ] Submit to **AlternativeTo** (high-intent "Avenza alternative" searches),
-      awesome-selfhosted, awesome-pwa, awesome-offline-first, awesome-gis.
+- [ ] Submit to **AlternativeTo** (high-intent "Avenza alternative" searches)
+      and the relevant awesome lists (selfhosted, pwa, offline-first, gis).
 - [ ] Personally onboard the first 20 users (screen share, georeference their
-      map for them). This is how the real activation blocker is found.
+      map for them). Send each a `.byom` map.
+- [ ] Optional experiment: try 2–3 short videos; keep going only if it feels
+      right.
 
 ### Phase 2 — Launch spikes (weeks 4–8)
 
 - [ ] **Show HN** (Tue–Thu, 8–10 am ET): lead with the technical novelty —
       similarity/affine/MLS for not-to-scale maps, serverless PWA, no account.
       Be present in comments all day.
-- [ ] **Product Hunt** with the 60-second demo and a maker story.
+- [ ] **Product Hunt** with the demo and a maker story.
 - [ ] **2–3 tailored Reddit posts** (one per beachhead, value-first, following
       each sub's self-promo rules).
 - [ ] **Lobsters**, r/InternetIsBeautiful, r/SideProject, r/opensource,
@@ -153,7 +177,8 @@ Acquisition without activation wastes the spike. Do these first (1–2 weeks):
 
 ### Phase 3 — Loops and partnerships (months 2–4)
 
-- [ ] Turn `.byom` sharing into a measured loop (share → import conversion).
+- [ ] Use the `.byom` file as the referral loop: every demo and conversation
+      ends with a map file. Count shares manually.
 - [ ] **The QR-code play:** offer parks, ski resorts, event organisers, museums,
       campuses and historical societies a **free georeferenced version of their
       own printed map**, in exchange for a QR code or link on the printed map or
@@ -165,40 +190,41 @@ Acquisition without activation wastes the spike. Do these first (1–2 weeks):
 
 ### Phase 4 — Retention and expansion (months 3–6)
 
-- [ ] Ship the top 3 requested features that drive repeat use (better
-      onboarding, backup/restore, collections, optional offline basemap, batch
-      import, E2E sync as a Pro feature).
+- [ ] Ship only features users ask for (better onboarding, backup/restore,
+      collections, optional offline basemap, batch import, E2E sync as a Pro
+      feature).
 - [ ] Localise (Spanish, French, German, Italian, Japanese) — outdoor audiences
       are global.
 - [ ] Decide on **app-store packaging** only if PWA install friction is proven
-      to be the bottleneck.
+      through conversations.
 - [ ] Add sustainability: GitHub Sponsors, a Pro sync tier, B2B, or
       sponsorships. Avoid ads — they contradict the privacy positioning.
 
 ---
 
-## 5. Channel playbook, ranked by ROI for a solo dev
+## 5. Channel playbook, ranked by lean effort
 
-1. **Short-form video** (TikTok, Reels, Shorts, YouTube). Highest reach for a
-   visual tool. 20–40 second screen recordings. Post 3–5/week; one recording
-   yields several clips.
-2. **Niche communities** (Reddit, forums, Discords, clubs). Highest intent,
+1. **Niche communities** (Reddit, forums, Discords, clubs). Highest intent,
    free, but rules-sensitive. Participate first; disclose; never drive-by spam.
-3. **Show HN + Product Hunt + AlternativeTo.** Spike, credibility and
-   high-intent search traffic.
-4. **SEO use-case pages.** Slow but compounding. Target "georeference a photo,"
-   "add GPS to a paper map," "Avenza alternative," "ski resort map app GPS,"
-   "offline map from PDF," "historical map GPS," "not to scale map app."
-5. **Creator/newsletter outreach.** High trust, medium effort. Map-nerd YouTube
+2. **SEO use-case pages + articles.** Slow but compounding. Target
+   "georeference a photo," "add GPS to a paper map," "Avenza alternative," "ski
+   resort map app GPS," "offline map from PDF," "historical map GPS," "not to
+   scale map app."
+3. **Launch spikes** (Show HN, Product Hunt, AlternativeTo). Spike, credibility
+   and high-intent search traffic.
+4. **Creator/newsletter outreach.** High trust, medium effort. Map-nerd YouTube
    (e.g. Map Men), hiking/ski bloggers, GIS newsletters (MapScaping, GIS
    Lounge), PWA/open-source newsletters (Changelog, Console, Hacker
    Newsletter).
-6. **Partnerships / QR codes.** Highest ceiling, slowest. Start with small
+5. **Partnerships / QR codes.** Highest ceiling, slowest. Start with small
    independent resorts, park visitor centres, and local event organisers.
-7. **Open source** (CONTRIBUTING, good first issues, Hacktoberfest, Sponsors).
+6. **Open source** (CONTRIBUTING, good first issues, Hacktoberfest, Sponsors).
    Contributors become advocates.
-8. **Paid ads.** Only after activation and retention are measured. Likely low
-   ROI early.
+7. **Short-form video — optional experiment.** Potentially high reach for a
+   visual tool, but not committed. Try a few clips; keep only if it feels
+   sustainable.
+8. **Paid ads — not now.** Only worth revisiting if activation is proven and
+   there is a specific gap to fill.
 
 **Etiquette that protects the brand:** read each community's self-promo rules,
 post as a person with a story (not a launch bot), answer questions even when you
@@ -206,9 +232,9 @@ do not link, and never claim safety-critical use.
 
 ---
 
-## 6. Content engine
+## 6. Content ideas
 
-**20 hooks that travel:**
+These are ideas, not a quota. Use whichever fits the moment.
 
 - "I photographed a trailhead map and now I'm a blue dot on it."
 - "This is what 'not to scale' looks like — and why normal map apps can't help."
@@ -231,8 +257,8 @@ do not link, and never claim safety-critical use.
 - "A QR code on a trailhead sign that opens a live map."
 - "Map of the month: georeference your hometown's oldest map."
 
-**Cadence for one person:** 2 short videos/week, 1 article/week, 15 minutes/day
-of genuine community participation. Repurpose one demo into 5–8 clips.
+**Cadence:** start with one article or post when it is genuinely useful. Video
+is an experiment to decide together; do not commit to a cadence yet.
 
 **Rights-cleared map sources for demos and gallery content:** USGS (public
 domain), Library of Congress, David Rumsey Map Collection (check each item's
@@ -242,29 +268,46 @@ copyright problem.
 
 ---
 
-## 7. Metrics
+## 7. Measurement without analytics
 
-**North star:** *weekly active navigators* — people who open a georeferenced map
-and get a GPS fix in a week. Better than DAU for an episodic, trip-based tool.
+**North star (observable proxies):** unsolicited use stories, maps shared,
+community mentions, B2B conversations, GitHub stars/forks, and Search Console
+clicks for target queries.
 
-**Funnel to instrument:**
+**Lean measurement ladder — use the highest rung that answers the question:**
 
-- Reach: visits, video views, post impressions
-- Activation: visit → demo → own map → 2 points → first GPS fix; **target median
-  time-to-first-dot < 3 min**
-- Retention: 7/30-day return, maps per user, GPS sessions per trip
-- Referral: `.byom` shares per user; share → import conversion
-- Sustainability: donations/Pro/B2B (optional)
+1. **Talk to users.** Ten conversations in 90 days: what did you use it for,
+   what broke, would you recommend it? Highest signal, zero code.
+2. **Watch five people use it.** Note where they hesitate. Zero code.
+3. **Read external signals.** GitHub Insights (views, clones, referrers),
+   GitHub Releases downloads, social platform native analytics, newsletter
+   replies, AlternativeTo/Product Hunt dashboards, and Search Console. Search
+   Console needs a one-time verification file or meta tag — a static token, not
+   a tracker. If that is still too much, skip it and rely on GitHub and social
+   signals.
+4. **Keep a manual log.** `docs/GROWTH-LOG.md`: date, channel, what was posted,
+   responses, lessons. Content, not code.
+5. **Last resort.** One scoped, privacy-preserving measurement for one decision,
+   documented and removable.
 
-**Illustrative 90-day goals** (ranges, not promises): 1k–5k visitors, 30–40%
-demo activation, 100–500 maps georeferenced, 20–100 weekly active navigators,
-100–500 GitHub stars, 1–3 B2B pilots. Also do **10 user interviews** and watch
-**5 people try it cold** in the first 90 days.
+**What this costs:** no activation rate, retention curve, or channel
+attribution. Some decisions become qualitative. That is the deliberate
+trade-off: less code, less maintenance, less privacy surface, more focus. If a
+specific decision later demands data — "iOS or Android next?" — add one small
+measurement then.
+
+**90-day qualitative goals:** 10 conversations, 5 observed sessions, 3–5 pieces
+of useful content, 1–3 B2B conversations, and a clear sense of which beachhead
+pulls. No visitor or activation targets without instrumentation.
 
 ---
 
 ## 8. Guardrails
 
+- **No tracking/analytics by default.** If a measurement is ever added, it must
+  be anonymous, cookie-less, documented and removable.
+- **Every code change must serve the user.** Growth code is a last resort, not
+  a default.
 - **Map copyright:** personal use of a photographed map is generally fine;
   redistributing it (`.byom`, public gallery) may not be. Add clear guidance and
   a takedown path. Only host maps with rights.
@@ -274,8 +317,8 @@ demo activation, 100–500 maps georeferenced, 20–100 weekly active navigators
 - **iOS/PWA limits:** no background GPS, storage can be evicted, installed-PWA
   geolocation quirks. Test, document, and recommend Chrome/Android where it
   matters.
-- **Privacy promise vs analytics:** use anonymous, cookie-less analytics and say
-  so. Do not add accounts or cloud sync by default.
+- **Privacy:** no accounts or cloud sync by default. If a Pro sync ever exists,
+  make it end-to-end encrypted and opt-in.
 - **Do not overbuild:** resist features for non-target verticals until one
   beachhead shows pull.
 
@@ -283,15 +326,58 @@ demo activation, 100–500 maps georeferenced, 20–100 weekly active navigators
 
 ## 9. First 7 days (concrete)
 
-- [ ] Add the demo map + 3-step onboarding.
-- [ ] Add analytics and the six funnel events.
+- [ ] Build the introduction demo (real location only).
+- [ ] Add the 3-step hint and "2 points is enough".
 - [ ] Set GitHub homepage/topics/social preview; add a hero GIF and live link to
       the README.
-- [ ] Record the 60-second demo and cut 3 vertical clips.
-- [ ] Build the landing page + `/ski`, `/hiking`, `/historical` pages.
-- [ ] Add privacy policy, safety disclaimer, copyright guidance, feedback link.
+- [ ] Build the static landing page + `/ski`, `/hiking`, `/historical` pages.
+- [ ] Add privacy policy, safety disclaimer, copyright guidance, `mailto:`
+      feedback link.
+- [ ] Run 5 usability sessions on the real flow.
 - [ ] Join 5 communities and participate for a week without linking.
-- [ ] Email 10 micro-creators/newsletters with a personalised demo.
+- [ ] Optional: one screen recording and one article. No analytics.
+
+---
+
+## 10. The introduction demo
+
+**Goal:** a quick, optional introduction that shows the core idea in under a
+minute, without adding a parallel product.
+
+**Base:** a generic drawing — ideally a hand-drawn map photographed on paper —
+so it is obviously "a picture of any map", not a real place. Include a trail, a
+pond, a few trees, a shelter, a compass rose and a scale bar.
+
+**Georeference:** centred on the user's real fix, so they start in the middle.
+Two labelled reference points ("Known point 1/2") make the concept visible.
+Extent ~150–250 m; initial view ~50–80 m across so a 2 m step is visible. A
+breadcrumb trail and a distance readout make small movements obvious. Keep the
+accuracy ring.
+
+**Location:** real only. No simulation. Ask contextually with a **Show my
+position** button; do not request location on load. One line of rationale:
+"Processed on your device; nothing is uploaded." Handle states explicitly:
+
+- `prompt` — the CTA.
+- `waiting` — "Getting your position…" with a timeout and an outdoors hint.
+- `granted` — dot, accuracy ring, breadcrumb, distance, live indicator.
+- `denied` — browser/OS instructions and "Add a map anyway"; do not re-prompt in
+  a loop.
+- `unavailable` / `timeout` — retry and outdoors hint.
+- `unsupported` — plain message.
+
+Use the Permissions API where available and fall back to `PositionError.code`.
+
+**Flow:** drawing + two flags + **Show my position** → real dot → "walk a few
+metres" → **Add a map you have**.
+
+**Lean implementation:** one drawing asset; reuse the existing viewer,
+georeference and position watch; no new dependency, no separate rendering path,
+no simulation mode. A `#demo` route and a small permission-state model are the
+only new code. Do not write to IndexedDB unless the user chooses "Save a copy".
+Respect `prefers-reduced-motion`.
+
+**Measurement:** qualitative only — watch five people use it. No instrumentation.
 
 ---
 
@@ -299,8 +385,9 @@ demo activation, 100–500 maps georeferenced, 20–100 weekly active navigators
 
 These change the plan and are worth answering early:
 
-- How much time and budget can go into growth per week?
-- Is the goal users only, or eventually revenue/sustainability?
-- Which region/language is the first market?
+- Content: which of articles/community/video feels right, and at what cadence?
+- Demo drawing: hand-drawn generic map, or a public-domain real map?
 - Is a custom domain going to be used, or does the app stay on
   `barbuz.github.io/byom`?
+- Is the goal users only, or eventually revenue/sustainability?
+- Which beachhead first: ski now, or hiking toward spring?
