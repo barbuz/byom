@@ -96,6 +96,16 @@ describe('MapList sections', () => {
     expect(screen.getByRole('button', { name: /add a map/i })).toBeTruthy();
   });
 
+  it('offers the introduction demo from the empty state', async () => {
+    dbMocks.getAllMaps.mockResolvedValue([]);
+    dbMocks.getAllReferencePoints.mockResolvedValue([]);
+    render(MapList);
+    await screen.findByText(/no maps yet/i);
+
+    fireEvent.click(screen.getByRole('button', { name: /see how it works/i }));
+    expect(window.location.hash).toBe('#demo');
+  });
+
   it('shows an alert when loading maps fails', async () => {
     const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
     dbMocks.getAllMaps.mockRejectedValue(new Error('boom'));

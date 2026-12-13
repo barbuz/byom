@@ -1,12 +1,13 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
   applyImageTransform,
+  drawBreadcrumb,
   drawGraticule,
   drawPendingPoint,
   drawReferencePoints,
   drawUserMarker,
 } from './draw.js';
-import { calculateTransform } from './transforms.js';
+import { calculateTransform, createGeoreference } from './transforms.js';
 import { buildGraticule } from './grid.js';
 import { POINT_FLAG } from './flagMark.js';
 
@@ -48,6 +49,57 @@ describe('drawPendingPoint', () => {
     expect(arcs[0][1].slice(0, 2)).toEqual([0, 0]);
     expect(arcs[0][1][2]).toBeGreaterThan(0);
     expect(ctx.lw).toBe(2);
+  });
+});
+
+describe('drawBreadcrumb', () => {
+  const geo = createGeoreference([
+    { u: 0, v: 0, lon: 0, lat: 0 },
+    { u: 1, v: 0, lon: 0.01, lat: 0 },
+  ]);
+
+  it('projects each fix through the georeference and clips the trail to the image', () => {
+    const ctx = fakeCtx();
+    drawBreadcrumb(
+      ctx,
+      [
+        { longitude: 0.002, latitude: 0.001 },
+        { longitude: 0.004, latitude: 0.002 },
+        { longitude: 0.006, latitude: 0.003 },
+      ],
+      geo,
+      { scale: 2, rotation: 0, translateX: 0, translateY: 0 },
+      100,
+      80,
+      { color: '#1d4ed8' },
+    );
+
+    expect(ctx.calls.some((c) => c[0] === 'clip')).toBe(true);
+    expect(ctx.calls.filter((c) => c[0] === 'moveTo')).toHaveLength(1);
+    expect(ctx.calls.filter((c) => c[0] === 'lineTo')).toHaveLength(2);
+    expect(ctx.calls.some((c) => c[0] === 'stroke')).toBe(true);
+    // Screen-constant weight: 2 px at scale 2 is 1 image pixel.
+    expect(ctx.lw).toBe(1);
+  });
+
+  it('draws nothing without a trail or a georeference', () => {
+    const ctx = fakeCtx();
+    drawBreadcrumb(ctx, [{ longitude: 0, latitude: 0 }], geo, { scale: 1 }, 100, 80);
+    drawBreadcrumb(ctx, [{ longitude: 0, latitude: 0 }, { longitude: 1, latitude: 1 }], null, { scale: 1 }, 100, 80);
+    expect(ctx.calls).toEqual([]);
+  });
+
+  it('draws nothing when the georeference cannot project a fix', () => {
+    const ctx = fakeCtx();
+    drawBreadcrumb(
+      ctx,
+      [{ longitude: 0, latitude: 0 }, { longitude: 1, latitude: 1 }],
+      { geoToUV: () => { throw new Error('not projectable'); } },
+      { scale: 1 },
+      100,
+      80,
+    );
+    expect(ctx.calls).toEqual([]);
   });
 });
 

@@ -209,10 +209,10 @@ function installGeolocationStub() {
         watcher.success({ coords: { latitude: coords.latitude, longitude: coords.longitude, accuracy: coords.accuracy }, timestamp: Date.now() });
       }
     },
-    emitWatchError(id, message) {
+    emitWatchError(id, message, code = 1) {
       const watcher = watchers.get(id);
       if (watcher && watcher.error) {
-        watcher.error({ code: 1, message });
+        watcher.error({ code, message });
       }
     },
     emitCurrentPosition(coords) {

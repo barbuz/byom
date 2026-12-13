@@ -3,17 +3,26 @@
   import { createGeoreference, geoToUV, imageDivisor } from './lib/transforms.js';
   import { screenToImage, getPointAtScreen, pinchZoomTransform, centerOnImagePoint, projectToImageBorder } from './lib/viewport.js';
   import { buildGraticule } from './lib/grid.js';
-  import { drawGraticule, drawPendingPoint, drawReferencePoints } from './lib/draw.js';
+  import { drawBreadcrumb, drawGraticule, drawPendingPoint, drawReferencePoints } from './lib/draw.js';
   import { buildMapArchive, suggestedArchiveName, ARCHIVE_MIME } from './lib/mapArchive.js';
   import { createPositionWatch } from './lib/geolocation.js';
   import { DEFAULT_OVERLAY_COLOR, normalizeOverlayColor } from './lib/overlayColor.js';
+  import { positionDistanceMeters } from './lib/mapMatch.js';
+  import {
+    DEMO_EXTENT_M,
+    createDemoMapUrl,
+    createDemoReferencePoints,
+    demoTransformForView,
+    demoViewMeters,
+    formatDemoDistance,
+  } from './lib/demo.js';
   import UserPositionMarker from './components/UserPositionMarker.svelte';
   import MapNameDialog from './components/MapNameDialog.svelte';
   import MapColorDialog from './components/MapColorDialog.svelte';
   import Icon from './lib/Icon.svelte';
   import './styles/MapViewer.css';
 
-  let { mapId } = $props();
+  let { mapId = null, demo = false } = $props();
 
   let map = $state(null);
   let imageUrl = $state(null);
@@ -79,6 +88,13 @@
   let userPosition = $state(null);
   let userPositionError = $state(null);
   let userPositionWatch = null;
+
+  // Demo-only state. The demo never writes to IndexedDB: the drawing and its
+  // reference points live in memory for the life of the route.
+  let gpsState = $state('idle'); // idle | waiting | granted | denied | unavailable | timeout | unsupported
+  let demoAnchored = $state(false);
+  let breadcrumb = $state([]);
+  let distanceWalked = $state(0);
   let selectedLon = $state(null);
   let selectedLat = $state(null);
   let selectedAccuracy = $state(null);
@@ -96,13 +112,27 @@
   // the async body cannot supply the dependency.
   $effect(() => {
     const id = mapId;
-    startUserPositionWatch();
-    (async () => {
-      // setupCanvas reads imageUrl, which loadMapData resolves asynchronously;
-      // awaiting here keeps the image source from being set to null.
-      await loadMapData(id);
-      setupCanvas();
-    })();
+    const isDemo = demo;
+
+    if (isDemo) {
+      // The demo asks for location from its own button, not on load. Yield
+      // before loading so the reads inside loadDemoData/updateGeoTransform are
+      // untracked; writing referencePoints from the tracked part would re-run
+      // this effect forever.
+      (async () => {
+        await Promise.resolve();
+        await loadDemoData();
+        setupCanvas();
+      })();
+    } else {
+      startUserPositionWatch();
+      (async () => {
+        // setupCanvas reads imageUrl, which loadMapData resolves asynchronously;
+        // awaiting here keeps the image source from being set to null.
+        await loadMapData(id);
+        setupCanvas();
+      })();
+    }
     window.addEventListener('resize', handleResize);
 
     return () => {
@@ -151,6 +181,17 @@
     }
   }
 
+  async function loadDemoData() {
+    map = { id: 'demo', name: 'Demo map', overlayColor: DEFAULT_OVERLAY_COLOR };
+    imageUrl = createDemoMapUrl();
+    overlayColor = DEFAULT_OVERLAY_COLOR;
+    // Placeholder points keep the two flags visible before the first fix. They
+    // are re-anchored to the user's real position when that fix arrives.
+    referencePoints = createDemoReferencePoints(0, 0, DEMO_EXTENT_M);
+    showingPoints = true;
+    updateGeoTransform();
+  }
+
   function setupCanvas() {
     if (!canvas || !imageUrl) return;
 
@@ -181,17 +222,36 @@
     canvas.width = canvasWidth;
     canvas.height = canvasHeight;
     
+    if (demo && demoAnchored) {
+      applyDemoView();
+    }
     if (imageWidth > 0) {
       scheduleRender();
     }
   }
 
   function fitImageToCanvas() {
+    if (demo && demoAnchored) {
+      applyDemoView();
+      return;
+    }
     const scaleX = canvasWidth / imageWidth;
     const scaleY = canvasHeight / imageHeight;
     transform.scale = Math.min(scaleX, scaleY) * 0.9;
     transform.translateX = canvasWidth / 2;
     transform.translateY = canvasHeight / 2;
+  }
+
+  function applyDemoView() {
+    if (!imageWidth || !imageHeight || !canvasWidth || !canvasHeight) return;
+    transform = demoTransformForView({
+      extentMeters: DEMO_EXTENT_M,
+      viewMeters: demoViewMeters(DEMO_EXTENT_M),
+      imageWidth,
+      imageHeight,
+      canvasWidth,
+      canvasHeight,
+    });
   }
 
   /** Pixels -> [0,1] fractions using the single divisor D = max(width, height). */
@@ -237,8 +297,14 @@
       drawGraticule(ctx, grid, transform, imageWidth, imageHeight, { labels: true, color: overlayColor });
     }
 
-    // Draw reference points
     ctx.restore();
+
+    // Draw the demo's walked path under the flags and the position marker.
+    if (demo && breadcrumb.length > 1) {
+      drawBreadcrumb(ctx, breadcrumb, geoTransform, transform, imageWidth, imageHeight, { color: overlayColor });
+    }
+
+    // Draw reference points
     ctx.save();
     ctx.translate(transform.translateX, transform.translateY);
     ctx.rotate(transform.rotation);
@@ -408,6 +474,9 @@
       return;
     }
 
+    // The demo's flags are fixed: taps pan/zoom, but never add or edit points.
+    if (demo) return;
+
     // A tap on an existing point edits it; any other tap starts a new point.
     if (!handlePointEditing(x, y)) {
       startNewPoint(x, y);
@@ -419,8 +488,15 @@
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
     
-    // Handle hover effects for points
-    if (showingPoints) {
+    // Handle hover effects for points. The demo's flags are fixed, so they
+    // must not look editable.
+    if (demo) {
+      if (hoverPointIndex !== -1) {
+        hoverPointIndex = -1;
+        canvas.style.cursor = 'default';
+        scheduleRender();
+      }
+    } else if (showingPoints) {
       const pointIndex = getPointAtScreen(x, y, referencePoints.map(uvToPixels), transform, imageWidth, imageHeight);
       
       if (pointIndex !== hoverPointIndex) {
@@ -777,19 +853,63 @@
 
     if (!navigator.geolocation) {
       userPositionError = 'Geolocation not supported';
+      gpsState = 'unsupported';
       return;
     }
 
+    gpsState = 'waiting';
     userPositionWatch = createPositionWatch({
       onChange: (position) => {
         userPosition = position;
         userPositionError = null;
+        gpsState = 'granted';
+        if (demo && !demoAnchored) {
+          anchorDemo(position);
+        }
+        if (demo) {
+          updateBreadcrumb(position);
+        }
         scheduleRender();
       },
       onError: (error) => {
         userPositionError = `GPS error: ${error.message}`;
+        gpsState = error.code === 1 ? 'denied' : error.code === 3 ? 'timeout' : 'unavailable';
+        scheduleRender();
       },
     });
+  }
+
+  function anchorDemo(position) {
+    referencePoints = createDemoReferencePoints(position.latitude, position.longitude, DEMO_EXTENT_M);
+    updateGeoTransform();
+    demoAnchored = true;
+    breadcrumb = [{ latitude: position.latitude, longitude: position.longitude }];
+    distanceWalked = 0;
+    applyDemoView();
+    scheduleRender();
+  }
+
+  function updateBreadcrumb(position) {
+    const last = breadcrumb[breadcrumb.length - 1];
+    if (!last) {
+      breadcrumb = [position];
+      return;
+    }
+    const step = positionDistanceMeters(last, position);
+    if (step < 0.5) return;
+    distanceWalked += step;
+    const next = [...breadcrumb, position];
+    // Bound the trail; the distance readout still accumulates.
+    if (next.length > 400) next.splice(0, next.length - 400);
+    breadcrumb = next;
+  }
+
+  function recenterDemo() {
+    if (userPosition) anchorDemo(userPosition);
+  }
+
+  function leaveDemo() {
+    window.location.hash = '';
   }
 
   function useManualCoordinates() {
@@ -1025,11 +1145,69 @@
     onmouseleave={handleMouseUp}
   ></canvas>
 
-  {#if menuOpen}
-    <div class="menu-backdrop" onclick={closeMenu} aria-hidden="true"></div>
+  {#if demo}
+    <div class="demo-banner">
+      <div class="demo-banner-copy">
+        <strong>Demo map</strong>
+        <span>A drawing, not a real map. Your dot is your real position.</span>
+      </div>
+      <button class="demo-skip" onclick={leaveDemo}>Skip</button>
+    </div>
+
+    <div class="demo-panel" role="region" aria-label="Demo">
+      {#if gpsState === 'idle'}
+        <p class="demo-title">See your position on any picture</p>
+        <p class="demo-text">
+          This is a drawing. It could be a photo of a trailhead map, a ski map, or a
+          festival plan. Two known points georeference it.
+        </p>
+        <div class="demo-actions">
+          <button class="demo-btn demo-btn-primary" onclick={startUserPositionWatch}>
+            Show my position
+          </button>
+          <button class="demo-btn" onclick={leaveDemo}>Add a map</button>
+        </div>
+      {:else if gpsState === 'waiting' && !userPosition}
+        <p class="demo-title">
+          <Icon name="loader" size={16} className="icon-inline" /> Getting your position…
+        </p>
+        <p class="demo-text">GPS is better outdoors. Your location stays on this device.</p>
+      {:else if userPosition}
+        <p class="demo-title">Walk a few metres</p>
+        <p class="demo-text">The dot is your real position. The ring is GPS accuracy.</p>
+        {#if gpsState !== 'granted'}
+          <p class="demo-text demo-text-warn">GPS signal lost — showing your last fix.</p>
+        {/if}
+        <p class="demo-distance">{formatDemoDistance(distanceWalked)}</p>
+        <div class="demo-actions">
+          <button class="demo-btn" onclick={recenterDemo}>Recenter</button>
+          <button class="demo-btn demo-btn-primary" onclick={leaveDemo}>Add a map</button>
+        </div>
+      {:else}
+        <p class="demo-title">Can't show your position</p>
+        <p class="demo-text">
+          {gpsState === 'denied'
+            ? 'Location is off. Allow location for this site in your browser settings, then try again.'
+            : gpsState === 'timeout'
+              ? 'GPS timed out. Step outside for a better fix, then try again.'
+              : gpsState === 'unsupported'
+                ? 'This browser does not support location.'
+                : 'No GPS fix yet. Step outside for a better fix, then try again.'}
+        </p>
+        <div class="demo-actions">
+          <button class="demo-btn" onclick={startUserPositionWatch}>Try again</button>
+          <button class="demo-btn demo-btn-primary" onclick={leaveDemo}>Add a map</button>
+        </div>
+      {/if}
+    </div>
   {/if}
 
-  <div class="menu-container">
+  {#if !demo}
+    {#if menuOpen}
+      <div class="menu-backdrop" onclick={closeMenu} aria-hidden="true"></div>
+    {/if}
+
+    <div class="menu-container">
     <button
       class="menu-btn {menuOpen ? 'active' : ''}"
       onclick={toggleMenu}
@@ -1122,8 +1300,9 @@
       <line x1="19" y1="12" x2="23" y2="12" />
     </svg>
   </button>
+  {/if}
 
-  {#if showingPoints && referencePoints.length > 0}
+  {#if !demo && showingPoints && referencePoints.length > 0}
     <div class="points-info">
       <div class="points-hint">
         <Icon name="lightbulb" size={14} className="icon-inline" /> {pointerVerb} a point to edit
@@ -1148,7 +1327,7 @@
       {/if}
     </div>
 
-  {:else if !showingPoints}
+  {:else if !demo && !showingPoints}
     {#if geoTransformError || needsMorePoints}
       <div class="points-info">
         {#if geoTransformError}

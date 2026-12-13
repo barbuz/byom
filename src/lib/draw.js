@@ -244,6 +244,46 @@ export function drawPendingPoint(ctx, pendingPoint, transform, imageWidth, image
 }
 
 /**
+ * Draw the demo's walked path. Positions are real fixes projected through the
+ * same georeference as the marker, so the trail bends with the map instead of
+ * being a separate screen overlay. Clipped to the image so a walk off the edge
+ * does not paint on the black margin.
+ */
+export function drawBreadcrumb(ctx, positions, geoTransform, transform, imageWidth, imageHeight, options = {}) {
+  if (!positions || positions.length < 2 || !geoTransform) return;
+  const { color = DEFAULT_OVERLAY_COLOR } = options;
+  const divisor = imageDivisor(imageWidth, imageHeight);
+  const points = [];
+
+  for (const position of positions) {
+    try {
+      const { u, v } = geoToUV(position.longitude, position.latitude, geoTransform);
+      points.push({ x: u * divisor, y: v * divisor });
+    } catch {
+      return;
+    }
+  }
+
+  const scale = Number.isFinite(transform.scale) && transform.scale !== 0 ? transform.scale : 1;
+  ctx.save();
+  applyImageTransform(ctx, transform, imageWidth, imageHeight);
+  ctx.beginPath();
+  ctx.rect(0, 0, imageWidth, imageHeight);
+  ctx.clip();
+  ctx.strokeStyle = overlayColorWithAlpha(color, 0.55);
+  ctx.lineWidth = 2 / scale;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(points[0].x, points[0].y);
+  for (let i = 1; i < points.length; i += 1) {
+    ctx.lineTo(points[i].x, points[i].y);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+/**
  * The graticule line as a pixel-space polyline. The builder already sampled
  * each line, so the Bezier segment endpoints are enough to find where it meets
  * the image border.

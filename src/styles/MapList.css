@@ -126,6 +126,23 @@ h1 {
   color: var(--muted);
 }
 
+.empty-demo {
+  margin-top: var(--space-4);
+  padding: 0.55rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--accent);
+  font-size: 0.88rem;
+  font-weight: 600;
+  transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
+}
+
+.empty-demo:hover {
+  border-color: var(--accent);
+  background: var(--surface);
+}
+
 .maps-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));

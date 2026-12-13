@@ -506,6 +506,9 @@
       <AppMark size={64} />
       <p class="empty-title">No maps yet</p>
       <p class="hint">Add a photo of a map, or a PDF, to begin.</p>
+      <button class="empty-demo" onclick={() => (window.location.hash = '#demo')}>
+        See how it works
+      </button>
     </div>
   {:else}
     <section class="map-section">

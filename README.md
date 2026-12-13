@@ -15,6 +15,7 @@ A Progressive Web App for georeferencing map photos and viewing your GPS locatio
 - 🌐 **Optional coordinate grid** - overlay a real lat/lon graticule that refines as you zoom in
 - 🎨 **Per-map overlay color** - recolour the flags, grid and position marker when a map's imagery needs it
 - 📤 **Share a map as one file** - export a map and its reference points as a single `.byom` file to send to another BYOM user
+- 🧪 **Try it without a map** - open the introduction demo (`#demo`) to see the GPS dot on a sample drawing; no map photo or saved data needed
 
 ## 🚀 Quick Start
 
@@ -35,6 +36,9 @@ npm run deploy
 For detailed setup instructions, see [QUICKSTART.md](QUICKSTART.md)
 
 ## 📖 How It Works
+
+### Try the demo first
+The landing page's **See how it works** button (and the footer's **how it works** link) opens a short introduction demo at `#demo`. It draws a sample map with two reference points and asks for your location only when you tap **Show my position**. Your real fix is placed at the centre, and walking a few metres leaves a trail behind the dot. Nothing is saved: the demo map and its points stay in memory, and **Add a map** or **Skip** returns to the landing page.
 
 ### 1. Add a Map
 On the landing page, use the camera or file upload to add a map image or PDF. A PDF is rasterised to an image when you add it; if it has more than one page, a preview with a page slider lets you pick the right one. Everything is stored locally in IndexedDB.

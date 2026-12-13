@@ -1485,3 +1485,221 @@ describe("MapViewer sharing", () => {
     alertSpy.mockRestore();
   });
 });
+
+class DemoImage extends FakeImage {
+  constructor() {
+    super();
+    this.width = 1200;
+    this.height = 1200;
+  }
+}
+
+async function mountDemo({ awaitImage = true } = {}) {
+  vi.stubGlobal("Image", DemoImage);
+  const result = render(MapViewer, { props: { demo: true } });
+  if (awaitImage) await flushPromises();
+  return result;
+}
+
+function demoButton(name) {
+  return screen.getByRole("button", { name });
+}
+
+describe("MapViewer demo", () => {
+  beforeEach(() => {
+    window.location.hash = "";
+  });
+
+  it("renders a drawing with two flags, without reading the database or asking for location", async () => {
+    await mountDemo();
+    await sleep(30);
+
+    await screen.findByText(/See your position on any picture/);
+    expect(screen.getByRole("button", { name: /Show my position/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Open menu/ })).toBeNull();
+    expect(getMap).not.toHaveBeenCalled();
+    expect(getReferencePoints).not.toHaveBeenCalled();
+    expect(globalThis.__geolocationTestUtil.getWatchers().size).toBe(0);
+
+    // The two flags are drawn with the shared flag geometry.
+    const calls = globalThis.__canvasTestUtil.getCtxCalls();
+    expect(calls.some(([method]) => method === "quadraticCurveTo")).toBe(true);
+  });
+
+  it("asks for location only on the button and centres the real fix on the drawing", async () => {
+    await mountDemo();
+
+    fireEvent.click(demoButton(/Show my position/));
+    await screen.findByText(/Getting your position/);
+    expect(globalThis.__geolocationTestUtil.getWatchers().size).toBe(1);
+
+    globalThis.__geolocationTestUtil.emitWatchPosition(lastWatchId(), {
+      latitude: 40,
+      longitude: -74,
+      accuracy: 10,
+    });
+    await flushPromises();
+
+    await screen.findByText(/Walk a few metres/);
+    await sleep(30);
+    expect(screen.getByText("0 m")).toBeTruthy();
+    expect(getMap).not.toHaveBeenCalled();
+    expect(addReferencePoint).not.toHaveBeenCalled();
+
+    // The user dot is at the centre of the 1200-unit drawing. The 6 px arc is
+    // the marker itself; the accuracy ring has a different radius.
+    const dot = globalThis.__canvasTestUtil
+      .getCtxCalls()
+      .filter(([method, args]) => method === "arc" && args[2] === 6);
+    expect(dot.some(([, args]) => Math.abs(args[0] - 600) < 0.001 && Math.abs(args[1] - 600) < 0.001))
+      .toBe(true);
+  });
+
+  it("records the walked distance and resets it on Recenter", async () => {
+    await mountDemo();
+
+    fireEvent.click(demoButton(/Show my position/));
+    const watchId = lastWatchId();
+    globalThis.__geolocationTestUtil.emitWatchPosition(watchId, {
+      latitude: 40,
+      longitude: -74,
+      accuracy: 10,
+    });
+    await flushPromises();
+
+    globalThis.__geolocationTestUtil.emitWatchPosition(watchId, {
+      latitude: 40.00002,
+      longitude: -74,
+      accuracy: 10,
+    });
+    await flushPromises();
+    await screen.findByText("2.2 m");
+
+    fireEvent.click(demoButton(/Recenter/));
+    await flushPromises();
+    await screen.findByText("0 m");
+  });
+
+  it("explains a denied permission and retries with a fresh watch", async () => {
+    await mountDemo();
+
+    fireEvent.click(demoButton(/Show my position/));
+    const firstId = lastWatchId();
+    globalThis.__geolocationTestUtil.emitWatchError(firstId, "denied", 1);
+    await flushPromises();
+
+    await screen.findByText(/Location is off/);
+    fireEvent.click(demoButton(/Try again/));
+    await flushPromises();
+
+    expect(lastWatchId()).not.toBe(firstId);
+  });
+
+  it("distinguishes timeout and unavailable errors", async () => {
+    await mountDemo();
+
+    fireEvent.click(demoButton(/Show my position/));
+    globalThis.__geolocationTestUtil.emitWatchError(lastWatchId(), "timeout", 3);
+    await flushPromises();
+    await screen.findByText(/GPS timed out/);
+
+    fireEvent.click(demoButton(/Try again/));
+    await flushPromises();
+    globalThis.__geolocationTestUtil.emitWatchError(lastWatchId(), "unavailable", 2);
+    await flushPromises();
+    await screen.findByText(/No GPS fix yet/);
+  });
+
+  it("keeps the last fix when the signal drops after a fix", async () => {
+    await mountDemo();
+
+    fireEvent.click(demoButton(/Show my position/));
+    const watchId = lastWatchId();
+    globalThis.__geolocationTestUtil.emitWatchPosition(watchId, {
+      latitude: 40,
+      longitude: -74,
+      accuracy: 10,
+    });
+    await flushPromises();
+    await screen.findByText(/Walk a few metres/);
+
+    globalThis.__geolocationTestUtil.emitWatchError(watchId, "denied", 1);
+    await flushPromises();
+
+    await screen.findByText(/GPS signal lost/);
+    expect(screen.getByText("0 m")).toBeTruthy();
+  });
+
+  it("reports an unsupported browser", async () => {
+    const geo = navigator.geolocation;
+    delete navigator.geolocation;
+
+    try {
+      await mountDemo();
+      fireEvent.click(demoButton(/Show my position/));
+      await screen.findByText(/This browser does not support location/);
+    } finally {
+      navigator.geolocation = geo;
+    }
+  });
+
+  it("does not add a point when the demo canvas is tapped", async () => {
+    await mountDemo();
+
+    clickCanvasAt(600, 600);
+    await sleep(120);
+
+    expect(screen.queryByRole("button", { name: /Use GPS/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Manual Entry/ })).toBeNull();
+  });
+
+  it("does not make the demo's fixed flags look editable", async () => {
+    await mountDemo();
+    const canvas = document.querySelector("canvas");
+
+    // Hover the first flag in the initial fit view.
+    fireEvent.mouseMove(canvas, { clientX: 443, clientY: 488 });
+    await sleep(30);
+
+    expect(canvas.style.cursor).not.toBe("pointer");
+  });
+
+  it("anchors the demo when the fix arrives before the drawing has loaded", async () => {
+    await mountDemo({ awaitImage: false });
+
+    fireEvent.click(demoButton(/Show my position/));
+    globalThis.__geolocationTestUtil.emitWatchPosition(lastWatchId(), {
+      latitude: 40,
+      longitude: -74,
+      accuracy: 10,
+    });
+    await flushPromises();
+
+    await screen.findByText(/Walk a few metres/);
+  });
+
+  it("keeps the demo view across a resize", async () => {
+    await mountDemo();
+
+    fireEvent.click(demoButton(/Show my position/));
+    globalThis.__geolocationTestUtil.emitWatchPosition(lastWatchId(), {
+      latitude: 40,
+      longitude: -74,
+      accuracy: 10,
+    });
+    await flushPromises();
+
+    window.dispatchEvent(new Event("resize"));
+    await flushPromises();
+
+    expect(screen.getByText(/Walk a few metres/)).toBeTruthy();
+  });
+
+  it("leaves the demo for the map list", async () => {
+    window.location.hash = "#demo";
+    await mountDemo();
+
+    fireEvent.click(demoButton("Skip"));
+    expect(window.location.hash).toBe("");
+  });
+});
