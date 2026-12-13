@@ -9,10 +9,16 @@
 
   onMount(() => {
     // Initialize the database, then backfill image dimensions on any map that
-    // lacks them, before any map is opened.
+    // lacks them, before any map is opened. MapList reports an unavailable
+    // database to the user; this catch only keeps the failure from becoming an
+    // unhandled rejection on browsers that restrict storage (e.g. private mode).
     (async () => {
-      await initDB();
-      await backfillImageDimensions();
+      try {
+        await initDB();
+        await backfillImageDimensions();
+      } catch (error) {
+        console.error('Error initializing storage:', error);
+      }
     })();
 
     // Handle hash-based routing

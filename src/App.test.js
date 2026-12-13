@@ -37,6 +37,23 @@ describe("App", () => {
     expect(dbMocks.backfillImageDimensions).toHaveBeenCalled();
   });
 
+  it("keeps rendering when storage initialization fails", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    dbMocks.initDB.mockRejectedValueOnce(
+      Object.assign(new Error("blocked"), { name: "SecurityError" }),
+    );
+
+    render(App);
+    await screen.findByText(/bring your own map/i);
+    await vi.waitFor(() =>
+      expect(errorSpy).toHaveBeenCalledWith(
+        "Error initializing storage:",
+        expect.any(Error),
+      ),
+    );
+    errorSpy.mockRestore();
+  });
+
   it("routes to the viewer when the hash points to a map", async () => {
     window.location.hash = "#map/1";
     render(App);

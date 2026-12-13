@@ -125,7 +125,7 @@ byom/
 ## 📱 Browser Compatibility
 
 - **Desktop**: Chrome, Edge, Firefox, Safari (latest versions)
-- **Mobile**: iOS Safari 13+, Chrome Android 80+
+- **Mobile**: iOS Safari 15+, Chrome Android 80+, Firefox for Android (GPS has [known browser bugs](#known-gps-issues))
 - **Required**: IndexedDB, Geolocation API, Canvas, Touch Events
 - **Sharing maps**: the native share sheet needs the Web Share API with file support (Android Chrome, iOS Safari); other browsers download the `.byom` file instead. Reading a `.byom` works everywhere. On desktop Chrome/Edge (ChromeOS, macOS, Windows, Linux) an installed BYOM can also open `.byom` files directly via the File Handling API; that API is desktop-only, so on Android and iOS the file picker is the only import path.
 

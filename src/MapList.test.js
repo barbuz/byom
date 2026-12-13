@@ -59,6 +59,7 @@ const maps = [
 afterEach(() => {
   window.location.hash = '';
   delete window.launchQueue;
+  delete navigator.storage;
   vi.clearAllMocks();
   vi.restoreAllMocks();
   // clearAllMocks keeps mock implementations but not a plain `mockReturnValue`;
@@ -102,6 +103,19 @@ describe('MapList sections', () => {
     render(MapList);
     await waitFor(() => expect(alertSpy).toHaveBeenCalledWith('Failed to load maps'));
     expect(screen.getByText(/no maps yet/i)).toBeTruthy();
+  });
+
+  it('explains when local storage is unavailable', async () => {
+    const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
+    dbMocks.getAllMaps.mockRejectedValueOnce(
+      Object.assign(new Error('blocked'), { name: 'SecurityError' }),
+    );
+    dbMocks.getAllReferencePoints.mockResolvedValue([]);
+    render(MapList);
+    await waitFor(() => expect(alertSpy).toHaveBeenCalledWith(
+      expect.stringMatching(/Local storage is unavailable/),
+    ));
+    alertSpy.mockRestore();
   });
 
   it('renders the three sections with correct membership', async () => {
@@ -393,6 +407,54 @@ function zipStore(entries) {
 
     await waitFor(() => expect(dbMocks.addMap).toHaveBeenCalled());
     expect(dbMocks.addMap).toHaveBeenCalledWith(expect.objectContaining({ name: 'Harbour walk' }));
+  });
+
+  it('explains when a map does not fit in storage', async () => {
+    const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
+    dbMocks.getAllMaps.mockResolvedValue([]);
+    dbMocks.getAllReferencePoints.mockResolvedValue([]);
+    dbMocks.addMap.mockRejectedValueOnce(
+      Object.assign(new Error('full'), { name: 'QuotaExceededError' }),
+    );
+    render(MapList);
+    await screen.findByText(/no maps yet/i);
+
+    globalThis.Image = FakeImage;
+    const file = new File(['data'], 'map.png', { type: 'image/png' });
+    const input = document.querySelector('input[type="file"]');
+    Object.defineProperty(input, 'files', { value: [file], configurable: true });
+    fireEvent.change(input);
+
+    await screen.findByRole('dialog');
+    await fireEvent.click(screen.getByRole('button', { name: /^Import$/ }));
+
+    await waitFor(() => expect(alertSpy).toHaveBeenCalledWith(
+      expect.stringMatching(/Not enough storage/),
+    ));
+    alertSpy.mockRestore();
+  });
+
+  it('asks for persistent storage after a successful import', async () => {
+    const persist = vi.fn(async () => true);
+    Object.defineProperty(navigator, 'storage', {
+      value: { persist },
+      configurable: true,
+    });
+    dbMocks.getAllMaps.mockResolvedValue([]);
+    dbMocks.getAllReferencePoints.mockResolvedValue([]);
+    render(MapList);
+    await screen.findByText(/no maps yet/i);
+
+    globalThis.Image = FakeImage;
+    const file = new File(['data'], 'map.png', { type: 'image/png' });
+    const input = document.querySelector('input[type="file"]');
+    Object.defineProperty(input, 'files', { value: [file], configurable: true });
+    fireEvent.change(input);
+
+    await screen.findByRole('dialog');
+    await fireEvent.click(screen.getByRole('button', { name: /^Import$/ }));
+
+    await waitFor(() => expect(persist).toHaveBeenCalledTimes(1));
   });
 });
 
