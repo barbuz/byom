@@ -47,6 +47,12 @@ textarea {
 
 button {
   cursor: pointer;
+  touch-action: manipulation;
+}
+
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
 }
 
 :focus-visible {
@@ -62,4 +68,5 @@ button {
 #app {
   width: 100%;
   min-height: 100vh;
+  min-height: 100dvh;
 }

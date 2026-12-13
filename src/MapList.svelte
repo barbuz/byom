@@ -32,6 +32,30 @@
   // badge on a map that actually contains the user.
   const DISTANCE_FROM_CENTRE = 'from map centre';
 
+  // Storage failures are user-actionable (free space, private browsing), so
+  // distinguish them from a generic import failure.
+  function isQuotaExceededError(error) {
+    return (
+      error?.name === 'QuotaExceededError' ||
+      error?.name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
+      error?.code === 22
+    );
+  }
+
+  function isStorageUnavailableError(error) {
+    return error?.name === 'SecurityError' || error?.name === 'InvalidStateError';
+  }
+
+  // Ask the browser not to evict offline maps. Safari has no `persist()`, and
+  // the call is advisory everywhere, so a failure is ignored.
+  function requestPersistentStorage() {
+    try {
+      navigator.storage?.persist?.()?.catch?.(() => {});
+    } catch {
+      /* storage API unavailable */
+    }
+  }
+
   let summaries = $state([]);
   let loading = $state(true);
 
@@ -178,7 +202,11 @@
       summaries = buildMapSummaries(maps, pointsByMap);
     } catch (error) {
       console.error('Error loading maps:', error);
-      alert('Failed to load maps');
+      if (isStorageUnavailableError(error)) {
+        alert('Local storage is unavailable. Private browsing or blocked site data may prevent maps from loading.');
+      } else {
+        alert('Failed to load maps');
+      }
     } finally {
       loading = false;
     }
@@ -230,12 +258,15 @@
         imageWidth: width,
         imageHeight: height,
       });
+      requestPersistentStorage();
     } catch (error) {
       console.error('Error processing file:', error);
       // A file that is not a BYOM archive at all (e.g. an ordinary `.zip`) gets
       // a specific message; a genuine bug in the import path stays generic.
       if (error instanceof NotByomError) {
         alert(`${file.name} is not a BYOM map file. Choose a map image, a PDF, or a .byom file.`);
+      } else if (isQuotaExceededError(error)) {
+        alert('Not enough storage to add this map. Delete a map you no longer need and try again.');
       } else {
         alert(`Failed to process ${file.name}`);
       }
@@ -261,6 +292,7 @@
       },
       referencePoints,
     );
+    requestPersistentStorage();
 
     if (warnings.length > 0) alert(warnings.join('\n\n'));
   }

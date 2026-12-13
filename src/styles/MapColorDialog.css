@@ -6,6 +6,7 @@
   align-items: flex-end;
   justify-content: center;
   background: linear-gradient(to top, rgba(0, 0, 0, 0.28), transparent 42%);
+  overscroll-behavior: contain;
 }
 
 /* Focusable for Escape handling, but not a control the user aims at. */
