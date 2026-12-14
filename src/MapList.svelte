@@ -88,36 +88,34 @@
 
   onMount(loadMaps);
 
-  // An installed BYOM opened with a `.byom` file (Android/Chromium) hands the
-  // file over here; the input path is the fallback everywhere else.
-  onMount(() => {
-    consumeLaunchedFiles(async (files) => {
-      for (const file of files) await processFile(file);
-      await loadMaps();
-    });
-  });
+  async function importFiles(files) {
+    for (const file of files) await processFile(file);
+    await loadMaps();
+  }
 
-  // An Android Web Share Target handoff lands here: the service worker stashed
-  // the files and redirected with `?share-target=…`.
+  async function importSharedFiles() {
+    const { status, files } = await consumeSharedFiles();
+    try {
+      if (files.length > 0) {
+        await importFiles(files);
+      } else if (status === 'empty') {
+        alert('No map file was shared. Share a .byom file, an image, or a PDF.');
+      } else if (status === 'error' || status === '1') {
+        alert('Could not read the shared file.');
+      }
+    } finally {
+      if (status) clearShareTargetParam();
+    }
+  }
+
+  // An installed BYOM can receive files two ways: desktop Chromium opens a
+  // `.byom` through File Handling, and Android hands one over through a share
+  // target. Both deliver files here; the file input is the fallback elsewhere.
   onMount(() => {
-    consumeSharedFiles()
-      .then(async ({ status, files }) => {
-        try {
-          if (files.length > 0) {
-            for (const file of files) await processFile(file);
-            await loadMaps();
-          } else if (status === 'empty') {
-            alert('No map file was shared. Share a .byom file, an image, or a PDF.');
-          } else if (status === 'error' || status === '1') {
-            alert('Could not read the shared file.');
-          }
-        } finally {
-          if (status) clearShareTargetParam();
-        }
-      })
-      .catch((error) => {
-        console.error('Error consuming shared files:', error);
-      });
+    consumeLaunchedFiles(importFiles);
+    importSharedFiles().catch((error) => {
+      console.error('Error consuming shared files:', error);
+    });
   });
 
   onMount(() => {

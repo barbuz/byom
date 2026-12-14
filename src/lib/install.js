@@ -9,10 +9,7 @@
 
 const DISMISS_KEY = 'byom:install-dismissed';
 
-/** Whether the app is already running as an installed/standalone app. */
-export function isStandalone(target = globalThis) {
-  const win = target.window ?? target;
-  const nav = target.navigator ?? win?.navigator;
+function standaloneFor(win, nav) {
   const media =
     typeof win?.matchMedia === 'function'
       ? win.matchMedia('(display-mode: standalone)').matches
@@ -20,13 +17,7 @@ export function isStandalone(target = globalThis) {
   return media || nav?.standalone === true;
 }
 
-/**
- * Whether this is iOS Safari, the only iOS browser that can install a PWA.
- * iPadOS 13+ reports a desktop `MacIntel` user agent, so it is detected by its
- * touch points rather than the UA string.
- */
-export function isIosSafari(target = globalThis) {
-  const nav = target.navigator ?? target.window?.navigator;
+function iosSafariFor(nav) {
   if (!nav) return false;
   const ua = nav.userAgent ?? '';
   const ios =
@@ -35,6 +26,21 @@ export function isIosSafari(target = globalThis) {
   if (!ios) return false;
   // Chrome/Firefox/Edge/Opera on iOS are WebKit but cannot install a PWA.
   return !/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua);
+}
+
+/** Whether the app is already running as an installed/standalone app. */
+export function isStandalone(target = globalThis) {
+  const win = target.window ?? target;
+  return standaloneFor(win, target.navigator ?? win?.navigator);
+}
+
+/**
+ * Whether this is iOS Safari, the only iOS browser that can install a PWA.
+ * iPadOS 13+ reports a desktop `MacIntel` user agent, so it is detected by its
+ * touch points rather than the UA string.
+ */
+export function isIosSafari(target = globalThis) {
+  return iosSafariFor(target.navigator ?? target.window?.navigator);
 }
 
 /** Whether the user has dismissed the install prompt on this device. */
@@ -77,8 +83,8 @@ export function createInstallState(target = globalThis) {
   function getState() {
     return {
       canPrompt: deferredPrompt !== null,
-      isIos: isIosSafari({ navigator: nav }),
-      standalone: isStandalone({ window: win, navigator: nav }),
+      isIos: iosSafariFor(nav),
+      standalone: standaloneFor(win, nav),
       dismissed: isDismissed(storage),
     };
   }

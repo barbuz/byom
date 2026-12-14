@@ -115,6 +115,13 @@ async function serveShell(request) {
   }
 }
 
+function shareRedirect(status) {
+  return Response.redirect(
+    new URL(`/byom/?share-target=${status}`, self.location.origin).href,
+    303,
+  );
+}
+
 // A Web Share Target handoff arrives as a multipart POST from another app.
 // Stash each file in a cache (the page cannot receive it directly) and redirect
 // to the landing page with a marker so MapList can consume the stash.
@@ -123,7 +130,7 @@ async function handleShareTarget(request) {
     const form = await request.formData();
     const files = form
       .getAll('files')
-      .filter((entry) => typeof File !== 'undefined' && entry instanceof File)
+      .filter((entry) => entry instanceof File)
       .slice(0, MAX_SHARED_FILES);
 
     const cache = await caches.open(SHARE_TARGET_CACHE);
@@ -131,8 +138,7 @@ async function handleShareTarget(request) {
     let stored = 0;
     let storedBytes = 0;
 
-    for (let index = 0; index < files.length; index += 1) {
-      const file = files[index];
+    for (const [index, file] of files.entries()) {
       if (file.size > MAX_SHARED_FILE_BYTES) continue;
       if (storedBytes + file.size > MAX_SHARED_TOTAL_BYTES) continue;
 
@@ -150,16 +156,9 @@ async function handleShareTarget(request) {
       storedBytes += file.size;
     }
 
-    const status = stored > 0 ? '1' : 'empty';
-    return Response.redirect(
-      new URL(`/byom/?share-target=${status}`, self.location.origin).href,
-      303,
-    );
+    return shareRedirect(stored > 0 ? '1' : 'empty');
   } catch {
-    return Response.redirect(
-      new URL('/byom/?share-target=error', self.location.origin).href,
-      303,
-    );
+    return shareRedirect('error');
   }
 }
 

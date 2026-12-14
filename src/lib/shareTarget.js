@@ -73,21 +73,22 @@ async function listEntries(cache) {
 export async function consumeSharedFiles({ search } = {}) {
   const query = search ?? (typeof window !== 'undefined' ? window.location.search : '');
   const status = new URLSearchParams(query).get(SHARE_TARGET_PARAM);
+  const emptyResult = { status, files: [] };
 
-  if (typeof caches === 'undefined') return { status, files: [] };
+  if (typeof caches === 'undefined') return emptyResult;
 
   let cache;
   try {
     cache = await caches.open(SHARE_TARGET_CACHE);
   } catch {
-    return { status, files: [] };
+    return emptyResult;
   }
 
   let entries;
   try {
     entries = await listEntries(cache);
   } catch {
-    return { status, files: [] };
+    return emptyResult;
   }
 
   const files = [];

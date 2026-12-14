@@ -11,9 +11,6 @@ function fakeCache() {
   const store = new Map();
   return {
     store,
-    async put(key, value) {
-      store.set(key.url ?? String(key), value);
-    },
     async match(key) {
       return store.get(key.url ?? String(key));
     },
@@ -38,7 +35,6 @@ function installCache(cache) {
 function stash(cache, id, index, name, type = 'application/x-byom') {
   const url = `https://example.test${shareTargetKey(id, index, name)}`;
   cache.store.set(url, { blob: async () => new Blob(['zip'], { type }) });
-  return url;
 }
 
 afterEach(() => {
