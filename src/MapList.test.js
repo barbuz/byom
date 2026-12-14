@@ -36,6 +36,13 @@ const pdfMocks = vi.hoisted(() => ({
 
 vi.mock('./lib/pdf.js', () => pdfMocks);
 
+const shareTargetMocks = vi.hoisted(() => ({
+  consumeSharedFiles: vi.fn(async () => ({ status: null, files: [] })),
+  clearShareTargetParam: vi.fn(),
+}));
+
+vi.mock('./lib/shareTarget.js', () => shareTargetMocks);
+
 // Two reference points on an 800x600 image place the map around (8.005, 46.995).
 const POINTS_NEAR = [
   { id: 1, mapId: 1, u: 0, v: 0, lon: 8.0, lat: 47.0, timestamp: 1 },
@@ -65,6 +72,7 @@ afterEach(() => {
   // clearAllMocks keeps mock implementations but not a plain `mockReturnValue`;
   // reset the PDF default so image tests are not treated as PDFs.
   pdfMocks.isPdfFile.mockReturnValue(false);
+  shareTargetMocks.consumeSharedFiles.mockResolvedValue({ status: null, files: [] });
   globalThis.Image = OriginalImage;
 });
 
@@ -861,5 +869,35 @@ describe('MapList .byom imports', () => {
     expect(dbMocks.importMap.mock.calls[0][0].name).toBe('Shared map');
 
     delete window.launchQueue;
+  });
+
+  it('imports files handed over by an Android share target', async () => {
+    dbMocks.getAllMaps.mockResolvedValue([]);
+    dbMocks.getAllReferencePoints.mockResolvedValue([]);
+    globalThis.Image = FakeImage;
+    const file = await archiveFile();
+    shareTargetMocks.consumeSharedFiles.mockResolvedValue({ status: '1', files: [file] });
+
+    render(MapList);
+    await screen.findByText(/no maps yet/i);
+
+    await waitFor(() => expect(dbMocks.importMap).toHaveBeenCalled());
+    expect(dbMocks.importMap.mock.calls[0][0].name).toBe('Shared map');
+    await waitFor(() => expect(shareTargetMocks.clearShareTargetParam).toHaveBeenCalled());
+  });
+
+  it('explains when a share carried no file', async () => {
+    const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
+    dbMocks.getAllMaps.mockResolvedValue([]);
+    dbMocks.getAllReferencePoints.mockResolvedValue([]);
+    shareTargetMocks.consumeSharedFiles.mockResolvedValue({ status: 'empty', files: [] });
+
+    render(MapList);
+    await screen.findByText(/no maps yet/i);
+
+    await waitFor(() => expect(alertSpy).toHaveBeenCalledWith(
+      expect.stringMatching(/No map file was shared/),
+    ));
+    await waitFor(() => expect(shareTargetMocks.clearShareTargetParam).toHaveBeenCalled());
   });
 });

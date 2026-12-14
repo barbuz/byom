@@ -5,7 +5,9 @@
   import { isPdfFile, loadPdf, renderPdfPageToBlob } from './lib/pdf.js';
   import { isByomFile, readMapArchive, NotByomError } from './lib/mapArchive.js';
   import { consumeLaunchedFiles } from './lib/fileLaunch.js';
+  import { consumeSharedFiles, clearShareTargetParam } from './lib/shareTarget.js';
   import { deriveMapName } from './lib/mapName.js';
+  import InstallPrompt from './components/InstallPrompt.svelte';
   import PdfPagePicker from './components/PdfPagePicker.svelte';
   import MapNameDialog from './components/MapNameDialog.svelte';
   import GuideOverlay from './components/GuideOverlay.svelte';
@@ -93,6 +95,29 @@
       for (const file of files) await processFile(file);
       await loadMaps();
     });
+  });
+
+  // An Android Web Share Target handoff lands here: the service worker stashed
+  // the files and redirected with `?share-target=…`.
+  onMount(() => {
+    consumeSharedFiles()
+      .then(async ({ status, files }) => {
+        try {
+          if (files.length > 0) {
+            for (const file of files) await processFile(file);
+            await loadMaps();
+          } else if (status === 'empty') {
+            alert('No map file was shared. Share a .byom file, an image, or a PDF.');
+          } else if (status === 'error' || status === '1') {
+            alert('Could not read the shared file.');
+          }
+        } finally {
+          if (status) clearShareTargetParam();
+        }
+      })
+      .catch((error) => {
+        console.error('Error consuming shared files:', error);
+      });
   });
 
   onMount(() => {
@@ -479,6 +504,8 @@
   </header>
 
   <main class="content">
+  <InstallPrompt />
+
   {#if pdfPicker}
     <PdfPagePicker
       doc={pdfPicker.doc}
