@@ -1512,7 +1512,8 @@ describe("MapViewer demo", () => {
 
   async function startDemo() {
     await mountDemo();
-    fireEvent.click(demoButton(/Show my position/));
+    await flushPromises();
+    fireEvent.click(demoButton(/Next/));
     await flushPromises();
   }
 
@@ -1541,20 +1542,18 @@ describe("MapViewer demo", () => {
       .filter(([method, args]) => method === "arc" && args[2] === 6);
   }
 
-  it("renders one known point, the app menu and no location request", async () => {
+  it("renders the intro, one known point and starts the watch", async () => {
     await mountDemo();
     await sleep(30);
 
     await screen.findByText(/See your position on any picture/);
-    expect(screen.getByRole("button", { name: /Show my position/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Next/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Show my position/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /Mark my position on the ring/ })).toBeNull();
-    // One bar only: the old top banner and its Skip button are gone.
-    expect(screen.queryByText("Demo map")).toBeNull();
-    expect(screen.queryByRole("button", { name: /Skip/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Add a real map/ })).toBeNull();
+    // The watch starts with the intro, so the browser may already have a fix.
+    expect(globalThis.__geolocationTestUtil.getWatchers().size).toBe(1);
     expect(getMap).not.toHaveBeenCalled();
     expect(getReferencePoints).not.toHaveBeenCalled();
-    expect(globalThis.__geolocationTestUtil.getWatchers().size).toBe(0);
 
     // The viewer's own menu is reused, but only its demo-safe items.
     fireEvent.click(screen.getByRole("button", { name: /Open menu/ }));
@@ -1572,36 +1571,57 @@ describe("MapViewer demo", () => {
     expect(calls.some(([method]) => method === "quadraticCurveTo")).toBe(true);
   });
 
-  it("asks for location only on the button, then completes the fit from the ring", async () => {
+  it("skips the waiting step when a fix arrives before the intro ends", async () => {
     await mountDemo();
-
-    fireEvent.click(demoButton(/Show my position/));
-    await screen.findByText(/Getting your position/);
-    expect(globalThis.__geolocationTestUtil.getWatchers().size).toBe(1);
+    await flushPromises();
+    await screen.findByText(/See your position on any picture/);
 
     await giveFix();
+    expect(screen.getByText(/See your position on any picture/)).toBeTruthy();
+
+    fireEvent.click(demoButton(/Next/));
+    await flushPromises();
 
     await screen.findByText(/Add a reference point/);
+    expect(screen.queryByText(/Getting your position/)).toBeNull();
     expect(screen.getByRole("button", { name: /Mark my position on the ring/ })).toBeTruthy();
     // One point has no georeference, so there is no dot yet.
     expect(dotCalls().length).toBe(0);
     expect(getMap).not.toHaveBeenCalled();
     expect(addReferencePoint).not.toHaveBeenCalled();
+  });
 
-    // The ring starts the viewer's real add-point flow: a pending point and the
-    // Add Reference Point dialog, not an instant placement.
+  it("shows the waiting step when Next is tapped before a fix", async () => {
+    await mountDemo();
+    await flushPromises();
+    fireEvent.click(demoButton(/Next/));
+    await flushPromises();
+
+    await screen.findByText(/Getting your position/);
+
+    await giveFix();
+    await screen.findByText(/Add a reference point/);
+  });
+
+  it("completes the fit through the real add-point dialog", async () => {
+    await startDemo();
+    await giveFix();
+
+    await screen.findByText(/Add a reference point/);
+    expect(screen.getByRole("button", { name: /Mark my position on the ring/ })).toBeTruthy();
+
     fireEvent.click(screen.getByRole("button", { name: /Mark my position on the ring/ }));
     await screen.findByText(/Add Reference Point/);
     expect(screen.queryByText(/That's you/)).toBeNull();
-    // The demo only offers the GPS method; manual entry and the map picker would
-    // let the user set coordinates unrelated to their fix.
+    // The first demo point only offers the GPS method; manual entry and the map
+    // picker would let the user set coordinates unrelated to their fix.
     expect(screen.getByRole("button", { name: /Use GPS/ })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Manual Entry/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /Select on Map/ })).toBeNull();
 
     await savePendingPoint();
 
-    await screen.findByText(/The dot is your location and moves when you do/);
+    await screen.findByText(/Try taking a few steps/);
     await sleep(30);
     // The dot sits exactly on the ring, the point the user set.
     expect(dotCalls().some(([, args]) =>
@@ -1619,7 +1639,7 @@ describe("MapViewer demo", () => {
     await screen.findByText(/Add Reference Point/);
     await savePendingPoint();
 
-    await screen.findByText(/The dot is your location and moves when you do/);
+    await screen.findByText(/Try taking a few steps/);
   });
 
   it("nudges instead of placing when the canvas is tapped away from the ring", async () => {
@@ -1630,7 +1650,7 @@ describe("MapViewer demo", () => {
     clickCanvasAt(50, 50);
     await flushPromises();
 
-    await screen.findByText(/Tap the ring at the centre of the drawing/);
+    await screen.findByText("Tap the ring on the map.");
     expect(screen.queryByText(/Add Reference Point/)).toBeNull();
     expect(screen.getByText(/Add a reference point/)).toBeTruthy();
     expect(screen.getByRole("button", { name: /Mark my position on the ring/ })).toBeTruthy();
@@ -1653,14 +1673,14 @@ describe("MapViewer demo", () => {
     expect(addReferencePoint).not.toHaveBeenCalled();
   });
 
-  it("walks through the demo messages and reveals Add a real map at the end", async () => {
+  it("walks through the demo messages and opens the guide overlay", async () => {
     await startDemo();
     await giveFix();
     await screen.findByText(/Add a reference point/);
     expect(screen.queryByRole("button", { name: /Add a real map/ })).toBeNull();
 
     await placeOnRing();
-    await screen.findByText(/The dot is your location and moves when you do/);
+    await screen.findByText(/Try taking a few steps/);
     expect(screen.queryByRole("button", { name: /Add a real map/ })).toBeNull();
 
     fireEvent.click(demoButton(/Next/));
@@ -1671,18 +1691,26 @@ describe("MapViewer demo", () => {
     await screen.findByText(/You can keep playing with this map/);
     expect(screen.getByRole("button", { name: /Add a real map/ })).toBeTruthy();
 
-    const guide = screen.getByRole("link", { name: /here$/ });
-    expect(guide.getAttribute("href")).toBe("#guide");
-    expect(guide.getAttribute("target")).toBe("_blank");
+    fireEvent.click(screen.getByRole("button", { name: /here$/ }));
+    await screen.findByRole("dialog", { name: /Getting the best from BYOM/ });
+    expect(screen.getByText(/Two points: place, scale and rotate/)).toBeTruthy();
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    await flushPromises();
+    expect(screen.queryByRole("dialog", { name: /Getting the best from BYOM/ })).toBeNull();
   });
 
-  it("advances from the dot message once the user moves", async () => {
+  it("does not advance on movement; Next moves to the done message", async () => {
     await startDemo();
     await giveFix();
     await placeOnRing();
-    await screen.findByText(/The dot is your location and moves when you do/);
+    await screen.findByText(/Try taking a few steps/);
 
     await giveFix({ latitude: 40.00002, longitude: -74, accuracy: 10 });
+    await screen.findByText(/Try taking a few steps/);
+    expect(screen.queryByText(/That's all you need/)).toBeNull();
+
+    fireEvent.click(demoButton(/Next/));
     await screen.findByText(/That's all you need/);
   });
 
@@ -1696,29 +1724,86 @@ describe("MapViewer demo", () => {
     expect(screen.queryByRole("button", { name: /Recenter/ })).toBeNull();
 
     await placeOnRing();
-    await screen.findByText(/That's you/);
+    await screen.findByText(/Try taking a few steps/);
     expect(screen.getByRole("button", { name: /Center on me/ }).disabled).toBe(false);
   });
 
-  it("explains a denied permission and retries with a fresh watch", async () => {
-    await mountDemo();
+  it("uses the normal add and edit flow after the demo fit", async () => {
+    await startDemo();
+    await giveFix();
+    await placeOnRing();
+    await screen.findByText(/Try taking a few steps/);
 
-    fireEvent.click(demoButton(/Show my position/));
+    // A tap away from the flags starts the viewer's normal add-point flow.
+    clickCanvasAt(50, 50);
+    await screen.findByText(/Add Reference Point/);
+    expect(screen.getByRole("button", { name: /Manual Entry/ })).toBeTruthy();
+    fireEvent.click(screen.getByText("Cancel"));
+    await flushPromises();
+
+    // A tap on a flag opens the viewer's normal edit dialog.
+    clickCanvasAt(window.innerWidth / 2, window.innerHeight / 2);
+    await screen.findByText(/Edit Point/);
+    fireEvent.click(screen.getByText("Cancel"));
+    await flushPromises();
+  });
+
+  it("adds a third point in memory after the demo fit", async () => {
+    await startDemo();
+    await giveFix();
+    await placeOnRing();
+    await screen.findByText(/Try taking a few steps/);
+
+    clickCanvasAt(50, 50);
+    await screen.findByText(/Add Reference Point/);
+    fireEvent.click(screen.getByRole("button", { name: /Manual Entry/ }));
+    await fireEvent.input(screen.getByLabelText(/Latitude/), { target: { value: "40.0005" } });
+    await fireEvent.input(screen.getByLabelText(/Longitude/), { target: { value: "-74.0005" } });
+    fireEvent.click(screen.getByText("Use These Coordinates"));
+    await flushPromises();
+    fireEvent.click(screen.getByText("Save Point"));
+    await flushPromises();
+
+    fireEvent.click(screen.getByRole("button", { name: /Open menu/ }));
+    expect(screen.getByText("Points (3)")).toBeTruthy();
+    expect(addReferencePoint).not.toHaveBeenCalled();
+  });
+
+  it("explains a denied permission, offers Quit and retries with a fresh watch", async () => {
+    await mountDemo();
+    await flushPromises();
+    fireEvent.click(demoButton(/Next/));
     const firstId = lastWatchId();
     globalThis.__geolocationTestUtil.emitWatchError(firstId, "denied", 1);
     await flushPromises();
 
     await screen.findByText(/Location is off/);
+    expect(screen.getByRole("button", { name: /Quit/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Add a real map/ })).toBeNull();
+
     fireEvent.click(demoButton(/Try again/));
     await flushPromises();
 
     expect(lastWatchId()).not.toBe(firstId);
   });
 
+  it("quits the demo from the error state", async () => {
+    window.location.hash = "#demo";
+    await mountDemo();
+    await flushPromises();
+    fireEvent.click(demoButton(/Next/));
+    globalThis.__geolocationTestUtil.emitWatchError(lastWatchId(), "denied", 1);
+    await flushPromises();
+    await screen.findByText(/Location is off/);
+
+    fireEvent.click(demoButton(/Quit/));
+    expect(window.location.hash).toBe("");
+  });
+
   it("distinguishes timeout and unavailable errors", async () => {
     await mountDemo();
-
-    fireEvent.click(demoButton(/Show my position/));
+    await flushPromises();
+    fireEvent.click(demoButton(/Next/));
     globalThis.__geolocationTestUtil.emitWatchError(lastWatchId(), "timeout", 3);
     await flushPromises();
     await screen.findByText(/GPS timed out/);
@@ -1735,13 +1820,13 @@ describe("MapViewer demo", () => {
     const watchId = lastWatchId();
     await giveFix();
     await placeOnRing();
-    await screen.findByText(/The dot is your location and moves when you do/);
+    await screen.findByText(/Try taking a few steps/);
 
     globalThis.__geolocationTestUtil.emitWatchError(watchId, "denied", 1);
     await flushPromises();
 
     await screen.findByText(/GPS signal lost/);
-    expect(screen.getByText(/The dot is your location and moves when you do/)).toBeTruthy();
+    expect(screen.getByText(/Try taking a few steps/)).toBeTruthy();
   });
 
   it("reports an unsupported browser", async () => {
@@ -1750,14 +1835,15 @@ describe("MapViewer demo", () => {
 
     try {
       await mountDemo();
-      fireEvent.click(demoButton(/Show my position/));
+      await flushPromises();
+      fireEvent.click(demoButton(/Next/));
       await screen.findByText(/This browser does not support location/);
     } finally {
       navigator.geolocation = geo;
     }
   });
 
-  it("does not make the demo's known flag look editable", async () => {
+  it("does not make the demo's known flag look editable before the fit", async () => {
     await mountDemo();
     const canvas = document.querySelector("canvas");
 
@@ -1769,8 +1855,9 @@ describe("MapViewer demo", () => {
 
   it("anchors the demo when the fix arrives before the drawing has loaded", async () => {
     await mountDemo({ awaitImage: false });
+    await flushPromises();
 
-    fireEvent.click(demoButton(/Show my position/));
+    fireEvent.click(demoButton(/Next/));
     await giveFix();
 
     await screen.findByText(/Add a reference point/);
@@ -1784,7 +1871,7 @@ describe("MapViewer demo", () => {
     window.dispatchEvent(new Event("resize"));
     await flushPromises();
 
-    expect(screen.getByText(/The dot is your location and moves when you do/)).toBeTruthy();
+    expect(screen.getByText(/Try taking a few steps/)).toBeTruthy();
   });
 
   it("leaves the demo from the final Add a real map button", async () => {

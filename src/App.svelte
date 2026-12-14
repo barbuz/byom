@@ -3,9 +3,8 @@
   import { initDB, backfillImageDimensions } from './lib/db.js';
   import MapList from './MapList.svelte';
   import MapViewer from './MapViewer.svelte';
-  import Guide from './Guide.svelte';
 
-  let currentView = $state('list'); // 'list', 'viewer', 'demo' or 'guide'
+  let currentView = $state('list'); // 'list', 'viewer' or 'demo'
   let currentMapId = $state(null);
 
   onMount(() => {
@@ -37,9 +36,6 @@
     if (hash === '#demo') {
       currentView = 'demo';
       currentMapId = null;
-    } else if (hash === '#guide') {
-      currentView = 'guide';
-      currentMapId = null;
     } else if (hash.startsWith('#map/')) {
       const mapId = hash.substring(5);
       currentMapId = mapId;
@@ -55,8 +51,6 @@
   <MapList />
 {:else if currentView === 'demo'}
   <MapViewer demo={true} />
-{:else if currentView === 'guide'}
-  <Guide />
 {:else if currentView === 'viewer' && currentMapId}
   <MapViewer mapId={currentMapId} />
 {/if}

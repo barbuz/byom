@@ -359,38 +359,47 @@ Extent ~150 m; initial view ~50–80 m across so a 2 m step is visible. The dot
 moves with each fix and the accuracy ring stays; there is no breadcrumb trail or
 distance readout, because neither is in the main viewer. Keep the accuracy ring.
 
-**Location:** real only. No simulation. Ask contextually with a **Show my
-position** button; do not request location on load. One line of rationale:
-"Processed on your device; nothing is uploaded." Handle states explicitly:
+**Location:** real only. No simulation. Start the watch with the intro; the
+intro's **Next** skips the waiting step when a fix is already available. One line
+of rationale: "Processed on your device; nothing is uploaded." Handle states
+explicitly:
 
-- `prompt` — the CTA.
-- `waiting` — "Getting your position…" with a timeout and an outdoors hint.
+- `prompt` — the intro and its **Next** button.
+- `waiting` — "Getting your position…" with a timeout and an outdoors hint; shown
+  only when **Next** is tapped before a fix.
 - `granted` — the place step ("tap the ring to mark where you are"), confirm in
-  the Add Reference Point dialog, then dot and accuracy ring.
-- `denied` — browser/OS instructions and "Add a real map"; do not re-prompt in a
-  loop.
-- `unavailable` / `timeout` — retry and outdoors hint.
-- `unsupported` — plain message.
+  the Add Reference Point dialog, then dot and accuracy ring. The move step
+  advances only on **Next**; walking does not advance it.
+- `denied` — browser/OS instructions, **Try again** and **Quit**; do not re-prompt
+  in a loop.
+- `unavailable` / `timeout` — retry, **Quit** and outdoors hint.
+- `unsupported` — plain message and **Quit**.
 
 Use the Permissions API where available and fall back to `PositionError.code`.
 
-**Flow:** drawing + one known flag + **Show my position** → real fix → "the flag
-is a reference point; tap the ring and choose Use GPS" → Add Reference Point
-dialog → **Use GPS** → **Save Point** → real dot → "the dot moves when you do" →
-"that's all you need; add another point or fix one by tapping it" → "keep playing
-or add a real map", with **Add a real map** and a link to the `#guide` page.
+**Flow:** drawing + one known flag + the watch started with the intro → **Next**
+(skips waiting when a fix is ready) → real fix → "the flag is a reference point;
+tap the ring and choose Use GPS" → Add Reference Point dialog → **Use GPS** →
+**Save Point** → real dot → "the dot moves when you do" → **Next** → "that's all
+you need; add another point or fix one by tapping it" → **Next** → "keep playing
+or add a real map", with **Add a real map** and a button that opens the guide
+overlay.
 
 **One panel:** the old top banner and its Skip button are gone; the bottom panel
-is the only demo chrome and advances the sequence. The viewer's normal
-center-on-me button is reused, not a demo recenter.
+is the only demo chrome and advances the sequence. After the fit, tapping the map
+or a flag uses the viewer's normal add/edit flow in memory. The error state offers
+**Try again** and **Quit**. The viewer's normal center-on-me button is reused, not
+a demo recenter.
 
-**Guide page:** `#guide` opens in a new tab from the last message. It explains
-what 2, 3 and 4+ points fit, how to place points well, what the folded and
-near-collinear warnings mean, and that data stays on the device.
+**Guide overlay:** the last message opens a modal overlay, not a route. It is
+scrollable, covers almost the whole screen and closes from its button, Escape or a
+backdrop click. It explains what 2, 3 and 4+ points fit, how to place points well,
+what the folded and near-collinear warnings mean, and that data stays on the
+device.
 
 **Lean implementation:** one drawing asset; reuse the existing viewer,
 georeference and position watch; no new dependency, no separate rendering path,
-no simulation mode. A `#demo` route, a `#guide` route and a small
+no simulation mode. A `#demo` route, the guide overlay and a small
 permission-state model are the only new code. Do not write to IndexedDB unless
 the user chooses "Save a copy". Respect `prefers-reduced-motion`.
 

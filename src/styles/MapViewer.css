@@ -675,10 +675,16 @@ canvas {
 }
 
 .demo-link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--accent);
+  font: inherit;
   font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 0.15em;
+  cursor: pointer;
 }
 
 .demo-actions {
