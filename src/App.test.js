@@ -69,6 +69,14 @@ describe("App", () => {
     expect(dbMocks.getMap).not.toHaveBeenCalled();
   });
 
+  it("routes to the guide page without loading a map", async () => {
+    dbMocks.getMap.mockClear();
+    window.location.hash = "#guide";
+    render(App);
+    await screen.findByRole("heading", { name: /Getting the best from BYOM/ });
+    expect(dbMocks.getMap).not.toHaveBeenCalled();
+  });
+
   it("reloads the viewer when the hash changes to another map", async () => {
     // Deep-linking from one map to another without a hash-less hop must reload
     // the viewer; a one-shot load would leave the previous map on screen.

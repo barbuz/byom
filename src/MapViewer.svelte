@@ -3,7 +3,7 @@
   import { createGeoreference, geoToUV, imageDivisor } from './lib/transforms.js';
   import { screenToImage, imageToScreen, getPointAtScreen, pinchZoomTransform, centerOnImagePoint, projectToImageBorder } from './lib/viewport.js';
   import { buildGraticule } from './lib/grid.js';
-  import { drawBreadcrumb, drawGraticule, drawPendingPoint, drawReferencePoints } from './lib/draw.js';
+  import { drawGraticule, drawPendingPoint, drawReferencePoints } from './lib/draw.js';
   import { buildMapArchive, suggestedArchiveName, ARCHIVE_MIME } from './lib/mapArchive.js';
   import { createPositionWatch } from './lib/geolocation.js';
   import { DEFAULT_OVERLAY_COLOR, normalizeOverlayColor } from './lib/overlayColor.js';
@@ -16,7 +16,6 @@
     createDemoUserPoint,
     demoTransformForView,
     demoViewMeters,
-    formatDemoDistance,
     isOnDemoRing,
   } from './lib/demo.js';
   import UserPositionMarker from './components/UserPositionMarker.svelte';
@@ -100,8 +99,9 @@
   // demo holds only the one known point and no georeference.
   let demoPlaced = $state(false);
   let demoHint = $state('');
-  let breadcrumb = $state([]);
-  let distanceWalked = $state(0);
+  // The walkthrough the bottom panel shows: intro -> place -> move -> done -> info.
+  let demoStep = $state('intro');
+  let demoPlacementFix = null;
   let selectedLon = $state(null);
   let selectedLat = $state(null);
   let selectedAccuracy = $state(null);
@@ -198,6 +198,8 @@
     referencePoints = [createDemoKnownPoint(0, 0, DEMO_EXTENT_M)];
     demoPlaced = false;
     demoHint = '';
+    demoStep = 'intro';
+    demoPlacementFix = null;
     showingPoints = true;
     updateGeoTransform();
   }
@@ -308,11 +310,6 @@
     }
 
     ctx.restore();
-
-    // Draw the demo's walked path under the flags and the position marker.
-    if (demo && breadcrumb.length > 1) {
-      drawBreadcrumb(ctx, breadcrumb, geoTransform, transform, imageWidth, imageHeight, { color: overlayColor });
-    }
 
     // Draw reference points
     ctx.save();
@@ -913,8 +910,10 @@
         if (demo) {
           if (!demoAnchored) {
             anchorDemo(position);
-          } else if (demoPlaced) {
-            updateBreadcrumb(position);
+          } else if (demoPlaced && demoStep === 'move' && demoPlacementFix) {
+            if (positionDistanceMeters(position, demoPlacementFix) >= 2) {
+              demoStep = 'done';
+            }
           }
         }
         scheduleRender();
@@ -931,8 +930,7 @@
     referencePoints = [createDemoKnownPoint(position.latitude, position.longitude, DEMO_EXTENT_M)];
     updateGeoTransform();
     demoAnchored = true;
-    breadcrumb = [];
-    distanceWalked = 0;
+    demoStep = 'place';
     applyDemoView();
     scheduleRender();
   }
@@ -951,26 +949,11 @@
     ];
     demoPlaced = true;
     demoHint = '';
+    demoStep = 'move';
+    demoPlacementFix = { latitude: lat, longitude: lon };
     updateGeoTransform();
-    breadcrumb = [{ latitude: lat, longitude: lon }];
-    distanceWalked = 0;
     applyDemoView();
     scheduleRender();
-  }
-
-  function updateBreadcrumb(position) {
-    const last = breadcrumb[breadcrumb.length - 1];
-    if (!last) {
-      breadcrumb = [position];
-      return;
-    }
-    const step = positionDistanceMeters(last, position);
-    if (step < 0.5) return;
-    distanceWalked += step;
-    const next = [...breadcrumb, position];
-    // Bound the trail; the distance readout still accumulates.
-    if (next.length > 400) next.splice(0, next.length - 400);
-    breadcrumb = next;
   }
 
   function leaveDemo() {
@@ -1191,6 +1174,9 @@
   // selects a display level from `transform.scale`.
   let grid = $derived(buildGraticule(geoTransform, imageWidth, imageHeight));
 
+  // A fix can drop after it arrived; keep the last one on screen and say so.
+  let demoGpsLost = $derived(gpsState === 'denied' || gpsState === 'timeout' || gpsState === 'unavailable');
+
   // Where the demo's ring sits on screen, for its tap target. Null until a fix
   // exists (there is nothing to mark yet) and after the point is placed.
   let demoRingScreen = $derived.by(() => {
@@ -1244,60 +1230,70 @@
       </button>
     {/if}
 
-    <div class="demo-banner">
-      <div class="demo-banner-copy">
-        <strong>Demo map</strong>
-        <span>A drawing, not a real map. Your dot is your real position.</span>
-      </div>
-      <button class="demo-skip" onclick={leaveDemo}>Skip</button>
-    </div>
-
     <div class="demo-panel" role="region" aria-label="Demo">
       {#if gpsState === 'idle'}
         <p class="demo-title">See your position on any picture</p>
         <p class="demo-text">
-          This is a drawing. It could be a photo of a trailhead map, a ski map, or a
-          festival plan. Mark where you are to tie it to the real world.
+          This is a drawing, not a real map. It could be a trailhead map, a ski map or a
+          festival plan. Your dot is your real position. Mark where you are to tie the
+          drawing to the real world.
         </p>
         <div class="demo-actions">
           <button class="demo-btn demo-btn-primary" onclick={startUserPositionWatch}>
             Show my position
           </button>
-          <button class="demo-btn" onclick={leaveDemo}>Add a map</button>
         </div>
       {:else if gpsState === 'waiting' && !userPosition}
         <p class="demo-title">
           <Icon name="loader" size={16} className="icon-inline" /> Getting your position…
         </p>
         <p class="demo-text">GPS is better outdoors. Your location stays on this device.</p>
-      {:else if userPosition && !demoPlaced}
-        <p class="demo-title">Mark where you are</p>
-        <p class="demo-text">
-          The flag is one known point. Tap the ring at the centre, then save your
-          position. Two points are enough.
-        </p>
-        {#if gpsState !== 'granted'}
-          <p class="demo-text demo-text-warn">GPS signal lost — using your last fix.</p>
-        {/if}
-        {#if demoHint}
-          <p class="demo-text demo-text-warn">{demoHint}</p>
-        {/if}
-        <div class="demo-actions">
-          <button class="demo-btn" onclick={leaveDemo}>Add a map</button>
-        </div>
       {:else if userPosition}
-        <p class="demo-title">That's you. Walk a few metres</p>
-        <p class="demo-text">
-          The dot is your real position, placed by the point you just set. The ring is
-          GPS accuracy.
-        </p>
-        {#if gpsState !== 'granted'}
+        {#if !demoPlaced}
+          <p class="demo-title">Add a reference point</p>
+          <p class="demo-text">
+            The flag is a reference point. Tap the ring at the centre and choose
+            <strong>Use GPS</strong> to add yours.
+          </p>
+          {#if demoHint}
+            <p class="demo-text demo-text-warn">{demoHint}</p>
+          {/if}
+        {:else if demoStep === 'move'}
+          <p class="demo-title">That's you</p>
+          <p class="demo-text">
+            The dot is your location and moves when you do. The ring is GPS accuracy.
+          </p>
+          <div class="demo-actions">
+            <button class="demo-btn demo-btn-primary" onclick={() => (demoStep = 'done')}>
+              Next
+            </button>
+          </div>
+        {:else if demoStep === 'done'}
+          <p class="demo-title">That's all you need</p>
+          <p class="demo-text">
+            If the position looks off, you can always add another point or fix a
+            previous one by tapping on it.
+          </p>
+          <div class="demo-actions">
+            <button class="demo-btn demo-btn-primary" onclick={() => (demoStep = 'info')}>
+              Next
+            </button>
+          </div>
+        {:else}
+          <p class="demo-title">You're all set</p>
+          <p class="demo-text">
+            You can keep playing with this map or add a real one. If you want more
+            information, <a class="demo-link" href="#guide" target="_blank" rel="noopener">{pointerVerbLower} here</a>.
+          </p>
+          <div class="demo-actions">
+            <button class="demo-btn demo-btn-primary" onclick={leaveDemo}>
+              Add a real map
+            </button>
+          </div>
+        {/if}
+        {#if demoGpsLost}
           <p class="demo-text demo-text-warn">GPS signal lost — showing your last fix.</p>
         {/if}
-        <p class="demo-distance">{formatDemoDistance(distanceWalked)}</p>
-        <div class="demo-actions">
-          <button class="demo-btn demo-btn-primary" onclick={leaveDemo}>Add a map</button>
-        </div>
       {:else}
         <p class="demo-title">Can't show your position</p>
         <p class="demo-text">
@@ -1311,7 +1307,7 @@
         </p>
         <div class="demo-actions">
           <button class="demo-btn" onclick={startUserPositionWatch}>Try again</button>
-          <button class="demo-btn demo-btn-primary" onclick={leaveDemo}>Add a map</button>
+          <button class="demo-btn demo-btn-primary" onclick={leaveDemo}>Add a real map</button>
         </div>
       {/if}
     </div>

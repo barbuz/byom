@@ -117,16 +117,6 @@ export function demoTransformForView({
 }
 
 /**
- * Short, human distance for the demo's "you have moved" readout.
- * @param {number} meters
- * @returns {string}
- */
-export function formatDemoDistance(meters) {
-  if (!Number.isFinite(meters) || meters <= 0) return '0 m';
-  return meters < 10 ? `${meters.toFixed(1)} m` : `${Math.round(meters)} m`;
-}
-
-/**
  * The generic demo drawing. Deliberately a drawing rather than a real map, so
  * it never claims to be a place the user is standing in. Its 20 m scale bar is
  * correct because the drawing always represents DEMO_EXTENT_M across.

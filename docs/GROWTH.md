@@ -355,9 +355,9 @@ demo performs a real two-point similarity fit and makes "two points are enough"
 tangible: the user marks a point and gives it real coordinates, the core
 workflow. The tap opens the real Add Reference Point dialog (GPS only), so the
 demo shows the same interaction as the app rather than placing the point on tap.
-Extent ~150 m; initial view ~50–80 m across so a 2 m step is visible. A
-breadcrumb trail and a distance readout make small movements obvious. Keep the
-accuracy ring.
+Extent ~150 m; initial view ~50–80 m across so a 2 m step is visible. The dot
+moves with each fix and the accuracy ring stays; there is no breadcrumb trail or
+distance readout, because neither is in the main viewer. Keep the accuracy ring.
 
 **Location:** real only. No simulation. Ask contextually with a **Show my
 position** button; do not request location on load. One line of rationale:
@@ -366,24 +366,33 @@ position** button; do not request location on load. One line of rationale:
 - `prompt` — the CTA.
 - `waiting` — "Getting your position…" with a timeout and an outdoors hint.
 - `granted` — the place step ("tap the ring to mark where you are"), confirm in
-  the Add Reference Point dialog, then dot, accuracy ring, breadcrumb, distance,
-  live indicator.
-- `denied` — browser/OS instructions and "Add a map"; do not re-prompt in a
+  the Add Reference Point dialog, then dot and accuracy ring.
+- `denied` — browser/OS instructions and "Add a real map"; do not re-prompt in a
   loop.
 - `unavailable` / `timeout` — retry and outdoors hint.
 - `unsupported` — plain message.
 
 Use the Permissions API where available and fall back to `PositionError.code`.
 
-**Flow:** drawing + one known flag + **Show my position** → real fix → "tap the
-ring to mark where you are" → Add Reference Point dialog → **Use GPS** → **Save
-Point** → real dot → "walk a few metres" → **Add a map you have**.
+**Flow:** drawing + one known flag + **Show my position** → real fix → "the flag
+is a reference point; tap the ring and choose Use GPS" → Add Reference Point
+dialog → **Use GPS** → **Save Point** → real dot → "the dot moves when you do" →
+"that's all you need; add another point or fix one by tapping it" → "keep playing
+or add a real map", with **Add a real map** and a link to the `#guide` page.
+
+**One panel:** the old top banner and its Skip button are gone; the bottom panel
+is the only demo chrome and advances the sequence. The viewer's normal
+center-on-me button is reused, not a demo recenter.
+
+**Guide page:** `#guide` opens in a new tab from the last message. It explains
+what 2, 3 and 4+ points fit, how to place points well, what the folded and
+near-collinear warnings mean, and that data stays on the device.
 
 **Lean implementation:** one drawing asset; reuse the existing viewer,
 georeference and position watch; no new dependency, no separate rendering path,
-no simulation mode. A `#demo` route and a small permission-state model are the
-only new code. Do not write to IndexedDB unless the user chooses "Save a copy".
-Respect `prefers-reduced-motion`.
+no simulation mode. A `#demo` route, a `#guide` route and a small
+permission-state model are the only new code. Do not write to IndexedDB unless
+the user chooses "Save a copy". Respect `prefers-reduced-motion`.
 
 **Measurement:** qualitative only — watch five people use it. No instrumentation.
 

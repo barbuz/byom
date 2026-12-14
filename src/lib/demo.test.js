@@ -10,7 +10,6 @@ import {
   demoMapSvg,
   demoTransformForView,
   demoViewMeters,
-  formatDemoDistance,
   isOnDemoRing,
 } from './demo.js';
 import { createGeoreference, uvToGeo } from './transforms.js';
@@ -122,16 +121,6 @@ describe('demoTransformForView', () => {
   it('falls back to a neutral transform before the image or canvas is measured', () => {
     expect(demoTransformForView({ imageWidth: 0, imageHeight: 0, canvasWidth: 0, canvasHeight: 0 }))
       .toEqual({ scale: 1, translateX: 0, translateY: 0, rotation: 0 });
-  });
-});
-
-describe('formatDemoDistance', () => {
-  it('shows one decimal below ten metres and whole metres above', () => {
-    expect(formatDemoDistance(0)).toBe('0 m');
-    expect(formatDemoDistance(-1)).toBe('0 m');
-    expect(formatDemoDistance(Number.NaN)).toBe('0 m');
-    expect(formatDemoDistance(2.34)).toBe('2.3 m');
-    expect(formatDemoDistance(42.6)).toBe('43 m');
   });
 });
 
