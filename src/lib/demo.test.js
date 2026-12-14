@@ -8,19 +8,9 @@ import {
   createDemoMapUrl,
   createDemoUserPoint,
   demoMapSvg,
-  demoTransformForView,
-  demoViewMeters,
   isOnDemoRing,
 } from './demo.js';
 import { createGeoreference, uvToGeo } from './transforms.js';
-
-describe('demoViewMeters', () => {
-  it('shows half of the drawing, clamped to a readable range', () => {
-    expect(demoViewMeters(150)).toBe(75);
-    expect(demoViewMeters(90)).toBe(50);
-    expect(demoViewMeters(300)).toBe(80);
-  });
-});
 
 describe('createDemoKnownPoint', () => {
   it('anchors the known point so the ring is the user\'s fix', () => {
@@ -34,7 +24,7 @@ describe('createDemoKnownPoint', () => {
     expect(centre.lon).toBeCloseTo(lon, 6);
   });
 
-  it('keeps the known point on its image fraction, south-west of the ring', () => {
+  it('keeps the known point on its image fraction, north-east of the ring', () => {
     const point = createDemoKnownPoint(45, 7);
     expect(point).toMatchObject({
       id: 'demo-known',
@@ -42,9 +32,9 @@ describe('createDemoKnownPoint', () => {
       v: DEMO_KNOWN_FRACTION.v,
       accuracy: null,
     });
-    // The known point is south-west of the user's fix.
-    expect(point.lat).toBeLessThan(45);
-    expect(point.lon).toBeLessThan(7);
+    // The known point is north-east of the user's fix.
+    expect(point.lat).toBeGreaterThan(45);
+    expect(point.lon).toBeGreaterThan(7);
   });
 
   it('respects a custom ground extent', () => {
@@ -87,40 +77,10 @@ describe('isOnDemoRing', () => {
   });
 
   it('rejects taps elsewhere and non-finite input', () => {
-    expect(isOnDemoRing(0.4, 0.65)).toBe(false);
+    expect(isOnDemoRing(DEMO_KNOWN_FRACTION.u, DEMO_KNOWN_FRACTION.v)).toBe(false);
     expect(isOnDemoRing(0.8, 0.2)).toBe(false);
     expect(isOnDemoRing(Number.NaN, 0.5)).toBe(false);
     expect(isOnDemoRing(0.5, Infinity)).toBe(false);
-  });
-});
-
-describe('demoTransformForView', () => {
-  it('centres the drawing and fits the requested ground width to the smaller dimension', () => {
-    const portrait = demoTransformForView({
-      imageWidth: DEMO_IMAGE_SIZE,
-      imageHeight: DEMO_IMAGE_SIZE,
-      canvasWidth: 400,
-      canvasHeight: 800,
-    });
-    expect(portrait.scale).toBeCloseTo(2 / 3, 10);
-    expect(portrait.translateX).toBe(200);
-    expect(portrait.translateY).toBe(400);
-    expect(portrait.rotation).toBe(0);
-
-    const landscape = demoTransformForView({
-      imageWidth: DEMO_IMAGE_SIZE,
-      imageHeight: DEMO_IMAGE_SIZE,
-      canvasWidth: 1200,
-      canvasHeight: 800,
-    });
-    expect(landscape.scale).toBeCloseTo(4 / 3, 10);
-    expect(landscape.translateX).toBe(600);
-    expect(landscape.translateY).toBe(400);
-  });
-
-  it('falls back to a neutral transform before the image or canvas is measured', () => {
-    expect(demoTransformForView({ imageWidth: 0, imageHeight: 0, canvasWidth: 0, canvasHeight: 0 }))
-      .toEqual({ scale: 1, translateX: 0, translateY: 0, rotation: 0 });
   });
 });
 

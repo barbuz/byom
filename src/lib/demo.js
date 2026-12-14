@@ -8,28 +8,16 @@ export const DEMO_EXTENT_M = 150;
 
 // The demo starts with one known point and asks the user to mark their own
 // location on the ring at the drawing's centre. Two points are enough for the
-// similarity model, so the user completes a real two-point fit by tapping.
-export const DEMO_KNOWN_FRACTION = { u: 0.4, v: 0.65 };
+// similarity model, so the user completes a real two-point fit by tapping. The
+// known point sits up and to the right of the ring so the bottom panel cannot
+// cover its flag.
+export const DEMO_KNOWN_FRACTION = { u: 0.62, v: 0.32 };
 export const DEMO_RING_FRACTION = { u: 0.5, v: 0.5 };
 
 // Tap tolerance around the ring, in image fractions (~72 px on the drawing).
 // Generous so the target is easy to hit on a phone without becoming the whole
 // map.
 export const DEMO_RING_HIT_FRACTION = 0.06;
-
-const MIN_VIEW_M = 50;
-const MAX_VIEW_M = 80;
-
-/**
- * Ground width the initial view should show. Zoomed in enough that a couple of
- * metres is visible, but wide enough to keep the known point and the ring on
- * screen.
- * @param {number} [extentMeters]
- * @returns {number}
- */
-export function demoViewMeters(extentMeters = DEMO_EXTENT_M) {
-  return Math.min(MAX_VIEW_M, Math.max(MIN_VIEW_M, extentMeters / 2));
-}
 
 /**
  * The one known point the demo starts with. Its ground coordinate is anchored
@@ -88,32 +76,6 @@ export function isOnDemoRing(u, v) {
   const du = u - DEMO_RING_FRACTION.u;
   const dv = v - DEMO_RING_FRACTION.v;
   return Math.hypot(du, dv) <= DEMO_RING_HIT_FRACTION;
-}
-
-/**
- * Transform that centres the drawing and shows `viewMeters` across the
- * smaller screen dimension.
- * @param {Object} options
- * @returns {{scale: number, translateX: number, translateY: number, rotation: number}}
- */
-export function demoTransformForView({
-  extentMeters = DEMO_EXTENT_M,
-  viewMeters = demoViewMeters(extentMeters),
-  imageWidth,
-  imageHeight,
-  canvasWidth,
-  canvasHeight,
-} = {}) {
-  if (!(imageWidth > 0) || !(imageHeight > 0) || !(canvasWidth > 0) || !(canvasHeight > 0)) {
-    return { scale: 1, translateX: 0, translateY: 0, rotation: 0 };
-  }
-  const fit = Math.min(canvasWidth / imageWidth, canvasHeight / imageHeight);
-  return {
-    scale: fit * (extentMeters / viewMeters),
-    translateX: canvasWidth / 2,
-    translateY: canvasHeight / 2,
-    rotation: 0,
-  };
 }
 
 /**
@@ -185,9 +147,8 @@ export function demoMapSvg() {
   </g>
 
   <!-- The ring the user taps to mark their own position. The viewer draws a
-       pulsing target over it until the point is placed. Its radius is chosen
-       so the ring is about the size of the 4.5rem tap button once the demo
-       zooms to its 75 m view. -->
+       pulsing target over it until the point is placed, so the drawn ring is a
+       visual cue; the target stays a constant screen size at any zoom. -->
   <g fill="none" stroke="#1d4ed8">
     <circle cx="600" cy="600" r="20" stroke-width="2.5" stroke-dasharray="7 6" opacity="0.55"/>
     <circle cx="600" cy="600" r="13" stroke-width="3" opacity="0.8"/>

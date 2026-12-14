@@ -355,7 +355,9 @@ demo performs a real two-point similarity fit and makes "two points are enough"
 tangible: the user marks a point and gives it real coordinates, the core
 workflow. The tap opens the real Add Reference Point dialog (GPS only), so the
 demo shows the same interaction as the app rather than placing the point on tap.
-Extent ~150 m; initial view ~50–80 m across so a 2 m step is visible. The dot
+Extent ~150 m; the demo opens fitted to the whole drawing and does not zoom in
+when the fix arrives, so the user can pan and zoom as they wish. The known flag
+sits up and to the right of the ring so the bottom panel cannot cover it. The dot
 moves with each fix and the accuracy ring stays; there is no breadcrumb trail or
 distance readout, because neither is in the main viewer. Keep the accuracy ring.
 

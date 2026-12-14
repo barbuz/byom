@@ -1630,6 +1630,34 @@ describe("MapViewer demo", () => {
     expect(addReferencePoint).not.toHaveBeenCalled();
   });
 
+  it("keeps the initial whole-drawing fit when the fix arrives and the fit completes", async () => {
+    await mountDemo();
+    await flushPromises();
+    await sleep(30);
+    fireEvent.click(demoButton(/Next/));
+    await flushPromises();
+
+    const fit = Math.min(window.innerWidth / 1200, window.innerHeight / 1200) * 0.9;
+    const firstScale = () => {
+      const scale = globalThis.__canvasTestUtil
+        .getCtxCalls()
+        .find(([method]) => method === "scale");
+      return scale ? scale[1][0] : null;
+    };
+
+    globalThis.__canvasTestUtil.reset();
+    await giveFix();
+    await screen.findByText(/Add a reference point/);
+    await sleep(30);
+    assert.ok(Math.abs(firstScale() - fit) < 1e-9, "the fix must not zoom the demo");
+
+    globalThis.__canvasTestUtil.reset();
+    await placeOnRing();
+    await screen.findByText(/Try taking a few steps/);
+    await sleep(30);
+    assert.ok(Math.abs(firstScale() - fit) < 1e-9, "the fit must not zoom the demo");
+  });
+
   it("places the point when the ring itself is tapped on the canvas", async () => {
     await startDemo();
     await giveFix();
@@ -1647,7 +1675,7 @@ describe("MapViewer demo", () => {
     await giveFix();
     await screen.findByText(/Add a reference point/);
 
-    clickCanvasAt(50, 50);
+    clickCanvasAt(250, 250);
     await flushPromises();
 
     await screen.findByText("Tap the ring on the map.");
@@ -1735,7 +1763,7 @@ describe("MapViewer demo", () => {
     await screen.findByText(/Try taking a few steps/);
 
     // A tap away from the flags starts the viewer's normal add-point flow.
-    clickCanvasAt(50, 50);
+    clickCanvasAt(250, 250);
     await screen.findByText(/Add Reference Point/);
     expect(screen.getByRole("button", { name: /Manual Entry/ })).toBeTruthy();
     fireEvent.click(screen.getByText("Cancel"));
@@ -1754,7 +1782,7 @@ describe("MapViewer demo", () => {
     await placeOnRing();
     await screen.findByText(/Try taking a few steps/);
 
-    clickCanvasAt(50, 50);
+    clickCanvasAt(250, 250);
     await screen.findByText(/Add Reference Point/);
     fireEvent.click(screen.getByRole("button", { name: /Manual Entry/ }));
     await fireEvent.input(screen.getByLabelText(/Latitude/), { target: { value: "40.0005" } });

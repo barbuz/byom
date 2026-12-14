@@ -13,8 +13,6 @@
     createDemoKnownPoint,
     createDemoMapUrl,
     createDemoUserPoint,
-    demoTransformForView,
-    demoViewMeters,
     isOnDemoRing,
   } from './lib/demo.js';
   import UserPositionMarker from './components/UserPositionMarker.svelte';
@@ -240,37 +238,18 @@
     canvasHeight = window.innerHeight;
     canvas.width = canvasWidth;
     canvas.height = canvasHeight;
-    
-    if (demo && demoAnchored) {
-      applyDemoView();
-    }
+
     if (imageWidth > 0) {
       scheduleRender();
     }
   }
 
   function fitImageToCanvas() {
-    if (demo && demoAnchored) {
-      applyDemoView();
-      return;
-    }
     const scaleX = canvasWidth / imageWidth;
     const scaleY = canvasHeight / imageHeight;
     transform.scale = Math.min(scaleX, scaleY) * 0.9;
     transform.translateX = canvasWidth / 2;
     transform.translateY = canvasHeight / 2;
-  }
-
-  function applyDemoView() {
-    if (!imageWidth || !imageHeight || !canvasWidth || !canvasHeight) return;
-    transform = demoTransformForView({
-      extentMeters: DEMO_EXTENT_M,
-      viewMeters: demoViewMeters(DEMO_EXTENT_M),
-      imageWidth,
-      imageHeight,
-      canvasWidth,
-      canvasHeight,
-    });
   }
 
   /** Pixels -> [0,1] fractions using the single divisor D = max(width, height). */
@@ -955,7 +934,6 @@
     demoPlaced = false;
     demoHint = '';
     demoStep = 'place';
-    applyDemoView();
     scheduleRender();
   }
 
@@ -983,7 +961,6 @@
     demoHint = '';
     demoStep = 'move';
     updateGeoTransform();
-    applyDemoView();
     scheduleRender();
   }
 
