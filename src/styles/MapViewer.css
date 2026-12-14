@@ -694,7 +694,7 @@ canvas {
   position: absolute;
   left: 1rem;
   right: 1rem;
-  bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  bottom: calc(5.25rem + env(safe-area-inset-bottom, 0px));
   z-index: 5;
   max-width: 34rem;
   margin: 0 auto;
@@ -776,7 +776,6 @@ canvas {
   .demo-panel {
     left: 0.6rem;
     right: 0.6rem;
-    bottom: calc(0.6rem + env(safe-area-inset-bottom, 0px));
   }
 
   .demo-actions {

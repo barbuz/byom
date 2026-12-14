@@ -943,9 +943,8 @@
    * @param {number} lat
    * @param {number} lon
    * @param {number|null} accuracy
-   * @param {{ recenter?: boolean }} [options]
    */
-  function applyDemoFit(lat, lon, accuracy, { recenter = false } = {}) {
+  function applyDemoFit(lat, lon, accuracy) {
     referencePoints = [
       createDemoKnownPoint(lat, lon, DEMO_EXTENT_M),
       createDemoUserPoint(lat, lon, accuracy),
@@ -955,17 +954,8 @@
     updateGeoTransform();
     breadcrumb = [{ latitude: lat, longitude: lon }];
     distanceWalked = 0;
-    if (recenter) applyDemoView();
+    applyDemoView();
     scheduleRender();
-  }
-
-  /**
-   * @param {Object} position - Geolocation position
-   * @param {{ recenter?: boolean }} [options]
-   */
-  function placeDemoUserPoint(position, { recenter = false } = {}) {
-    if (!position) return;
-    applyDemoFit(position.latitude, position.longitude, position.accuracy, { recenter });
   }
 
   function updateBreadcrumb(position) {
@@ -981,10 +971,6 @@
     // Bound the trail; the distance readout still accumulates.
     if (next.length > 400) next.splice(0, next.length - 400);
     breadcrumb = next;
-  }
-
-  function recenterDemo() {
-    placeDemoUserPoint(userPosition, { recenter: true });
   }
 
   function leaveDemo() {
@@ -1150,7 +1136,7 @@
       // The demo keeps the fit in memory: rebuild both points from the fix the
       // user just confirmed, then hand off to the walk step.
       hideCoordinateSelection();
-      applyDemoFit(lat, lon, accuracy, { recenter: true });
+      applyDemoFit(lat, lon, accuracy);
       return;
     }
 
@@ -1310,7 +1296,6 @@
         {/if}
         <p class="demo-distance">{formatDemoDistance(distanceWalked)}</p>
         <div class="demo-actions">
-          <button class="demo-btn" onclick={recenterDemo}>Recenter</button>
           <button class="demo-btn demo-btn-primary" onclick={leaveDemo}>Add a map</button>
         </div>
       {:else}
@@ -1407,34 +1392,32 @@
     {/if}
   </div>
 
-  {#if !demo}
-    <button
-      class="center-user-btn"
-      onclick={centerOnUser}
-      disabled={!canCenterOnUser}
-      aria-label="Center on me"
-      title="Center the map on your current location"
+  <button
+    class="center-user-btn"
+    onclick={centerOnUser}
+    disabled={!canCenterOnUser}
+    aria-label="Center on me"
+    title="Center the map on your current location"
+  >
+    <!-- Crosshair: circle plus four arms. Drawn inline so the control keeps a
+         crisp look independent of emoji font support. -->
+    <svg
+      class="center-user-icon"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      aria-hidden="true"
+      focusable="false"
     >
-      <!-- Crosshair: circle plus four arms. Drawn inline so the control keeps a
-           crisp look independent of emoji font support. -->
-      <svg
-        class="center-user-icon"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        aria-hidden="true"
-        focusable="false"
-      >
-        <circle cx="12" cy="12" r="7" />
-        <line x1="12" y1="1" x2="12" y2="5" />
-        <line x1="12" y1="19" x2="12" y2="23" />
-        <line x1="1" y1="12" x2="5" y2="12" />
-        <line x1="19" y1="12" x2="23" y2="12" />
-      </svg>
-    </button>
-  {/if}
+      <circle cx="12" cy="12" r="7" />
+      <line x1="12" y1="1" x2="12" y2="5" />
+      <line x1="12" y1="19" x2="12" y2="23" />
+      <line x1="1" y1="12" x2="5" y2="12" />
+      <line x1="19" y1="12" x2="23" y2="12" />
+    </svg>
+  </button>
 
   {#if !demo && showingPoints && referencePoints.length > 0}
     <div class="points-info">

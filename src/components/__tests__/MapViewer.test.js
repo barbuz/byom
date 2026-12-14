@@ -1650,17 +1650,27 @@ describe("MapViewer demo", () => {
     expect(addReferencePoint).not.toHaveBeenCalled();
   });
 
-  it("records the walked distance and resets it on Recenter", async () => {
+  it("records the walked distance", async () => {
     await startDemo();
     await giveFix();
     await placeOnRing();
 
     await giveFix({ latitude: 40.00002, longitude: -74, accuracy: 10 });
     await screen.findByText("2.2 m");
+  });
 
-    fireEvent.click(demoButton(/Recenter/));
-    await flushPromises();
-    await screen.findByText("0 m");
+  it("uses the viewer's center-on-me button instead of a demo recenter", async () => {
+    await startDemo();
+    await giveFix();
+    await screen.findByText(/Mark where you are/);
+
+    const button = screen.getByRole("button", { name: /Center on me/ });
+    expect(button.disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: /Recenter/ })).toBeNull();
+
+    await placeOnRing();
+    await screen.findByText(/That's you\. Walk a few metres/);
+    expect(screen.getByRole("button", { name: /Center on me/ }).disabled).toBe(false);
   });
 
   it("explains a denied permission and retries with a fresh watch", async () => {
