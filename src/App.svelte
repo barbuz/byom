@@ -4,7 +4,7 @@
   import MapList from './MapList.svelte';
   import MapViewer from './MapViewer.svelte';
 
-  let currentView = $state('list'); // 'list' or 'viewer'
+  let currentView = $state('list'); // 'list', 'viewer' or 'demo'
   let currentMapId = $state(null);
 
   onMount(() => {
@@ -33,7 +33,10 @@
   function handleHashChange() {
     const hash = window.location.hash;
 
-    if (hash.startsWith('#map/')) {
+    if (hash === '#demo') {
+      currentView = 'demo';
+      currentMapId = null;
+    } else if (hash.startsWith('#map/')) {
       const mapId = hash.substring(5);
       currentMapId = mapId;
       currentView = 'viewer';
@@ -46,6 +49,8 @@
 
 {#if currentView === 'list'}
   <MapList />
+{:else if currentView === 'demo'}
+  <MapViewer demo={true} />
 {:else if currentView === 'viewer' && currentMapId}
   <MapViewer mapId={currentMapId} />
 {/if}

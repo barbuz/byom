@@ -1,19 +1,28 @@
 <script>
   import { getMap, getReferencePoints, renameMap, setMapOverlayColor } from './lib/db.js';
   import { createGeoreference, geoToUV, imageDivisor } from './lib/transforms.js';
-  import { screenToImage, getPointAtScreen, pinchZoomTransform, centerOnImagePoint, projectToImageBorder } from './lib/viewport.js';
+  import { screenToImage, imageToScreen, getPointAtScreen, pinchZoomTransform, centerOnImagePoint, projectToImageBorder } from './lib/viewport.js';
   import { buildGraticule } from './lib/grid.js';
   import { drawGraticule, drawPendingPoint, drawReferencePoints } from './lib/draw.js';
   import { buildMapArchive, suggestedArchiveName, ARCHIVE_MIME } from './lib/mapArchive.js';
   import { createPositionWatch } from './lib/geolocation.js';
   import { DEFAULT_OVERLAY_COLOR, normalizeOverlayColor } from './lib/overlayColor.js';
+  import {
+    DEMO_EXTENT_M,
+    DEMO_RING_FRACTION,
+    createDemoKnownPoint,
+    createDemoMapUrl,
+    createDemoUserPoint,
+    isOnDemoRing,
+  } from './lib/demo.js';
   import UserPositionMarker from './components/UserPositionMarker.svelte';
   import MapNameDialog from './components/MapNameDialog.svelte';
   import MapColorDialog from './components/MapColorDialog.svelte';
+  import GuideOverlay from './components/GuideOverlay.svelte';
   import Icon from './lib/Icon.svelte';
   import './styles/MapViewer.css';
 
-  let { mapId } = $props();
+  let { mapId = null, demo = false } = $props();
 
   let map = $state(null);
   let imageUrl = $state(null);
@@ -79,6 +88,22 @@
   let userPosition = $state(null);
   let userPositionError = $state(null);
   let userPositionWatch = null;
+
+  // Demo-only state. The demo never writes to IndexedDB: the drawing and its
+  // reference points live in memory for the life of the route.
+  let gpsState = $state('idle'); // idle | waiting | granted | denied | unavailable | timeout | unsupported
+  let demoAnchored = $state(false);
+  // The user completes the two-point fit by tapping the ring; until then the
+  // demo holds only the one known point and no georeference.
+  let demoPlaced = $state(false);
+  let demoHint = $state('');
+  // The walkthrough the bottom panel shows: intro -> place -> move -> done -> info.
+  let demoStep = $state('intro');
+  // The intro is its own step: the watch starts with it, and Next skips the
+  // waiting step when a fix is already available.
+  let demoIntroDone = $state(false);
+  let demoPointSeq = 0;
+  let guideOpen = $state(false);
   let selectedLon = $state(null);
   let selectedLat = $state(null);
   let selectedAccuracy = $state(null);
@@ -96,13 +121,28 @@
   // the async body cannot supply the dependency.
   $effect(() => {
     const id = mapId;
-    startUserPositionWatch();
-    (async () => {
-      // setupCanvas reads imageUrl, which loadMapData resolves asynchronously;
-      // awaiting here keeps the image source from being set to null.
-      await loadMapData(id);
-      setupCanvas();
-    })();
+    const isDemo = demo;
+
+    if (isDemo) {
+      // The demo starts the viewer's watch with the intro, so a fix may already
+      // be waiting when the user taps Next. Yield before loading so the reads
+      // inside loadDemoData/updateGeoTransform are untracked; writing
+      // referencePoints from the tracked part would re-run this effect forever.
+      (async () => {
+        await Promise.resolve();
+        await loadDemoData();
+        setupCanvas();
+        startUserPositionWatch();
+      })();
+    } else {
+      startUserPositionWatch();
+      (async () => {
+        // setupCanvas reads imageUrl, which loadMapData resolves asynchronously;
+        // awaiting here keeps the image source from being set to null.
+        await loadMapData(id);
+        setupCanvas();
+      })();
+    }
     window.addEventListener('resize', handleResize);
 
     return () => {
@@ -151,6 +191,24 @@
     }
   }
 
+  async function loadDemoData() {
+    map = { id: 'demo', name: 'Demo map', overlayColor: DEFAULT_OVERLAY_COLOR };
+    imageUrl = createDemoMapUrl();
+    overlayColor = DEFAULT_OVERLAY_COLOR;
+    // One known point is visible before the first fix. Its ground coordinate is
+    // re-anchored to the user's real position when that fix arrives, and the
+    // user completes the fit by marking their own location on the ring.
+    referencePoints = [createDemoKnownPoint(0, 0, DEMO_EXTENT_M)];
+    demoPlaced = false;
+    demoHint = '';
+    demoStep = 'intro';
+    demoIntroDone = false;
+    demoPointSeq = 0;
+    guideOpen = false;
+    showingPoints = true;
+    updateGeoTransform();
+  }
+
   function setupCanvas() {
     if (!canvas || !imageUrl) return;
 
@@ -180,7 +238,7 @@
     canvasHeight = window.innerHeight;
     canvas.width = canvasWidth;
     canvas.height = canvasHeight;
-    
+
     if (imageWidth > 0) {
       scheduleRender();
     }
@@ -237,8 +295,9 @@
       drawGraticule(ctx, grid, transform, imageWidth, imageHeight, { labels: true, color: overlayColor });
     }
 
-    // Draw reference points
     ctx.restore();
+
+    // Draw reference points
     ctx.save();
     ctx.translate(transform.translateX, transform.translateY);
     ctx.rotate(transform.rotation);
@@ -246,7 +305,7 @@
     ctx.translate(-imageWidth / 2, -imageHeight / 2);
 
     drawReferencePoints(ctx, referencePoints, transform, imageWidth, imageHeight, {
-      showingPoints: showingPoints || editingColor,
+      showingPoints: (showingPoints || editingColor) && demoPointsVisible,
       editingPointId: editingPoint ? editingPoint.id : null,
       hoverPointIndex,
       geoTransform,
@@ -383,6 +442,39 @@
     }
   }
 
+  /**
+   * Start the demo's reference point the same way the viewer does: place a
+   * pending point, then let the user confirm its real-world coordinates in the
+   * Add Reference Point dialog. The point snaps to the ring rather than the raw
+   * tap, so the two-point fit always has the intended scale.
+   */
+  function startDemoPoint() {
+    if (!demoIntroDone || !userPosition || demoPlaced || showingCoordinateSelection) return;
+
+    pendingReferencePoint = {
+      u: DEMO_RING_FRACTION.u,
+      v: DEMO_RING_FRACTION.v,
+    };
+    demoHint = '';
+    scheduleRender();
+    showCoordinateSelection();
+  }
+
+  function handleDemoTap(screenX, screenY) {
+    if (!demoIntroDone || !userPosition || demoPlaced || showingCoordinateSelection) return;
+
+    const imageCoords = screenToImage(screenX, screenY, transform, imageWidth, imageHeight);
+    if (!imageCoords) return;
+
+    const { u, v } = pixelsToUV(imageCoords.x, imageCoords.y);
+    if (isOnDemoRing(u, v)) {
+      startDemoPoint();
+    } else {
+      demoHint = 'Tap the ring on the map.';
+      scheduleRender();
+    }
+  }
+
   /** @returns {boolean} whether an existing point was hit and opened for editing */
   function handlePointEditing(screenX, screenY) {
     if (!showingPoints) return false;
@@ -408,6 +500,14 @@
       return;
     }
 
+    // Until the demo's two-point fit is complete, tapping the ring is the only
+    // way to add a point; other taps just nudge. After the fit, the demo uses
+    // the viewer's normal add/edit behaviour.
+    if (demo && !demoPlaced) {
+      handleDemoTap(x, y);
+      return;
+    }
+
     // A tap on an existing point edits it; any other tap starts a new point.
     if (!handlePointEditing(x, y)) {
       startNewPoint(x, y);
@@ -419,8 +519,15 @@
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
     
-    // Handle hover effects for points
-    if (showingPoints) {
+    // Handle hover effects for points. Before the demo's fit is complete the
+    // flags are fixed, so they must not look editable.
+    if (demo && !demoPlaced) {
+      if (hoverPointIndex !== -1) {
+        hoverPointIndex = -1;
+        canvas.style.cursor = 'default';
+        scheduleRender();
+      }
+    } else if (showingPoints) {
       const pointIndex = getPointAtScreen(x, y, referencePoints.map(uvToPixels), transform, imageWidth, imageHeight);
       
       if (pointIndex !== hoverPointIndex) {
@@ -684,6 +791,18 @@
       return;
     }
 
+    if (demo) {
+      referencePoints = referencePoints.map((point) =>
+        point.id === editingPoint.id
+          ? { ...point, lon: editingPoint.lon, lat: editingPoint.lat }
+          : point,
+      );
+      editingPoint = null;
+      updateGeoTransform();
+      scheduleRender();
+      return;
+    }
+
     try {
       const { updateReferencePoint } = await import('./lib/db.js');
       await updateReferencePoint(editingPoint.id, {
@@ -703,6 +822,14 @@
   async function deleteEditingPoint() {
     if (!editingPoint || !confirm('Delete this reference point?')) return;
     
+    if (demo) {
+      referencePoints = referencePoints.filter((point) => point.id !== editingPoint.id);
+      editingPoint = null;
+      updateGeoTransform();
+      scheduleRender();
+      return;
+    }
+
     try {
       const { deleteReferencePoint } = await import('./lib/db.js');
       await deleteReferencePoint(editingPoint.id);
@@ -777,19 +904,68 @@
 
     if (!navigator.geolocation) {
       userPositionError = 'Geolocation not supported';
+      gpsState = 'unsupported';
       return;
     }
 
+    gpsState = 'waiting';
     userPositionWatch = createPositionWatch({
       onChange: (position) => {
         userPosition = position;
         userPositionError = null;
+        gpsState = 'granted';
+        if (demo && !demoAnchored && demoIntroDone) {
+          anchorDemo(position);
+        }
         scheduleRender();
       },
       onError: (error) => {
         userPositionError = `GPS error: ${error.message}`;
+        gpsState = error.code === 1 ? 'denied' : error.code === 3 ? 'timeout' : 'unavailable';
+        scheduleRender();
       },
     });
+  }
+
+  function anchorDemo(position) {
+    referencePoints = [createDemoKnownPoint(position.latitude, position.longitude, DEMO_EXTENT_M)];
+    updateGeoTransform();
+    demoAnchored = true;
+    demoPlaced = false;
+    demoHint = '';
+    demoStep = 'place';
+    scheduleRender();
+  }
+
+  function finishDemoIntro() {
+    demoIntroDone = true;
+    if (userPosition && !demoAnchored) {
+      anchorDemo(userPosition);
+    }
+    scheduleRender();
+  }
+
+  /**
+   * Complete the demo's two-point fit. Both points are rebuilt from the same
+   * fix so the known point and the user's point always describe one moment.
+   * @param {number} lat
+   * @param {number} lon
+   * @param {number|null} accuracy
+   */
+  function applyDemoFit(lat, lon, accuracy) {
+    referencePoints = [
+      createDemoKnownPoint(lat, lon, DEMO_EXTENT_M),
+      createDemoUserPoint(lat, lon, accuracy),
+    ];
+    demoPlaced = true;
+    demoHint = '';
+    demoStep = 'move';
+    updateGeoTransform();
+    scheduleRender();
+  }
+
+  function leaveDemo() {
+    window.location.hash = '';
   }
 
   function useManualCoordinates() {
@@ -934,16 +1110,36 @@
     const lon = selectedLon;
     const lat = selectedLat;
     const accuracy = selectedAccuracy;
+    const u = pendingReferencePoint.u;
+    const v = pendingReferencePoint.v;
 
     // Refuse a point that would leave the map without a valid georeference,
     // rather than persisting a set that renders the map unusable.
     const candidate = [
       ...referencePoints,
-      { u: pendingReferencePoint.u, v: pendingReferencePoint.v, lon, lat },
+      { u, v, lon, lat },
     ];
     const transformError = transformErrorFor(candidate);
     if (transformError) {
       alert(`Cannot add this point: ${transformError}`);
+      return;
+    }
+
+    if (demo) {
+      hideCoordinateSelection();
+      if (!demoPlaced) {
+        // The demo's first point rebuilds both points from the confirmed fix.
+        applyDemoFit(lat, lon, accuracy);
+      } else {
+        // After the fit the demo keeps the viewer's normal add behaviour, just
+        // in memory: append the point and refit.
+        referencePoints = [
+          ...referencePoints,
+          { id: `demo-added-${++demoPointSeq}`, u, v, lon, lat, accuracy },
+        ];
+        updateGeoTransform();
+        scheduleRender();
+      }
       return;
     }
 
@@ -981,6 +1177,9 @@
   })();
   const pointerVerb = isTouchInput ? 'Tap' : 'Click';
   const pointerVerbLower = pointerVerb.toLowerCase();
+  // A fine primary pointer means a desktop-class device. The demo says so
+  // because a computer's location is often coarse and does not move.
+  const isDesktop = !isTouchInput;
   let canCenterOnUser = $derived(Boolean(userPosition && geoTransform));
   // A fitted map should not fold; if it does, a reference point is almost
   // certainly misplaced, so surface it as a likely error rather than rendering
@@ -997,6 +1196,27 @@
   // a reference point) - never on a GPS fix or a pan/zoom. The render path only
   // selects a display level from `transform.scale`.
   let grid = $derived(buildGraticule(geoTransform, imageWidth, imageHeight));
+
+  // A fix can drop after it arrived; keep the last one on screen and say so.
+  let demoGpsLost = $derived(gpsState === 'denied' || gpsState === 'timeout' || gpsState === 'unavailable');
+
+  // The demo hides its known flag until the "Add a reference point" step, when
+  // the intro is over and a fix exists. Real maps always show their points.
+  let demoPointsVisible = $derived(!demo || (demoIntroDone && Boolean(userPosition)));
+
+  // Where the demo's ring sits on screen, for its tap target. Null until the
+  // intro ends and a fix exists, and after the point is placed.
+  let demoRingScreen = $derived.by(() => {
+    if (!demo || !demoPointsVisible || demoPlaced || showingCoordinateSelection || !imageWidth || !imageHeight) return null;
+    const divisor = imageDivisor(imageWidth, imageHeight);
+    return imageToScreen(
+      DEMO_RING_FRACTION.u * divisor,
+      DEMO_RING_FRACTION.v * divisor,
+      transform,
+      imageWidth,
+      imageHeight,
+    );
+  });
 </script>
 
 <svelte:window onkeydown={handleMenuKeydown} />
@@ -1025,6 +1245,126 @@
     onmouseleave={handleMouseUp}
   ></canvas>
 
+  {#if demo}
+    {#if demoRingScreen}
+      <button
+        class="demo-ring-target"
+        style="left: {demoRingScreen.x}px; top: {demoRingScreen.y}px;"
+        onclick={startDemoPoint}
+        aria-label="Mark my position on the ring"
+      >
+        <span class="demo-ring-target-label">Tap here</span>
+      </button>
+    {/if}
+
+    <div class="demo-panel" role="region" aria-label="Demo">
+      {#if !demoIntroDone}
+        <p class="demo-title">See your position on any picture</p>
+        <p class="demo-text">
+          Let's say this is a map you took a photo of. Maybe from a trailhead sign, a
+          festival plan, or a ski resort map. We are going to place your location on the
+          map.
+        </p>
+        {#if isDesktop}
+          <p class="demo-text demo-text-note">
+            <Icon name="lightbulb" size={14} className="icon-inline" />
+            BYOM is made for mobile GPS. On a computer, your location is approximate and
+            may not move.
+          </p>
+        {/if}
+        <div class="demo-actions">
+          <button class="demo-btn demo-btn-primary" onclick={finishDemoIntro}>
+            Next
+          </button>
+        </div>
+      {:else if !userPosition && (gpsState === 'waiting' || gpsState === 'idle')}
+        <p class="demo-title">
+          <Icon name="loader" size={16} className="icon-inline" /> Getting your position…
+        </p>
+        <p class="demo-text">GPS is better outdoors. Your location stays on this device.</p>
+      {:else if userPosition}
+        {#if !demoPlaced}
+          <p class="demo-title">Add a reference point</p>
+          <p class="demo-text">
+            The flag is a reference point we have already set for you. Tap the ring on the
+            map and choose <strong>Use GPS</strong> to add another one.
+          </p>
+          {#if demoHint}
+            <p class="demo-text demo-text-warn">{demoHint}</p>
+          {/if}
+        {:else if demoStep === 'move'}
+          <p class="demo-title">That's you</p>
+          <p class="demo-text">
+            The dot is your location and moves when you do. The ring is GPS accuracy.
+            Try taking a few steps and see it in action.
+          </p>
+          {#if isDesktop}
+            <p class="demo-text demo-text-note">
+              <Icon name="lightbulb" size={14} className="icon-inline" />
+              On a computer, your location is approximate and may not move.
+            </p>
+          {/if}
+          <div class="demo-actions">
+            <button class="demo-btn demo-btn-primary" onclick={() => (demoStep = 'done')}>
+              Next
+            </button>
+          </div>
+        {:else if demoStep === 'done'}
+          <p class="demo-title">That's all you need</p>
+          <p class="demo-text">
+            If the position looks off, you can always add another point or fix a
+            previous one by tapping on it.
+          </p>
+          <div class="demo-actions">
+            <button class="demo-btn demo-btn-primary" onclick={() => (demoStep = 'info')}>
+              Next
+            </button>
+          </div>
+        {:else}
+          <p class="demo-title">You're all set</p>
+          <p class="demo-text">
+            You can keep playing with this map or add a real one. If you want more
+            information, <button class="demo-link" onclick={() => (guideOpen = true)}>{pointerVerbLower} here</button>.
+          </p>
+          <div class="demo-actions">
+            <button class="demo-btn demo-btn-primary" onclick={leaveDemo}>
+              Add a real map
+            </button>
+          </div>
+        {/if}
+        {#if demoGpsLost}
+          <p class="demo-text demo-text-warn">GPS signal lost — showing your last fix.</p>
+        {/if}
+      {:else}
+        <p class="demo-title">Can't show your position</p>
+        <p class="demo-text">
+          {gpsState === 'denied'
+            ? 'Location is off. Allow location for this site in your browser settings, then try again.'
+            : gpsState === 'timeout'
+              ? 'GPS timed out. Step outside for a better fix, then try again.'
+              : gpsState === 'unsupported'
+                ? 'This browser does not support location.'
+                : 'No GPS fix yet. Step outside for a better fix, then try again.'}
+        </p>
+        {#if isDesktop}
+          <p class="demo-text demo-text-note">
+            <Icon name="lightbulb" size={14} className="icon-inline" />
+            BYOM is made for mobile GPS. On a computer, your location is approximate and
+            may not move.
+          </p>
+        {/if}
+        <div class="demo-actions">
+          <button class="demo-btn demo-btn-primary" onclick={startUserPositionWatch}>Try again</button>
+          <button class="demo-btn" onclick={leaveDemo}>Quit</button>
+        </div>
+      {/if}
+    </div>
+  {/if}
+
+  {#if guideOpen}
+    <GuideOverlay onclose={() => (guideOpen = false)} />
+  {/if}
+
   {#if menuOpen}
     <div class="menu-backdrop" onclick={closeMenu} aria-hidden="true"></div>
   {/if}
@@ -1050,16 +1390,18 @@
           <span>Points ({referencePoints.length})</span>
         </button>
 
-        <button class="menu-item" onclick={() => runMenuAction(startRename)}>
-          <Icon name="tag" size={16} />
-          <span>Rename</span>
-        </button>
+        {#if !demo}
+          <button class="menu-item" onclick={() => runMenuAction(startRename)}>
+            <Icon name="tag" size={16} />
+            <span>Rename</span>
+          </button>
 
-        <button class="menu-item" onclick={() => runMenuAction(startColorChange)}>
-          <Icon name="palette" size={16} />
-          <span>Color</span>
-          <span class="menu-swatch" style="background: {overlayColor}" aria-hidden="true"></span>
-        </button>
+          <button class="menu-item" onclick={() => runMenuAction(startColorChange)}>
+            <Icon name="palette" size={16} />
+            <span>Color</span>
+            <span class="menu-swatch" style="background: {overlayColor}" aria-hidden="true"></span>
+          </button>
+        {/if}
 
         <button
           class="menu-item {showingGrid ? 'active' : ''}"
@@ -1069,26 +1411,28 @@
           <span>Grid</span>
         </button>
 
-        <button
-          class="menu-item {showingDebug ? 'active' : ''}"
-          onclick={() => runMenuAction(toggleDebug)}
-        >
-          <Icon name="bug" size={16} />
-          <span>Debug</span>
-        </button>
+        {#if !demo}
+          <button
+            class="menu-item {showingDebug ? 'active' : ''}"
+            onclick={() => runMenuAction(toggleDebug)}
+          >
+            <Icon name="bug" size={16} />
+            <span>Debug</span>
+          </button>
 
-        <button
-          class="menu-item"
-          onclick={() => runMenuAction(shareMap)}
-          disabled={sharing}
-        >
-          <Icon name="share" size={16} />
-          <span>Share map</span>
-        </button>
+          <button
+            class="menu-item"
+            onclick={() => runMenuAction(shareMap)}
+            disabled={sharing}
+          >
+            <Icon name="share" size={16} />
+            <span>Share map</span>
+          </button>
+        {/if}
 
         <div class="menu-divider"></div>
 
-        <button class="menu-item" onclick={() => runMenuAction(goBack)}>
+        <button class="menu-item" onclick={() => runMenuAction(demo ? leaveDemo : goBack)}>
           <Icon name="arrow-left" size={16} />
           <span>Exit</span>
         </button>
@@ -1123,7 +1467,7 @@
     </svg>
   </button>
 
-  {#if showingPoints && referencePoints.length > 0}
+  {#if !demo && showingPoints && referencePoints.length > 0}
     <div class="points-info">
       <div class="points-hint">
         <Icon name="lightbulb" size={14} className="icon-inline" /> {pointerVerb} a point to edit
@@ -1148,7 +1492,7 @@
       {/if}
     </div>
 
-  {:else if !showingPoints}
+  {:else if !demo && !showingPoints}
     {#if geoTransformError || needsMorePoints}
       <div class="points-info">
         {#if geoTransformError}
@@ -1401,18 +1745,20 @@
               <div class="method-title">Use GPS</div>
               <div class="method-desc">Use current device location</div>
             </button>
-            
-            <button class="method-btn" onclick={() => selectCoordinateMethod('manual')}>
-              <div class="method-icon"><Icon name="pencil" size={18} /></div>
-              <div class="method-title">Manual Entry</div>
-              <div class="method-desc">Type coordinates</div>
-            </button>
-            
-            <button class="method-btn" onclick={() => selectCoordinateMethod('map')}>
-              <div class="method-icon"><Icon name="map" size={18} /></div>
-              <div class="method-title">Select on Map</div>
-              <div class="method-desc">Choose from OSM map (online)</div>
-            </button>
+
+            {#if !demo || demoPlaced}
+              <button class="method-btn" onclick={() => selectCoordinateMethod('manual')}>
+                <div class="method-icon"><Icon name="pencil" size={18} /></div>
+                <div class="method-title">Manual Entry</div>
+                <div class="method-desc">Type coordinates</div>
+              </button>
+
+              <button class="method-btn" onclick={() => selectCoordinateMethod('map')}>
+                <div class="method-icon"><Icon name="map" size={18} /></div>
+                <div class="method-title">Select on Map</div>
+                <div class="method-desc">Choose from OSM map (online)</div>
+              </button>
+            {/if}
           </div>
         {:else if coordinateMethod === 'gps'}
           <div class="coordinate-input">
@@ -1436,9 +1782,11 @@
               <div class="error-message">{userPositionError}</div>
               <button class="btn btn-secondary" onclick={startUserPositionWatch}>Try Again</button>
             {/if}
-            <button class="btn btn-secondary" onclick={chooseDifferentMethod}>
-              Choose Different Method
-            </button>
+            {#if !demo || demoPlaced}
+              <button class="btn btn-secondary" onclick={chooseDifferentMethod}>
+                Choose Different Method
+              </button>
+            {/if}
           </div>
         {:else if coordinateMethod === 'manual'}
           <div class="coordinate-input">

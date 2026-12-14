@@ -569,3 +569,168 @@ canvas {
   border-radius: var(--radius-sm);
   overflow: hidden;
 }
+
+/* Introduction demo ------------------------------------------------------ */
+/* Tap target over the ring. A real button, so it is easy to hit and works
+   without pixel-perfect aiming; its screen position tracks the map. */
+.demo-ring-target {
+  position: absolute;
+  z-index: 6;
+  width: 4.5rem;
+  height: 4.5rem;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--accent);
+  touch-action: none;
+  transform: translate(-50%, -50%);
+}
+
+.demo-ring-target:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+
+/* The pulse is a separate ring so the "Tap here" label stays steady. */
+.demo-ring-target::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  animation: demo-ring-pulse 1.6s ease-out infinite;
+}
+
+.demo-ring-target-label {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  margin-top: 0.45rem;
+  padding: 0.25rem 0.55rem;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: var(--shadow);
+}
+
+@keyframes demo-ring-pulse {
+  0% {
+    opacity: 0.5;
+    transform: scale(0.9);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .demo-ring-target::after {
+    animation: none;
+  }
+}
+
+.demo-panel {
+  position: absolute;
+  left: 1rem;
+  right: 1rem;
+  bottom: calc(5.25rem + env(safe-area-inset-bottom, 0px));
+  z-index: 5;
+  max-width: 34rem;
+  margin: 0 auto;
+  padding: 0.95rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+
+.demo-title {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  line-height: 1.2;
+}
+
+.demo-text {
+  margin: 0.35rem 0 0;
+  font-size: 0.86rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.demo-text-warn {
+  color: var(--warning);
+}
+
+.demo-text-note {
+  margin-top: 0.6rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--line);
+}
+
+.demo-link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  cursor: pointer;
+}
+
+.demo-actions {
+  display: flex;
+  gap: 0.55rem;
+  margin-top: 0.75rem;
+}
+
+.demo-btn {
+  flex: 1;
+  padding: 0.62rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.demo-btn:hover {
+  border-color: var(--accent);
+}
+
+.demo-btn-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.demo-btn-primary:hover {
+  filter: brightness(1.06);
+}
+
+@media (max-width: 480px) {
+  .demo-panel {
+    left: 0.6rem;
+    right: 0.6rem;
+  }
+
+  .demo-actions {
+    flex-direction: column;
+  }
+}

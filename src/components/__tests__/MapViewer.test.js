@@ -1485,3 +1485,471 @@ describe("MapViewer sharing", () => {
     alertSpy.mockRestore();
   });
 });
+
+class DemoImage extends FakeImage {
+  constructor() {
+    super();
+    this.width = 1200;
+    this.height = 1200;
+  }
+}
+
+async function mountDemo({ awaitImage = true } = {}) {
+  vi.stubGlobal("Image", DemoImage);
+  const result = render(MapViewer, { props: { demo: true } });
+  if (awaitImage) await flushPromises();
+  return result;
+}
+
+function demoButton(name) {
+  return screen.getByRole("button", { name });
+}
+
+describe("MapViewer demo", () => {
+  beforeEach(() => {
+    window.location.hash = "";
+  });
+
+  async function startDemo() {
+    await mountDemo();
+    await flushPromises();
+    fireEvent.click(demoButton(/Next/));
+    await flushPromises();
+  }
+
+  async function giveFix(position = { latitude: 40, longitude: -74, accuracy: 10 }) {
+    globalThis.__geolocationTestUtil.emitWatchPosition(lastWatchId(), position);
+    await flushPromises();
+  }
+
+  async function savePendingPoint() {
+    fireEvent.click(await screen.findByRole("button", { name: /Use GPS/ }));
+    await screen.findByText(/Live GPS location/);
+    await flushPromises();
+    fireEvent.click(screen.getByText("Save Point"));
+    await flushPromises();
+  }
+
+  async function placeOnRing() {
+    fireEvent.click(screen.getByRole("button", { name: /Mark my position on the ring/ }));
+    await screen.findByText(/Add Reference Point/);
+    await savePendingPoint();
+  }
+
+  function dotCalls() {
+    return globalThis.__canvasTestUtil
+      .getCtxCalls()
+      .filter(([method, args]) => method === "arc" && args[2] === 6);
+  }
+
+  it("renders the intro, one known point and starts the watch", async () => {
+    await mountDemo();
+    await sleep(30);
+
+    await screen.findByText(/See your position on any picture/);
+    expect(screen.getByRole("button", { name: /Next/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Show my position/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Mark my position on the ring/ })).toBeNull();
+    // The watch starts with the intro, so the browser may already have a fix.
+    expect(globalThis.__geolocationTestUtil.getWatchers().size).toBe(1);
+    expect(getMap).not.toHaveBeenCalled();
+    expect(getReferencePoints).not.toHaveBeenCalled();
+
+    // The viewer's own menu is reused, but only its demo-safe items.
+    fireEvent.click(screen.getByRole("button", { name: /Open menu/ }));
+    expect(screen.getByText("Points (1)")).toBeTruthy();
+    expect(screen.getByText("Grid")).toBeTruthy();
+    expect(screen.getByText("Exit")).toBeTruthy();
+    expect(screen.queryByText("Rename")).toBeNull();
+    expect(screen.queryByText("Color")).toBeNull();
+    expect(screen.queryByText("Debug")).toBeNull();
+    expect(screen.queryByText("Share map")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Close menu/ }));
+
+    // The known flag stays hidden until the "Add a reference point" step.
+    const calls = globalThis.__canvasTestUtil.getCtxCalls();
+    expect(calls.some(([method]) => method === "quadraticCurveTo")).toBe(false);
+  });
+
+  it("suggests a phone when the demo runs on a desktop pointer", async () => {
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn(() => ({ matches: false }));
+    try {
+      await mountDemo();
+      await flushPromises();
+      await screen.findByText(/See your position on any picture/);
+      expect(screen.getByText(/made for mobile GPS/i)).toBeTruthy();
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
+  });
+
+  it("hides the desktop suggestion on a coarse pointer", async () => {
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn(() => ({ matches: true }));
+    try {
+      await mountDemo();
+      await flushPromises();
+      await screen.findByText(/See your position on any picture/);
+      expect(screen.queryByText(/made for mobile GPS/i)).toBeNull();
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
+  });
+
+  it("skips the waiting step when a fix arrives before the intro ends", async () => {
+    await mountDemo();
+    await flushPromises();
+    await screen.findByText(/See your position on any picture/);
+
+    await giveFix();
+    expect(screen.getByText(/See your position on any picture/)).toBeTruthy();
+
+    fireEvent.click(demoButton(/Next/));
+    await flushPromises();
+
+    await screen.findByText(/Add a reference point/);
+    expect(screen.queryByText(/Getting your position/)).toBeNull();
+    expect(screen.getByRole("button", { name: /Mark my position on the ring/ })).toBeTruthy();
+    // The known flag appears with the place step.
+    await sleep(30);
+    expect(globalThis.__canvasTestUtil.getCtxCalls().some(([method]) => method === "quadraticCurveTo")).toBe(true);
+    // One point has no georeference, so there is no dot yet.
+    expect(dotCalls().length).toBe(0);
+    expect(getMap).not.toHaveBeenCalled();
+    expect(addReferencePoint).not.toHaveBeenCalled();
+  });
+
+  it("shows the waiting step when Next is tapped before a fix", async () => {
+    await mountDemo();
+    await flushPromises();
+    fireEvent.click(demoButton(/Next/));
+    await flushPromises();
+
+    await screen.findByText(/Getting your position/);
+
+    await giveFix();
+    await screen.findByText(/Add a reference point/);
+  });
+
+  it("completes the fit through the real add-point dialog", async () => {
+    await startDemo();
+    await giveFix();
+
+    await screen.findByText(/Add a reference point/);
+    expect(screen.getByRole("button", { name: /Mark my position on the ring/ })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /Mark my position on the ring/ }));
+    await screen.findByText(/Add Reference Point/);
+    expect(screen.queryByText(/That's you/)).toBeNull();
+    // The first demo point only offers the GPS method; manual entry and the map
+    // picker would let the user set coordinates unrelated to their fix.
+    expect(screen.getByRole("button", { name: /Use GPS/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Manual Entry/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Select on Map/ })).toBeNull();
+
+    await savePendingPoint();
+
+    await screen.findByText(/Try taking a few steps/);
+    await sleep(30);
+    // The dot sits exactly on the ring, the point the user set.
+    expect(dotCalls().some(([, args]) =>
+      Math.abs(args[0] - 600) < 0.001 && Math.abs(args[1] - 600) < 0.001
+    )).toBe(true);
+    expect(addReferencePoint).not.toHaveBeenCalled();
+  });
+
+  it("keeps the initial whole-drawing fit when the fix arrives and the fit completes", async () => {
+    await mountDemo();
+    await flushPromises();
+    await sleep(30);
+    fireEvent.click(demoButton(/Next/));
+    await flushPromises();
+
+    const fit = Math.min(window.innerWidth / 1200, window.innerHeight / 1200) * 0.9;
+    const firstScale = () => {
+      const scale = globalThis.__canvasTestUtil
+        .getCtxCalls()
+        .find(([method]) => method === "scale");
+      return scale ? scale[1][0] : null;
+    };
+
+    globalThis.__canvasTestUtil.reset();
+    await giveFix();
+    await screen.findByText(/Add a reference point/);
+    await sleep(30);
+    assert.ok(Math.abs(firstScale() - fit) < 1e-9, "the fix must not zoom the demo");
+
+    globalThis.__canvasTestUtil.reset();
+    await placeOnRing();
+    await screen.findByText(/Try taking a few steps/);
+    await sleep(30);
+    assert.ok(Math.abs(firstScale() - fit) < 1e-9, "the fit must not zoom the demo");
+  });
+
+  it("places the point when the ring itself is tapped on the canvas", async () => {
+    await startDemo();
+    await giveFix();
+    await screen.findByText(/Add a reference point/);
+
+    clickCanvasAt(window.innerWidth / 2, window.innerHeight / 2);
+    await screen.findByText(/Add Reference Point/);
+    await savePendingPoint();
+
+    await screen.findByText(/Try taking a few steps/);
+  });
+
+  it("nudges instead of placing when the canvas is tapped away from the ring", async () => {
+    await startDemo();
+    await giveFix();
+    await screen.findByText(/Add a reference point/);
+
+    clickCanvasAt(250, 250);
+    await flushPromises();
+
+    await screen.findByText("Tap the ring on the map.");
+    expect(screen.queryByText(/Add Reference Point/)).toBeNull();
+    expect(screen.getByText(/Add a reference point/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Mark my position on the ring/ })).toBeTruthy();
+  });
+
+  it("cancels the pending point and returns to the ring", async () => {
+    await startDemo();
+    await giveFix();
+    await screen.findByText(/Add a reference point/);
+
+    fireEvent.click(screen.getByRole("button", { name: /Mark my position on the ring/ }));
+    await screen.findByText(/Add Reference Point/);
+    fireEvent.click(screen.getByText("Cancel"));
+    await flushPromises();
+
+    expect(screen.queryByText(/Add Reference Point/)).toBeNull();
+    expect(screen.getByText(/Add a reference point/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Mark my position on the ring/ })).toBeTruthy();
+    expect(screen.queryByText(/That's you/)).toBeNull();
+    expect(addReferencePoint).not.toHaveBeenCalled();
+  });
+
+  it("walks through the demo messages and opens the guide overlay", async () => {
+    await startDemo();
+    await giveFix();
+    await screen.findByText(/Add a reference point/);
+    expect(screen.queryByRole("button", { name: /Add a real map/ })).toBeNull();
+
+    await placeOnRing();
+    await screen.findByText(/Try taking a few steps/);
+    expect(screen.queryByRole("button", { name: /Add a real map/ })).toBeNull();
+
+    fireEvent.click(demoButton(/Next/));
+    await screen.findByText(/That's all you need/);
+    expect(screen.queryByRole("button", { name: /Add a real map/ })).toBeNull();
+
+    fireEvent.click(demoButton(/Next/));
+    await screen.findByText(/You can keep playing with this map/);
+    expect(screen.getByRole("button", { name: /Add a real map/ })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /here$/ }));
+    await screen.findByRole("dialog", { name: /Getting the best from BYOM/ });
+    expect(screen.getByText(/Two points: place, scale and rotate/)).toBeTruthy();
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    await flushPromises();
+    expect(screen.queryByRole("dialog", { name: /Getting the best from BYOM/ })).toBeNull();
+  });
+
+  it("does not advance on movement; Next moves to the done message", async () => {
+    await startDemo();
+    await giveFix();
+    await placeOnRing();
+    await screen.findByText(/Try taking a few steps/);
+
+    await giveFix({ latitude: 40.00002, longitude: -74, accuracy: 10 });
+    await screen.findByText(/Try taking a few steps/);
+    expect(screen.queryByText(/That's all you need/)).toBeNull();
+
+    fireEvent.click(demoButton(/Next/));
+    await screen.findByText(/That's all you need/);
+  });
+
+  it("uses the viewer's center-on-me button instead of a demo recenter", async () => {
+    await startDemo();
+    await giveFix();
+    await screen.findByText(/Add a reference point/);
+
+    const button = screen.getByRole("button", { name: /Center on me/ });
+    expect(button.disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: /Recenter/ })).toBeNull();
+
+    await placeOnRing();
+    await screen.findByText(/Try taking a few steps/);
+    expect(screen.getByRole("button", { name: /Center on me/ }).disabled).toBe(false);
+  });
+
+  it("uses the normal add and edit flow after the demo fit", async () => {
+    await startDemo();
+    await giveFix();
+    await placeOnRing();
+    await screen.findByText(/Try taking a few steps/);
+
+    // A tap away from the flags starts the viewer's normal add-point flow.
+    clickCanvasAt(250, 250);
+    await screen.findByText(/Add Reference Point/);
+    expect(screen.getByRole("button", { name: /Manual Entry/ })).toBeTruthy();
+    fireEvent.click(screen.getByText("Cancel"));
+    await flushPromises();
+
+    // A tap on a flag opens the viewer's normal edit dialog.
+    clickCanvasAt(window.innerWidth / 2, window.innerHeight / 2);
+    await screen.findByText(/Edit Point/);
+    fireEvent.click(screen.getByText("Cancel"));
+    await flushPromises();
+  });
+
+  it("adds a third point in memory after the demo fit", async () => {
+    await startDemo();
+    await giveFix();
+    await placeOnRing();
+    await screen.findByText(/Try taking a few steps/);
+
+    clickCanvasAt(250, 250);
+    await screen.findByText(/Add Reference Point/);
+    fireEvent.click(screen.getByRole("button", { name: /Manual Entry/ }));
+    await fireEvent.input(screen.getByLabelText(/Latitude/), { target: { value: "40.0005" } });
+    await fireEvent.input(screen.getByLabelText(/Longitude/), { target: { value: "-74.0005" } });
+    fireEvent.click(screen.getByText("Use These Coordinates"));
+    await flushPromises();
+    fireEvent.click(screen.getByText("Save Point"));
+    await flushPromises();
+
+    fireEvent.click(screen.getByRole("button", { name: /Open menu/ }));
+    expect(screen.getByText("Points (3)")).toBeTruthy();
+    expect(addReferencePoint).not.toHaveBeenCalled();
+  });
+
+  it("explains a denied permission, offers Quit and retries with a fresh watch", async () => {
+    await mountDemo();
+    await flushPromises();
+    fireEvent.click(demoButton(/Next/));
+    const firstId = lastWatchId();
+    globalThis.__geolocationTestUtil.emitWatchError(firstId, "denied", 1);
+    await flushPromises();
+
+    await screen.findByText(/Location is off/);
+    expect(screen.getByRole("button", { name: /Quit/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Add a real map/ })).toBeNull();
+
+    fireEvent.click(demoButton(/Try again/));
+    await flushPromises();
+
+    expect(lastWatchId()).not.toBe(firstId);
+  });
+
+  it("quits the demo from the error state", async () => {
+    window.location.hash = "#demo";
+    await mountDemo();
+    await flushPromises();
+    fireEvent.click(demoButton(/Next/));
+    globalThis.__geolocationTestUtil.emitWatchError(lastWatchId(), "denied", 1);
+    await flushPromises();
+    await screen.findByText(/Location is off/);
+
+    fireEvent.click(demoButton(/Quit/));
+    expect(window.location.hash).toBe("");
+  });
+
+  it("distinguishes timeout and unavailable errors", async () => {
+    await mountDemo();
+    await flushPromises();
+    fireEvent.click(demoButton(/Next/));
+    globalThis.__geolocationTestUtil.emitWatchError(lastWatchId(), "timeout", 3);
+    await flushPromises();
+    await screen.findByText(/GPS timed out/);
+
+    fireEvent.click(demoButton(/Try again/));
+    await flushPromises();
+    globalThis.__geolocationTestUtil.emitWatchError(lastWatchId(), "unavailable", 2);
+    await flushPromises();
+    await screen.findByText(/No GPS fix yet/);
+  });
+
+  it("keeps the last fix when the signal drops after the point is placed", async () => {
+    await startDemo();
+    const watchId = lastWatchId();
+    await giveFix();
+    await placeOnRing();
+    await screen.findByText(/Try taking a few steps/);
+
+    globalThis.__geolocationTestUtil.emitWatchError(watchId, "denied", 1);
+    await flushPromises();
+
+    await screen.findByText(/GPS signal lost/);
+    expect(screen.getByText(/Try taking a few steps/)).toBeTruthy();
+  });
+
+  it("reports an unsupported browser", async () => {
+    const geo = navigator.geolocation;
+    delete navigator.geolocation;
+
+    try {
+      await mountDemo();
+      await flushPromises();
+      fireEvent.click(demoButton(/Next/));
+      await screen.findByText(/This browser does not support location/);
+    } finally {
+      navigator.geolocation = geo;
+    }
+  });
+
+  it("does not make the demo's known flag look editable before the fit", async () => {
+    await mountDemo();
+    const canvas = document.querySelector("canvas");
+
+    fireEvent.mouseMove(canvas, { clientX: 200, clientY: 200 });
+    await sleep(30);
+
+    expect(canvas.style.cursor).not.toBe("pointer");
+  });
+
+  it("anchors the demo when the fix arrives before the drawing has loaded", async () => {
+    await mountDemo({ awaitImage: false });
+    await flushPromises();
+
+    fireEvent.click(demoButton(/Next/));
+    await giveFix();
+
+    await screen.findByText(/Add a reference point/);
+  });
+
+  it("keeps the demo view across a resize", async () => {
+    await startDemo();
+    await giveFix();
+    await placeOnRing();
+
+    window.dispatchEvent(new Event("resize"));
+    await flushPromises();
+
+    expect(screen.getByText(/Try taking a few steps/)).toBeTruthy();
+  });
+
+  it("leaves the demo from the final Add a real map button", async () => {
+    await startDemo();
+    await giveFix();
+    await placeOnRing();
+    fireEvent.click(demoButton(/Next/));
+    await screen.findByText(/That's all you need/);
+    fireEvent.click(demoButton(/Next/));
+    await screen.findByText(/You can keep playing with this map/);
+
+    fireEvent.click(demoButton(/Add a real map/));
+    expect(window.location.hash).toBe("");
+  });
+
+  it("leaves the demo for the map list from the menu", async () => {
+    window.location.hash = "#demo";
+    await mountDemo();
+
+    fireEvent.click(screen.getByRole("button", { name: /Open menu/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Exit" }));
+    expect(window.location.hash).toBe("");
+  });
+});

@@ -349,33 +349,64 @@ so it is obviously "a picture of any map", not a real place. Include a trail, a
 pond, a few trees, a shelter, a compass rose and a scale bar.
 
 **Georeference:** centred on the user's real fix, so they start in the middle.
-Two labelled reference points ("Known point 1/2") make the concept visible.
-Extent ~150–250 m; initial view ~50–80 m across so a 2 m step is visible. A
-breadcrumb trail and a distance readout make small movements obvious. Keep the
-accuracy ring.
+Seed one labelled known point, then ask the user to tap a ring at the centre to
+mark their own location. That second point carries their GPS position, so the
+demo performs a real two-point similarity fit and makes "two points are enough"
+tangible: the user marks a point and gives it real coordinates, the core
+workflow. The tap opens the real Add Reference Point dialog (GPS only), so the
+demo shows the same interaction as the app rather than placing the point on tap.
+Extent ~150 m; the demo opens fitted to the whole drawing and does not zoom in
+when the fix arrives, so the user can pan and zoom as they wish. The known flag
+sits up and to the right of the ring so the bottom panel cannot cover it. The dot
+moves with each fix and the accuracy ring stays; there is no breadcrumb trail or
+distance readout, because neither is in the main viewer. Keep the accuracy ring.
 
-**Location:** real only. No simulation. Ask contextually with a **Show my
-position** button; do not request location on load. One line of rationale:
-"Processed on your device; nothing is uploaded." Handle states explicitly:
+**Location:** real only. No simulation. Start the watch with the intro; the
+intro's **Next** skips the waiting step when a fix is already available. One line
+of rationale: "Processed on your device; nothing is uploaded." Handle states
+explicitly:
 
-- `prompt` — the CTA.
-- `waiting` — "Getting your position…" with a timeout and an outdoors hint.
-- `granted` — dot, accuracy ring, breadcrumb, distance, live indicator.
-- `denied` — browser/OS instructions and "Add a map anyway"; do not re-prompt in
-  a loop.
-- `unavailable` / `timeout` — retry and outdoors hint.
-- `unsupported` — plain message.
+- `prompt` — the intro and its **Next** button.
+- `waiting` — "Getting your position…" with a timeout and an outdoors hint; shown
+  only when **Next** is tapped before a fix.
+- `granted` — the place step ("tap the ring to mark where you are"), confirm in
+  the Add Reference Point dialog, then dot and accuracy ring. The move step
+  advances only on **Next**; walking does not advance it.
+- `denied` — browser/OS instructions, **Try again** and **Quit**; do not re-prompt
+  in a loop.
+- `unavailable` / `timeout` — retry, **Quit** and outdoors hint.
+- `unsupported` — plain message and **Quit**.
 
 Use the Permissions API where available and fall back to `PositionError.code`.
 
-**Flow:** drawing + two flags + **Show my position** → real dot → "walk a few
-metres" → **Add a map you have**.
+**Flow:** drawing + the watch started with the intro → **Next** (skips waiting
+when a fix is ready) → real fix → the place step shows the one known flag and the
+ring → "the flag is a reference point; tap the ring and choose Use GPS" → Add
+Reference Point dialog → **Use GPS** → **Save Point** → real dot → "the dot moves
+when you do" → **Next** → "that's all you need; add another point or fix one by
+tapping it" → **Next** → "keep playing or add a real map", with **Add a real map**
+and a button that opens the guide overlay. The known flag stays hidden until the
+place step. On a computer the panel notes that BYOM is made for mobile GPS and
+that the location is often approximate and does not move.
+
+**One panel:** the old top banner and its Skip button are gone; the bottom panel
+is the only demo chrome and advances the sequence. After the fit, tapping the map
+or a flag uses the viewer's normal add/edit flow in memory. The error state offers
+**Try again** and **Quit**. The viewer's normal center-on-me button is reused, not
+a demo recenter.
+
+**Guide overlay:** the last message opens a modal overlay, not a route. It is
+scrollable, covers almost the whole screen and closes from its button, Escape or a
+backdrop click. It explains what 2, 3 and 4+ points fit, how to place points well,
+what the folded and near-collinear warnings mean, and that data stays on the
+device. The landing page's fixed **?** button opens the same overlay, with a
+"short tutorial" link to `#demo` above the guide.
 
 **Lean implementation:** one drawing asset; reuse the existing viewer,
 georeference and position watch; no new dependency, no separate rendering path,
-no simulation mode. A `#demo` route and a small permission-state model are the
-only new code. Do not write to IndexedDB unless the user chooses "Save a copy".
-Respect `prefers-reduced-motion`.
+no simulation mode. A `#demo` route, the guide overlay and a small
+permission-state model are the only new code. Do not write to IndexedDB unless
+the user chooses "Save a copy". Respect `prefers-reduced-motion`.
 
 **Measurement:** qualitative only — watch five people use it. No instrumentation.
 
