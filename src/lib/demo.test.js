@@ -75,6 +75,10 @@ describe('createDemoUserPoint', () => {
       accuracy: null,
     });
   });
+
+  it('carries the fix accuracy when one is supplied', () => {
+    expect(createDemoUserPoint(45, 7, 8).accuracy).toBe(8);
+  });
 });
 
 describe('isOnDemoRing', () => {

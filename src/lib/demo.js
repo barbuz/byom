@@ -62,16 +62,17 @@ export function createDemoKnownPoint(lat, lon, extentMeters = DEMO_EXTENT_M) {
  * real fix, so the fitted map puts their dot exactly on the ring.
  * @param {number} lat
  * @param {number} lon
+ * @param {number|null} [accuracy] - The fix's accuracy in metres
  * @returns {Object} One reference point in stored shape
  */
-export function createDemoUserPoint(lat, lon) {
+export function createDemoUserPoint(lat, lon, accuracy = null) {
   return {
     id: 'demo-you',
     u: DEMO_RING_FRACTION.u,
     v: DEMO_RING_FRACTION.v,
     lon,
     lat,
-    accuracy: null,
+    accuracy,
   };
 }
 

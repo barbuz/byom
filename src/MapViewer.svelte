@@ -460,19 +460,32 @@
   }
 
   /**
-   * The demo's only editable action: mark the user's own location by tapping
-   * the ring at the drawing's centre. The point snaps to the ring rather than
-   * the raw tap, so the two-point fit always has the intended scale.
+   * Start the demo's reference point the same way the viewer does: place a
+   * pending point, then let the user confirm its real-world coordinates in the
+   * Add Reference Point dialog. The point snaps to the ring rather than the raw
+   * tap, so the two-point fit always has the intended scale.
    */
+  function startDemoPoint() {
+    if (!userPosition || demoPlaced || showingCoordinateSelection) return;
+
+    pendingReferencePoint = {
+      u: DEMO_RING_FRACTION.u,
+      v: DEMO_RING_FRACTION.v,
+    };
+    demoHint = '';
+    scheduleRender();
+    showCoordinateSelection();
+  }
+
   function handleDemoTap(screenX, screenY) {
-    if (!userPosition || demoPlaced) return;
+    if (!userPosition || demoPlaced || showingCoordinateSelection) return;
 
     const imageCoords = screenToImage(screenX, screenY, transform, imageWidth, imageHeight);
     if (!imageCoords) return;
 
     const { u, v } = pixelsToUV(imageCoords.x, imageCoords.y);
     if (isOnDemoRing(u, v)) {
-      placeDemoUserPoint(userPosition);
+      startDemoPoint();
     } else {
       demoHint = 'Tap the ring at the centre of the drawing.';
       scheduleRender();
@@ -927,23 +940,32 @@
   /**
    * Complete the demo's two-point fit. Both points are rebuilt from the same
    * fix so the known point and the user's point always describe one moment.
+   * @param {number} lat
+   * @param {number} lon
+   * @param {number|null} accuracy
+   * @param {{ recenter?: boolean }} [options]
+   */
+  function applyDemoFit(lat, lon, accuracy, { recenter = false } = {}) {
+    referencePoints = [
+      createDemoKnownPoint(lat, lon, DEMO_EXTENT_M),
+      createDemoUserPoint(lat, lon, accuracy),
+    ];
+    demoPlaced = true;
+    demoHint = '';
+    updateGeoTransform();
+    breadcrumb = [{ latitude: lat, longitude: lon }];
+    distanceWalked = 0;
+    if (recenter) applyDemoView();
+    scheduleRender();
+  }
+
+  /**
    * @param {Object} position - Geolocation position
    * @param {{ recenter?: boolean }} [options]
    */
   function placeDemoUserPoint(position, { recenter = false } = {}) {
     if (!position) return;
-
-    referencePoints = [
-      createDemoKnownPoint(position.latitude, position.longitude, DEMO_EXTENT_M),
-      createDemoUserPoint(position.latitude, position.longitude),
-    ];
-    demoPlaced = true;
-    demoHint = '';
-    updateGeoTransform();
-    breadcrumb = [{ latitude: position.latitude, longitude: position.longitude }];
-    distanceWalked = 0;
-    if (recenter) applyDemoView();
-    scheduleRender();
+    applyDemoFit(position.latitude, position.longitude, position.accuracy, { recenter });
   }
 
   function updateBreadcrumb(position) {
@@ -1124,6 +1146,14 @@
       return;
     }
 
+    if (demo) {
+      // The demo keeps the fit in memory: rebuild both points from the fix the
+      // user just confirmed, then hand off to the walk step.
+      hideCoordinateSelection();
+      applyDemoFit(lat, lon, accuracy, { recenter: true });
+      return;
+    }
+
     try {
       const { addReferencePoint } = await import('./lib/db.js');
       await addReferencePoint({
@@ -1178,7 +1208,7 @@
   // Where the demo's ring sits on screen, for its tap target. Null until a fix
   // exists (there is nothing to mark yet) and after the point is placed.
   let demoRingScreen = $derived.by(() => {
-    if (!demo || demoPlaced || !userPosition || !imageWidth || !imageHeight) return null;
+    if (!demo || demoPlaced || showingCoordinateSelection || !userPosition || !imageWidth || !imageHeight) return null;
     const divisor = imageDivisor(imageWidth, imageHeight);
     return imageToScreen(
       DEMO_RING_FRACTION.u * divisor,
@@ -1221,7 +1251,7 @@
       <button
         class="demo-ring-target"
         style="left: {demoRingScreen.x}px; top: {demoRingScreen.y}px;"
-        onclick={() => placeDemoUserPoint(userPosition)}
+        onclick={startDemoPoint}
         aria-label="Mark my position on the ring"
       >
         <span class="demo-ring-target-label">Tap here</span>
@@ -1257,8 +1287,8 @@
       {:else if userPosition && !demoPlaced}
         <p class="demo-title">Mark where you are</p>
         <p class="demo-text">
-          The flag is one known point. Tap the ring at the centre, and we'll attach
-          your GPS position to it. Two points are enough.
+          The flag is one known point. Tap the ring at the centre, then save your
+          position. Two points are enough.
         </p>
         {#if gpsState !== 'granted'}
           <p class="demo-text demo-text-warn">GPS signal lost — using your last fix.</p>
@@ -1684,18 +1714,20 @@
               <div class="method-title">Use GPS</div>
               <div class="method-desc">Use current device location</div>
             </button>
-            
-            <button class="method-btn" onclick={() => selectCoordinateMethod('manual')}>
-              <div class="method-icon"><Icon name="pencil" size={18} /></div>
-              <div class="method-title">Manual Entry</div>
-              <div class="method-desc">Type coordinates</div>
-            </button>
-            
-            <button class="method-btn" onclick={() => selectCoordinateMethod('map')}>
-              <div class="method-icon"><Icon name="map" size={18} /></div>
-              <div class="method-title">Select on Map</div>
-              <div class="method-desc">Choose from OSM map (online)</div>
-            </button>
+
+            {#if !demo}
+              <button class="method-btn" onclick={() => selectCoordinateMethod('manual')}>
+                <div class="method-icon"><Icon name="pencil" size={18} /></div>
+                <div class="method-title">Manual Entry</div>
+                <div class="method-desc">Type coordinates</div>
+              </button>
+
+              <button class="method-btn" onclick={() => selectCoordinateMethod('map')}>
+                <div class="method-icon"><Icon name="map" size={18} /></div>
+                <div class="method-title">Select on Map</div>
+                <div class="method-desc">Choose from OSM map (online)</div>
+              </button>
+            {/if}
           </div>
         {:else if coordinateMethod === 'gps'}
           <div class="coordinate-input">
@@ -1719,9 +1751,11 @@
               <div class="error-message">{userPositionError}</div>
               <button class="btn btn-secondary" onclick={startUserPositionWatch}>Try Again</button>
             {/if}
-            <button class="btn btn-secondary" onclick={chooseDifferentMethod}>
-              Choose Different Method
-            </button>
+            {#if !demo}
+              <button class="btn btn-secondary" onclick={chooseDifferentMethod}>
+                Choose Different Method
+              </button>
+            {/if}
           </div>
         {:else if coordinateMethod === 'manual'}
           <div class="coordinate-input">

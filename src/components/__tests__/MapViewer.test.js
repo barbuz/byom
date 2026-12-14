@@ -1521,9 +1521,18 @@ describe("MapViewer demo", () => {
     await flushPromises();
   }
 
+  async function savePendingPoint() {
+    fireEvent.click(await screen.findByRole("button", { name: /Use GPS/ }));
+    await screen.findByText(/Live GPS location/);
+    await flushPromises();
+    fireEvent.click(screen.getByText("Save Point"));
+    await flushPromises();
+  }
+
   async function placeOnRing() {
     fireEvent.click(screen.getByRole("button", { name: /Mark my position on the ring/ }));
-    await flushPromises();
+    await screen.findByText(/Add Reference Point/);
+    await savePendingPoint();
   }
 
   function dotCalls() {
@@ -1575,7 +1584,18 @@ describe("MapViewer demo", () => {
     expect(getMap).not.toHaveBeenCalled();
     expect(addReferencePoint).not.toHaveBeenCalled();
 
-    await placeOnRing();
+    // The ring starts the viewer's real add-point flow: a pending point and the
+    // Add Reference Point dialog, not an instant placement.
+    fireEvent.click(screen.getByRole("button", { name: /Mark my position on the ring/ }));
+    await screen.findByText(/Add Reference Point/);
+    expect(screen.queryByText(/That's you/)).toBeNull();
+    // The demo only offers the GPS method; manual entry and the map picker would
+    // let the user set coordinates unrelated to their fix.
+    expect(screen.getByRole("button", { name: /Use GPS/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Manual Entry/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Select on Map/ })).toBeNull();
+
+    await savePendingPoint();
 
     await screen.findByText(/That's you\. Walk a few metres/);
     await sleep(30);
@@ -1593,7 +1613,8 @@ describe("MapViewer demo", () => {
     await screen.findByText(/Mark where you are/);
 
     clickCanvasAt(window.innerWidth / 2, window.innerHeight / 2);
-    await flushPromises();
+    await screen.findByText(/Add Reference Point/);
+    await savePendingPoint();
 
     await screen.findByText(/That's you\. Walk a few metres/);
   });
@@ -1607,8 +1628,26 @@ describe("MapViewer demo", () => {
     await flushPromises();
 
     await screen.findByText(/Tap the ring at the centre of the drawing/);
+    expect(screen.queryByText(/Add Reference Point/)).toBeNull();
     expect(screen.getByText(/Mark where you are/)).toBeTruthy();
     expect(screen.getByRole("button", { name: /Mark my position on the ring/ })).toBeTruthy();
+  });
+
+  it("cancels the pending point and returns to the ring", async () => {
+    await startDemo();
+    await giveFix();
+    await screen.findByText(/Mark where you are/);
+
+    fireEvent.click(screen.getByRole("button", { name: /Mark my position on the ring/ }));
+    await screen.findByText(/Add Reference Point/);
+    fireEvent.click(screen.getByText("Cancel"));
+    await flushPromises();
+
+    expect(screen.queryByText(/Add Reference Point/)).toBeNull();
+    expect(screen.getByText(/Mark where you are/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Mark my position on the ring/ })).toBeTruthy();
+    expect(screen.queryByText(/That's you/)).toBeNull();
+    expect(addReferencePoint).not.toHaveBeenCalled();
   });
 
   it("records the walked distance and resets it on Recenter", async () => {
