@@ -2,12 +2,16 @@ import { describe, it, expect } from 'vitest';
 import {
   DEMO_EXTENT_M,
   DEMO_IMAGE_SIZE,
+  DEMO_KNOWN_FRACTION,
+  DEMO_RING_FRACTION,
+  createDemoKnownPoint,
   createDemoMapUrl,
-  createDemoReferencePoints,
+  createDemoUserPoint,
   demoMapSvg,
   demoTransformForView,
   demoViewMeters,
   formatDemoDistance,
+  isOnDemoRing,
 } from './demo.js';
 import { createGeoreference, uvToGeo } from './transforms.js';
 
@@ -19,41 +23,71 @@ describe('demoViewMeters', () => {
   });
 });
 
-describe('createDemoReferencePoints', () => {
-  it('places the user at the centre of the drawing', () => {
+describe('createDemoKnownPoint', () => {
+  it('anchors the known point so the ring is the user\'s fix', () => {
     const lat = 45.123456;
     const lon = 7.654321;
-    const points = createDemoReferencePoints(lat, lon);
+    const points = [createDemoKnownPoint(lat, lon), createDemoUserPoint(lat, lon)];
     const geo = createGeoreference(points);
-    const centre = uvToGeo(0.5, 0.5, geo);
+    const centre = uvToGeo(DEMO_RING_FRACTION.u, DEMO_RING_FRACTION.v, geo);
 
     expect(centre.lat).toBeCloseTo(lat, 6);
     expect(centre.lon).toBeCloseTo(lon, 6);
   });
 
-  it('keeps the reference points on their image fractions and on opposite sides', () => {
-    const points = createDemoReferencePoints(45, 7);
-    expect(points).toHaveLength(2);
-    expect(points.map(({ u, v }) => ({ u, v }))).toEqual([
-      { u: 0.4, v: 0.65 },
-      { u: 0.6, v: 0.35 },
-    ]);
-    // Point 1 is south-west of the centre, point 2 north-east.
-    expect(points[0].lat).toBeLessThan(45);
-    expect(points[0].lon).toBeLessThan(7);
-    expect(points[1].lat).toBeGreaterThan(45);
-    expect(points[1].lon).toBeGreaterThan(7);
-    expect(points[0].accuracy).toBeNull();
+  it('keeps the known point on its image fraction, south-west of the ring', () => {
+    const point = createDemoKnownPoint(45, 7);
+    expect(point).toMatchObject({
+      id: 'demo-known',
+      u: DEMO_KNOWN_FRACTION.u,
+      v: DEMO_KNOWN_FRACTION.v,
+      accuracy: null,
+    });
+    // The known point is south-west of the user's fix.
+    expect(point.lat).toBeLessThan(45);
+    expect(point.lon).toBeLessThan(7);
   });
 
   it('respects a custom ground extent', () => {
-    const wide = createDemoReferencePoints(0, 0, 300);
-    const narrow = createDemoReferencePoints(0, 0, 100);
-    const wideGeo = createGeoreference(wide);
-    const narrowGeo = createGeoreference(narrow);
-    const wideEast = uvToGeo(1, 0.5, wideGeo).lon - uvToGeo(0.5, 0.5, wideGeo).lon;
-    const narrowEast = uvToGeo(1, 0.5, narrowGeo).lon - uvToGeo(0.5, 0.5, narrowGeo).lon;
+    const wide = createGeoreference([
+      createDemoKnownPoint(0, 0, 300),
+      createDemoUserPoint(0, 0),
+    ]);
+    const narrow = createGeoreference([
+      createDemoKnownPoint(0, 0, 100),
+      createDemoUserPoint(0, 0),
+    ]);
+    const wideEast = uvToGeo(1, 0.5, wide).lon - uvToGeo(0.5, 0.5, wide).lon;
+    const narrowEast = uvToGeo(1, 0.5, narrow).lon - uvToGeo(0.5, 0.5, narrow).lon;
     expect(wideEast).toBeGreaterThan(narrowEast * 2.5);
+  });
+});
+
+describe('createDemoUserPoint', () => {
+  it('puts the user\'s fix on the ring', () => {
+    const point = createDemoUserPoint(45, 7);
+    expect(point).toMatchObject({
+      id: 'demo-you',
+      u: DEMO_RING_FRACTION.u,
+      v: DEMO_RING_FRACTION.v,
+      lon: 7,
+      lat: 45,
+      accuracy: null,
+    });
+  });
+});
+
+describe('isOnDemoRing', () => {
+  it('accepts the ring and a generous tolerance around it', () => {
+    expect(isOnDemoRing(0.5, 0.5)).toBe(true);
+    expect(isOnDemoRing(0.54, 0.5)).toBe(true);
+  });
+
+  it('rejects taps elsewhere and non-finite input', () => {
+    expect(isOnDemoRing(0.4, 0.65)).toBe(false);
+    expect(isOnDemoRing(0.8, 0.2)).toBe(false);
+    expect(isOnDemoRing(Number.NaN, 0.5)).toBe(false);
+    expect(isOnDemoRing(0.5, Infinity)).toBe(false);
   });
 });
 

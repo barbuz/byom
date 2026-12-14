@@ -575,8 +575,9 @@ canvas {
   position: absolute;
   top: 1rem;
   left: 1rem;
-  right: 1rem;
-  z-index: 20;
+  /* Leave room for the viewer's menu button at the top-right. */
+  right: 4.5rem;
+  z-index: 5;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -623,12 +624,78 @@ canvas {
   color: var(--accent);
 }
 
+/* Tap target over the ring. A real button, so it is easy to hit and works
+   without pixel-perfect aiming; its screen position tracks the map. */
+.demo-ring-target {
+  position: absolute;
+  z-index: 6;
+  width: 4.5rem;
+  height: 4.5rem;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--accent);
+  touch-action: none;
+  transform: translate(-50%, -50%);
+}
+
+.demo-ring-target:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+
+/* The pulse is a separate ring so the "Tap here" label stays steady. */
+.demo-ring-target::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  animation: demo-ring-pulse 1.6s ease-out infinite;
+}
+
+.demo-ring-target-label {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  margin-top: 0.45rem;
+  padding: 0.25rem 0.55rem;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: var(--shadow);
+}
+
+@keyframes demo-ring-pulse {
+  0% {
+    opacity: 0.5;
+    transform: scale(0.9);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .demo-ring-target::after {
+    animation: none;
+  }
+}
+
 .demo-panel {
   position: absolute;
   left: 1rem;
   right: 1rem;
   bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
-  z-index: 20;
+  z-index: 5;
   max-width: 34rem;
   margin: 0 auto;
   padding: 0.95rem 1rem;
@@ -703,7 +770,7 @@ canvas {
   .demo-banner {
     top: 0.6rem;
     left: 0.6rem;
-    right: 0.6rem;
+    right: 4.4rem;
   }
 
   .demo-panel {

@@ -1510,69 +1510,113 @@ describe("MapViewer demo", () => {
     window.location.hash = "";
   });
 
-  it("renders a drawing with two flags, without reading the database or asking for location", async () => {
+  async function startDemo() {
+    await mountDemo();
+    fireEvent.click(demoButton(/Show my position/));
+    await flushPromises();
+  }
+
+  async function giveFix(position = { latitude: 40, longitude: -74, accuracy: 10 }) {
+    globalThis.__geolocationTestUtil.emitWatchPosition(lastWatchId(), position);
+    await flushPromises();
+  }
+
+  async function placeOnRing() {
+    fireEvent.click(screen.getByRole("button", { name: /Mark my position on the ring/ }));
+    await flushPromises();
+  }
+
+  function dotCalls() {
+    return globalThis.__canvasTestUtil
+      .getCtxCalls()
+      .filter(([method, args]) => method === "arc" && args[2] === 6);
+  }
+
+  it("renders one known point, the app menu and no location request", async () => {
     await mountDemo();
     await sleep(30);
 
     await screen.findByText(/See your position on any picture/);
     expect(screen.getByRole("button", { name: /Show my position/ })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Open menu/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Mark my position on the ring/ })).toBeNull();
     expect(getMap).not.toHaveBeenCalled();
     expect(getReferencePoints).not.toHaveBeenCalled();
     expect(globalThis.__geolocationTestUtil.getWatchers().size).toBe(0);
 
-    // The two flags are drawn with the shared flag geometry.
+    // The viewer's own menu is reused, but only its demo-safe items.
+    fireEvent.click(screen.getByRole("button", { name: /Open menu/ }));
+    expect(screen.getByText("Points (1)")).toBeTruthy();
+    expect(screen.getByText("Grid")).toBeTruthy();
+    expect(screen.getByText("Exit")).toBeTruthy();
+    expect(screen.queryByText("Rename")).toBeNull();
+    expect(screen.queryByText("Color")).toBeNull();
+    expect(screen.queryByText("Debug")).toBeNull();
+    expect(screen.queryByText("Share map")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Close menu/ }));
+
+    // The known flag is drawn with the shared flag geometry.
     const calls = globalThis.__canvasTestUtil.getCtxCalls();
     expect(calls.some(([method]) => method === "quadraticCurveTo")).toBe(true);
   });
 
-  it("asks for location only on the button and centres the real fix on the drawing", async () => {
+  it("asks for location only on the button, then completes the fit from the ring", async () => {
     await mountDemo();
 
     fireEvent.click(demoButton(/Show my position/));
     await screen.findByText(/Getting your position/);
     expect(globalThis.__geolocationTestUtil.getWatchers().size).toBe(1);
 
-    globalThis.__geolocationTestUtil.emitWatchPosition(lastWatchId(), {
-      latitude: 40,
-      longitude: -74,
-      accuracy: 10,
-    });
-    await flushPromises();
+    await giveFix();
 
-    await screen.findByText(/Walk a few metres/);
-    await sleep(30);
-    expect(screen.getByText("0 m")).toBeTruthy();
+    await screen.findByText(/Mark where you are/);
+    expect(screen.getByRole("button", { name: /Mark my position on the ring/ })).toBeTruthy();
+    // One point has no georeference, so there is no dot yet.
+    expect(dotCalls().length).toBe(0);
     expect(getMap).not.toHaveBeenCalled();
     expect(addReferencePoint).not.toHaveBeenCalled();
 
-    // The user dot is at the centre of the 1200-unit drawing. The 6 px arc is
-    // the marker itself; the accuracy ring has a different radius.
-    const dot = globalThis.__canvasTestUtil
-      .getCtxCalls()
-      .filter(([method, args]) => method === "arc" && args[2] === 6);
-    expect(dot.some(([, args]) => Math.abs(args[0] - 600) < 0.001 && Math.abs(args[1] - 600) < 0.001))
-      .toBe(true);
+    await placeOnRing();
+
+    await screen.findByText(/That's you\. Walk a few metres/);
+    await sleep(30);
+    expect(screen.getByText("0 m")).toBeTruthy();
+    // The dot sits exactly on the ring, the point the user set.
+    expect(dotCalls().some(([, args]) =>
+      Math.abs(args[0] - 600) < 0.001 && Math.abs(args[1] - 600) < 0.001
+    )).toBe(true);
+    expect(addReferencePoint).not.toHaveBeenCalled();
+  });
+
+  it("places the point when the ring itself is tapped on the canvas", async () => {
+    await startDemo();
+    await giveFix();
+    await screen.findByText(/Mark where you are/);
+
+    clickCanvasAt(window.innerWidth / 2, window.innerHeight / 2);
+    await flushPromises();
+
+    await screen.findByText(/That's you\. Walk a few metres/);
+  });
+
+  it("nudges instead of placing when the canvas is tapped away from the ring", async () => {
+    await startDemo();
+    await giveFix();
+    await screen.findByText(/Mark where you are/);
+
+    clickCanvasAt(50, 50);
+    await flushPromises();
+
+    await screen.findByText(/Tap the ring at the centre of the drawing/);
+    expect(screen.getByText(/Mark where you are/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Mark my position on the ring/ })).toBeTruthy();
   });
 
   it("records the walked distance and resets it on Recenter", async () => {
-    await mountDemo();
+    await startDemo();
+    await giveFix();
+    await placeOnRing();
 
-    fireEvent.click(demoButton(/Show my position/));
-    const watchId = lastWatchId();
-    globalThis.__geolocationTestUtil.emitWatchPosition(watchId, {
-      latitude: 40,
-      longitude: -74,
-      accuracy: 10,
-    });
-    await flushPromises();
-
-    globalThis.__geolocationTestUtil.emitWatchPosition(watchId, {
-      latitude: 40.00002,
-      longitude: -74,
-      accuracy: 10,
-    });
-    await flushPromises();
+    await giveFix({ latitude: 40.00002, longitude: -74, accuracy: 10 });
     await screen.findByText("2.2 m");
 
     fireEvent.click(demoButton(/Recenter/));
@@ -1610,18 +1654,12 @@ describe("MapViewer demo", () => {
     await screen.findByText(/No GPS fix yet/);
   });
 
-  it("keeps the last fix when the signal drops after a fix", async () => {
-    await mountDemo();
-
-    fireEvent.click(demoButton(/Show my position/));
+  it("keeps the last fix when the signal drops after the point is placed", async () => {
+    await startDemo();
     const watchId = lastWatchId();
-    globalThis.__geolocationTestUtil.emitWatchPosition(watchId, {
-      latitude: 40,
-      longitude: -74,
-      accuracy: 10,
-    });
-    await flushPromises();
-    await screen.findByText(/Walk a few metres/);
+    await giveFix();
+    await placeOnRing();
+    await screen.findByText(/That's you\. Walk a few metres/);
 
     globalThis.__geolocationTestUtil.emitWatchError(watchId, "denied", 1);
     await flushPromises();
@@ -1643,22 +1681,11 @@ describe("MapViewer demo", () => {
     }
   });
 
-  it("does not add a point when the demo canvas is tapped", async () => {
-    await mountDemo();
-
-    clickCanvasAt(600, 600);
-    await sleep(120);
-
-    expect(screen.queryByRole("button", { name: /Use GPS/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Manual Entry/ })).toBeNull();
-  });
-
-  it("does not make the demo's fixed flags look editable", async () => {
+  it("does not make the demo's known flag look editable", async () => {
     await mountDemo();
     const canvas = document.querySelector("canvas");
 
-    // Hover the first flag in the initial fit view.
-    fireEvent.mouseMove(canvas, { clientX: 443, clientY: 488 });
+    fireEvent.mouseMove(canvas, { clientX: 200, clientY: 200 });
     await sleep(30);
 
     expect(canvas.style.cursor).not.toBe("pointer");
@@ -1668,38 +1695,36 @@ describe("MapViewer demo", () => {
     await mountDemo({ awaitImage: false });
 
     fireEvent.click(demoButton(/Show my position/));
-    globalThis.__geolocationTestUtil.emitWatchPosition(lastWatchId(), {
-      latitude: 40,
-      longitude: -74,
-      accuracy: 10,
-    });
-    await flushPromises();
+    await giveFix();
 
-    await screen.findByText(/Walk a few metres/);
+    await screen.findByText(/Mark where you are/);
   });
 
   it("keeps the demo view across a resize", async () => {
-    await mountDemo();
-
-    fireEvent.click(demoButton(/Show my position/));
-    globalThis.__geolocationTestUtil.emitWatchPosition(lastWatchId(), {
-      latitude: 40,
-      longitude: -74,
-      accuracy: 10,
-    });
-    await flushPromises();
+    await startDemo();
+    await giveFix();
+    await placeOnRing();
 
     window.dispatchEvent(new Event("resize"));
     await flushPromises();
 
-    expect(screen.getByText(/Walk a few metres/)).toBeTruthy();
+    expect(screen.getByText(/That's you\. Walk a few metres/)).toBeTruthy();
   });
 
-  it("leaves the demo for the map list", async () => {
+  it("leaves the demo for the map list from Skip", async () => {
     window.location.hash = "#demo";
     await mountDemo();
 
     fireEvent.click(demoButton("Skip"));
+    expect(window.location.hash).toBe("");
+  });
+
+  it("leaves the demo for the map list from the menu", async () => {
+    window.location.hash = "#demo";
+    await mountDemo();
+
+    fireEvent.click(screen.getByRole("button", { name: /Open menu/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Exit" }));
     expect(window.location.hash).toBe("");
   });
 });

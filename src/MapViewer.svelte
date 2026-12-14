@@ -1,7 +1,7 @@
 <script>
   import { getMap, getReferencePoints, renameMap, setMapOverlayColor } from './lib/db.js';
   import { createGeoreference, geoToUV, imageDivisor } from './lib/transforms.js';
-  import { screenToImage, getPointAtScreen, pinchZoomTransform, centerOnImagePoint, projectToImageBorder } from './lib/viewport.js';
+  import { screenToImage, imageToScreen, getPointAtScreen, pinchZoomTransform, centerOnImagePoint, projectToImageBorder } from './lib/viewport.js';
   import { buildGraticule } from './lib/grid.js';
   import { drawBreadcrumb, drawGraticule, drawPendingPoint, drawReferencePoints } from './lib/draw.js';
   import { buildMapArchive, suggestedArchiveName, ARCHIVE_MIME } from './lib/mapArchive.js';
@@ -10,11 +10,14 @@
   import { positionDistanceMeters } from './lib/mapMatch.js';
   import {
     DEMO_EXTENT_M,
+    DEMO_RING_FRACTION,
+    createDemoKnownPoint,
     createDemoMapUrl,
-    createDemoReferencePoints,
+    createDemoUserPoint,
     demoTransformForView,
     demoViewMeters,
     formatDemoDistance,
+    isOnDemoRing,
   } from './lib/demo.js';
   import UserPositionMarker from './components/UserPositionMarker.svelte';
   import MapNameDialog from './components/MapNameDialog.svelte';
@@ -93,6 +96,10 @@
   // reference points live in memory for the life of the route.
   let gpsState = $state('idle'); // idle | waiting | granted | denied | unavailable | timeout | unsupported
   let demoAnchored = $state(false);
+  // The user completes the two-point fit by tapping the ring; until then the
+  // demo holds only the one known point and no georeference.
+  let demoPlaced = $state(false);
+  let demoHint = $state('');
   let breadcrumb = $state([]);
   let distanceWalked = $state(0);
   let selectedLon = $state(null);
@@ -185,9 +192,12 @@
     map = { id: 'demo', name: 'Demo map', overlayColor: DEFAULT_OVERLAY_COLOR };
     imageUrl = createDemoMapUrl();
     overlayColor = DEFAULT_OVERLAY_COLOR;
-    // Placeholder points keep the two flags visible before the first fix. They
-    // are re-anchored to the user's real position when that fix arrives.
-    referencePoints = createDemoReferencePoints(0, 0, DEMO_EXTENT_M);
+    // One known point is visible before the first fix. Its ground coordinate is
+    // re-anchored to the user's real position when that fix arrives, and the
+    // user completes the fit by marking their own location on the ring.
+    referencePoints = [createDemoKnownPoint(0, 0, DEMO_EXTENT_M)];
+    demoPlaced = false;
+    demoHint = '';
     showingPoints = true;
     updateGeoTransform();
   }
@@ -449,6 +459,26 @@
     }
   }
 
+  /**
+   * The demo's only editable action: mark the user's own location by tapping
+   * the ring at the drawing's centre. The point snaps to the ring rather than
+   * the raw tap, so the two-point fit always has the intended scale.
+   */
+  function handleDemoTap(screenX, screenY) {
+    if (!userPosition || demoPlaced) return;
+
+    const imageCoords = screenToImage(screenX, screenY, transform, imageWidth, imageHeight);
+    if (!imageCoords) return;
+
+    const { u, v } = pixelsToUV(imageCoords.x, imageCoords.y);
+    if (isOnDemoRing(u, v)) {
+      placeDemoUserPoint(userPosition);
+    } else {
+      demoHint = 'Tap the ring at the centre of the drawing.';
+      scheduleRender();
+    }
+  }
+
   /** @returns {boolean} whether an existing point was hit and opened for editing */
   function handlePointEditing(screenX, screenY) {
     if (!showingPoints) return false;
@@ -474,8 +504,12 @@
       return;
     }
 
-    // The demo's flags are fixed: taps pan/zoom, but never add or edit points.
-    if (demo) return;
+    // The demo lets the user complete the fit by tapping the ring; other taps
+    // pan and zoom but never add or edit points.
+    if (demo) {
+      handleDemoTap(x, y);
+      return;
+    }
 
     // A tap on an existing point edits it; any other tap starts a new point.
     if (!handlePointEditing(x, y)) {
@@ -863,11 +897,12 @@
         userPosition = position;
         userPositionError = null;
         gpsState = 'granted';
-        if (demo && !demoAnchored) {
-          anchorDemo(position);
-        }
         if (demo) {
-          updateBreadcrumb(position);
+          if (!demoAnchored) {
+            anchorDemo(position);
+          } else if (demoPlaced) {
+            updateBreadcrumb(position);
+          }
         }
         scheduleRender();
       },
@@ -880,12 +915,34 @@
   }
 
   function anchorDemo(position) {
-    referencePoints = createDemoReferencePoints(position.latitude, position.longitude, DEMO_EXTENT_M);
+    referencePoints = [createDemoKnownPoint(position.latitude, position.longitude, DEMO_EXTENT_M)];
     updateGeoTransform();
     demoAnchored = true;
-    breadcrumb = [{ latitude: position.latitude, longitude: position.longitude }];
+    breadcrumb = [];
     distanceWalked = 0;
     applyDemoView();
+    scheduleRender();
+  }
+
+  /**
+   * Complete the demo's two-point fit. Both points are rebuilt from the same
+   * fix so the known point and the user's point always describe one moment.
+   * @param {Object} position - Geolocation position
+   * @param {{ recenter?: boolean }} [options]
+   */
+  function placeDemoUserPoint(position, { recenter = false } = {}) {
+    if (!position) return;
+
+    referencePoints = [
+      createDemoKnownPoint(position.latitude, position.longitude, DEMO_EXTENT_M),
+      createDemoUserPoint(position.latitude, position.longitude),
+    ];
+    demoPlaced = true;
+    demoHint = '';
+    updateGeoTransform();
+    breadcrumb = [{ latitude: position.latitude, longitude: position.longitude }];
+    distanceWalked = 0;
+    if (recenter) applyDemoView();
     scheduleRender();
   }
 
@@ -905,7 +962,7 @@
   }
 
   function recenterDemo() {
-    if (userPosition) anchorDemo(userPosition);
+    placeDemoUserPoint(userPosition, { recenter: true });
   }
 
   function leaveDemo() {
@@ -1117,6 +1174,20 @@
   // a reference point) - never on a GPS fix or a pan/zoom. The render path only
   // selects a display level from `transform.scale`.
   let grid = $derived(buildGraticule(geoTransform, imageWidth, imageHeight));
+
+  // Where the demo's ring sits on screen, for its tap target. Null until a fix
+  // exists (there is nothing to mark yet) and after the point is placed.
+  let demoRingScreen = $derived.by(() => {
+    if (!demo || demoPlaced || !userPosition || !imageWidth || !imageHeight) return null;
+    const divisor = imageDivisor(imageWidth, imageHeight);
+    return imageToScreen(
+      DEMO_RING_FRACTION.u * divisor,
+      DEMO_RING_FRACTION.v * divisor,
+      transform,
+      imageWidth,
+      imageHeight,
+    );
+  });
 </script>
 
 <svelte:window onkeydown={handleMenuKeydown} />
@@ -1146,6 +1217,17 @@
   ></canvas>
 
   {#if demo}
+    {#if demoRingScreen}
+      <button
+        class="demo-ring-target"
+        style="left: {demoRingScreen.x}px; top: {demoRingScreen.y}px;"
+        onclick={() => placeDemoUserPoint(userPosition)}
+        aria-label="Mark my position on the ring"
+      >
+        <span class="demo-ring-target-label">Tap here</span>
+      </button>
+    {/if}
+
     <div class="demo-banner">
       <div class="demo-banner-copy">
         <strong>Demo map</strong>
@@ -1159,7 +1241,7 @@
         <p class="demo-title">See your position on any picture</p>
         <p class="demo-text">
           This is a drawing. It could be a photo of a trailhead map, a ski map, or a
-          festival plan. Two known points georeference it.
+          festival plan. Mark where you are to tie it to the real world.
         </p>
         <div class="demo-actions">
           <button class="demo-btn demo-btn-primary" onclick={startUserPositionWatch}>
@@ -1172,9 +1254,27 @@
           <Icon name="loader" size={16} className="icon-inline" /> Getting your position…
         </p>
         <p class="demo-text">GPS is better outdoors. Your location stays on this device.</p>
+      {:else if userPosition && !demoPlaced}
+        <p class="demo-title">Mark where you are</p>
+        <p class="demo-text">
+          The flag is one known point. Tap the ring at the centre, and we'll attach
+          your GPS position to it. Two points are enough.
+        </p>
+        {#if gpsState !== 'granted'}
+          <p class="demo-text demo-text-warn">GPS signal lost — using your last fix.</p>
+        {/if}
+        {#if demoHint}
+          <p class="demo-text demo-text-warn">{demoHint}</p>
+        {/if}
+        <div class="demo-actions">
+          <button class="demo-btn" onclick={leaveDemo}>Add a map</button>
+        </div>
       {:else if userPosition}
-        <p class="demo-title">Walk a few metres</p>
-        <p class="demo-text">The dot is your real position. The ring is GPS accuracy.</p>
+        <p class="demo-title">That's you. Walk a few metres</p>
+        <p class="demo-text">
+          The dot is your real position, placed by the point you just set. The ring is
+          GPS accuracy.
+        </p>
         {#if gpsState !== 'granted'}
           <p class="demo-text demo-text-warn">GPS signal lost — showing your last fix.</p>
         {/if}
@@ -1202,12 +1302,11 @@
     </div>
   {/if}
 
-  {#if !demo}
-    {#if menuOpen}
-      <div class="menu-backdrop" onclick={closeMenu} aria-hidden="true"></div>
-    {/if}
+  {#if menuOpen}
+    <div class="menu-backdrop" onclick={closeMenu} aria-hidden="true"></div>
+  {/if}
 
-    <div class="menu-container">
+  <div class="menu-container">
     <button
       class="menu-btn {menuOpen ? 'active' : ''}"
       onclick={toggleMenu}
@@ -1228,16 +1327,18 @@
           <span>Points ({referencePoints.length})</span>
         </button>
 
-        <button class="menu-item" onclick={() => runMenuAction(startRename)}>
-          <Icon name="tag" size={16} />
-          <span>Rename</span>
-        </button>
+        {#if !demo}
+          <button class="menu-item" onclick={() => runMenuAction(startRename)}>
+            <Icon name="tag" size={16} />
+            <span>Rename</span>
+          </button>
 
-        <button class="menu-item" onclick={() => runMenuAction(startColorChange)}>
-          <Icon name="palette" size={16} />
-          <span>Color</span>
-          <span class="menu-swatch" style="background: {overlayColor}" aria-hidden="true"></span>
-        </button>
+          <button class="menu-item" onclick={() => runMenuAction(startColorChange)}>
+            <Icon name="palette" size={16} />
+            <span>Color</span>
+            <span class="menu-swatch" style="background: {overlayColor}" aria-hidden="true"></span>
+          </button>
+        {/if}
 
         <button
           class="menu-item {showingGrid ? 'active' : ''}"
@@ -1247,26 +1348,28 @@
           <span>Grid</span>
         </button>
 
-        <button
-          class="menu-item {showingDebug ? 'active' : ''}"
-          onclick={() => runMenuAction(toggleDebug)}
-        >
-          <Icon name="bug" size={16} />
-          <span>Debug</span>
-        </button>
+        {#if !demo}
+          <button
+            class="menu-item {showingDebug ? 'active' : ''}"
+            onclick={() => runMenuAction(toggleDebug)}
+          >
+            <Icon name="bug" size={16} />
+            <span>Debug</span>
+          </button>
 
-        <button
-          class="menu-item"
-          onclick={() => runMenuAction(shareMap)}
-          disabled={sharing}
-        >
-          <Icon name="share" size={16} />
-          <span>Share map</span>
-        </button>
+          <button
+            class="menu-item"
+            onclick={() => runMenuAction(shareMap)}
+            disabled={sharing}
+          >
+            <Icon name="share" size={16} />
+            <span>Share map</span>
+          </button>
+        {/if}
 
         <div class="menu-divider"></div>
 
-        <button class="menu-item" onclick={() => runMenuAction(goBack)}>
+        <button class="menu-item" onclick={() => runMenuAction(demo ? leaveDemo : goBack)}>
           <Icon name="arrow-left" size={16} />
           <span>Exit</span>
         </button>
@@ -1274,32 +1377,33 @@
     {/if}
   </div>
 
-  <button
-    class="center-user-btn"
-    onclick={centerOnUser}
-    disabled={!canCenterOnUser}
-    aria-label="Center on me"
-    title="Center the map on your current location"
-  >
-    <!-- Crosshair: circle plus four arms. Drawn inline so the control keeps a
-         crisp look independent of emoji font support. -->
-    <svg
-      class="center-user-icon"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      aria-hidden="true"
-      focusable="false"
+  {#if !demo}
+    <button
+      class="center-user-btn"
+      onclick={centerOnUser}
+      disabled={!canCenterOnUser}
+      aria-label="Center on me"
+      title="Center the map on your current location"
     >
-      <circle cx="12" cy="12" r="7" />
-      <line x1="12" y1="1" x2="12" y2="5" />
-      <line x1="12" y1="19" x2="12" y2="23" />
-      <line x1="1" y1="12" x2="5" y2="12" />
-      <line x1="19" y1="12" x2="23" y2="12" />
-    </svg>
-  </button>
+      <!-- Crosshair: circle plus four arms. Drawn inline so the control keeps a
+           crisp look independent of emoji font support. -->
+      <svg
+        class="center-user-icon"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        aria-hidden="true"
+        focusable="false"
+      >
+        <circle cx="12" cy="12" r="7" />
+        <line x1="12" y1="1" x2="12" y2="5" />
+        <line x1="12" y1="19" x2="12" y2="23" />
+        <line x1="1" y1="12" x2="5" y2="12" />
+        <line x1="19" y1="12" x2="23" y2="12" />
+      </svg>
+    </button>
   {/if}
 
   {#if !demo && showingPoints && referencePoints.length > 0}

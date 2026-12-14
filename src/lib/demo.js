@@ -6,20 +6,24 @@ import { localMetersToLonLat } from './transforms.js';
 export const DEMO_IMAGE_SIZE = 1200;
 export const DEMO_EXTENT_M = 150;
 
-// Two known points inside the initial view, on opposite sides of the centre.
-// Their image fractions never change; only their ground coordinates move when
-// the demo is re-anchored to the user's fix.
-export const DEMO_REFERENCE_FRACTIONS = [
-  { u: 0.4, v: 0.65 },
-  { u: 0.6, v: 0.35 },
-];
+// The demo starts with one known point and asks the user to mark their own
+// location on the ring at the drawing's centre. Two points are enough for the
+// similarity model, so the user completes a real two-point fit by tapping.
+export const DEMO_KNOWN_FRACTION = { u: 0.4, v: 0.65 };
+export const DEMO_RING_FRACTION = { u: 0.5, v: 0.5 };
+
+// Tap tolerance around the ring, in image fractions (~72 px on the drawing).
+// Generous so the target is easy to hit on a phone without becoming the whole
+// map.
+export const DEMO_RING_HIT_FRACTION = 0.06;
 
 const MIN_VIEW_M = 50;
 const MAX_VIEW_M = 80;
 
 /**
  * Ground width the initial view should show. Zoomed in enough that a couple of
- * metres is visible, but wide enough to keep the two reference flags on screen.
+ * metres is visible, but wide enough to keep the known point and the ring on
+ * screen.
  * @param {number} [extentMeters]
  * @returns {number}
  */
@@ -28,29 +32,61 @@ export function demoViewMeters(extentMeters = DEMO_EXTENT_M) {
 }
 
 /**
- * Build the demo's two reference points so that (lat, lon) lands at the centre
- * of the drawing. The drawing is north-up, so the fractions map to local
- * east/north metres and then to degrees.
- * @param {number} lat - Centre latitude
- * @param {number} lon - Centre longitude
+ * The one known point the demo starts with. Its ground coordinate is anchored
+ * so the ring (the drawing's centre) is the user's real fix, and its image
+ * fraction never changes; only its ground coordinate moves when the demo is
+ * re-anchored.
+ * @param {number} lat - Latitude of the user's fix
+ * @param {number} lon - Longitude of the user's fix
  * @param {number} [extentMeters] - Ground width of the whole drawing
- * @returns {Array<Object>} Two reference points in stored shape
+ * @returns {Object} One reference point in stored shape
  */
-export function createDemoReferencePoints(lat, lon, extentMeters = DEMO_EXTENT_M) {
-  return DEMO_REFERENCE_FRACTIONS.map(({ u, v }, index) => {
-    const east = (u - 0.5) * extentMeters;
-    // Stored v grows downward, so north is (0.5 - v).
-    const north = (0.5 - v) * extentMeters;
-    const point = localMetersToLonLat(east, north, lon, lat);
-    return {
-      id: `demo-${index + 1}`,
-      u,
-      v,
-      lon: point.lon,
-      lat: point.lat,
-      accuracy: null,
-    };
-  });
+export function createDemoKnownPoint(lat, lon, extentMeters = DEMO_EXTENT_M) {
+  const { u, v } = DEMO_KNOWN_FRACTION;
+  const east = (u - DEMO_RING_FRACTION.u) * extentMeters;
+  // Stored v grows downward, so north is (ringV - v).
+  const north = (DEMO_RING_FRACTION.v - v) * extentMeters;
+  const point = localMetersToLonLat(east, north, lon, lat);
+  return {
+    id: 'demo-known',
+    u,
+    v,
+    lon: point.lon,
+    lat: point.lat,
+    accuracy: null,
+  };
+}
+
+/**
+ * The point the user places by tapping the ring. Its ground coordinate is their
+ * real fix, so the fitted map puts their dot exactly on the ring.
+ * @param {number} lat
+ * @param {number} lon
+ * @returns {Object} One reference point in stored shape
+ */
+export function createDemoUserPoint(lat, lon) {
+  return {
+    id: 'demo-you',
+    u: DEMO_RING_FRACTION.u,
+    v: DEMO_RING_FRACTION.v,
+    lon,
+    lat,
+    accuracy: null,
+  };
+}
+
+/**
+ * Whether a tapped image fraction is close enough to the ring to count as
+ * marking the user's location.
+ * @param {number} u
+ * @param {number} v
+ * @returns {boolean}
+ */
+export function isOnDemoRing(u, v) {
+  if (!Number.isFinite(u) || !Number.isFinite(v)) return false;
+  const du = u - DEMO_RING_FRACTION.u;
+  const dv = v - DEMO_RING_FRACTION.v;
+  return Math.hypot(du, dv) <= DEMO_RING_HIT_FRACTION;
 }
 
 /**
@@ -155,12 +191,17 @@ export function demoMapSvg() {
   <g font-family="Georgia, 'Times New Roman', serif" fill="#5b4a33">
     <text x="86" y="96" font-size="44" letter-spacing="4">DEMO MAP</text>
     <text x="88" y="136" font-size="24" fill="#8a7657">a drawing, not a real place</text>
-    <text x="600" y="660" font-size="22" text-anchor="middle" fill="#8a7657">start</text>
   </g>
 
-  <g fill="none" stroke="#1d4ed8" stroke-width="4" stroke-dasharray="7 7">
-    <circle cx="600" cy="600" r="30"/>
+  <!-- The ring the user taps to mark their own position. The viewer draws a
+       pulsing target over it until the point is placed. Its radius is chosen
+       so the ring is about the size of the 4.5rem tap button once the demo
+       zooms to its 75 m view. -->
+  <g fill="none" stroke="#1d4ed8">
+    <circle cx="600" cy="600" r="20" stroke-width="2.5" stroke-dasharray="7 6" opacity="0.55"/>
+    <circle cx="600" cy="600" r="13" stroke-width="3" opacity="0.8"/>
   </g>
+  <circle cx="600" cy="600" r="3" fill="#1d4ed8"/>
 
   <g>
     <circle cx="1040" cy="150" r="48" fill="none" stroke="#7d6a4f" stroke-width="3"/>

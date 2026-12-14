@@ -349,9 +349,12 @@ so it is obviously "a picture of any map", not a real place. Include a trail, a
 pond, a few trees, a shelter, a compass rose and a scale bar.
 
 **Georeference:** centred on the user's real fix, so they start in the middle.
-Two labelled reference points ("Known point 1/2") make the concept visible.
-Extent ~150–250 m; initial view ~50–80 m across so a 2 m step is visible. A
-breadcrumb trail and a distance readout make small movements obvious. Keep the
+Seed one labelled known point, then ask the user to tap a ring at the centre to
+mark their own location. That second point carries their GPS position, so the
+demo performs a real two-point similarity fit and makes "two points are enough"
+tangible: the user marks a point and gives it real coordinates, the core
+workflow. Extent ~150 m; initial view ~50–80 m across so a 2 m step is visible.
+A breadcrumb trail and a distance readout make small movements obvious. Keep the
 accuracy ring.
 
 **Location:** real only. No simulation. Ask contextually with a **Show my
@@ -360,16 +363,18 @@ position** button; do not request location on load. One line of rationale:
 
 - `prompt` — the CTA.
 - `waiting` — "Getting your position…" with a timeout and an outdoors hint.
-- `granted` — dot, accuracy ring, breadcrumb, distance, live indicator.
-- `denied` — browser/OS instructions and "Add a map anyway"; do not re-prompt in
-  a loop.
+- `granted` — the place step ("tap the ring to mark where you are"), then dot,
+  accuracy ring, breadcrumb, distance, live indicator.
+- `denied` — browser/OS instructions and "Add a map"; do not re-prompt in a
+  loop.
 - `unavailable` / `timeout` — retry and outdoors hint.
 - `unsupported` — plain message.
 
 Use the Permissions API where available and fall back to `PositionError.code`.
 
-**Flow:** drawing + two flags + **Show my position** → real dot → "walk a few
-metres" → **Add a map you have**.
+**Flow:** drawing + one known flag + **Show my position** → real fix → "tap the
+ring to mark where you are" → real dot → "walk a few metres" → **Add a map you
+have**.
 
 **Lean implementation:** one drawing asset; reuse the existing viewer,
 georeference and position watch; no new dependency, no separate rendering path,
