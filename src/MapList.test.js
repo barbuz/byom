@@ -106,6 +106,27 @@ describe('MapList sections', () => {
     expect(window.location.hash).toBe('#demo');
   });
 
+  it('opens the file picker from the empty-state hint', async () => {
+    dbMocks.getAllMaps.mockResolvedValue([]);
+    dbMocks.getAllReferencePoints.mockResolvedValue([]);
+    const { container } = render(MapList);
+    await screen.findByText(/no maps yet/i);
+
+    const input = container.querySelector('input[type="file"]');
+    const clickSpy = vi.spyOn(input, 'click').mockImplementation(() => {});
+    fireEvent.click(screen.getByRole('button', { name: /add a photo of a map/i }));
+    expect(clickSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens the full guide from the help button with the tutorial link', async () => {
+    renderList();
+    await screen.findByText('Downtown');
+
+    fireEvent.click(screen.getByRole('button', { name: /how it works/i }));
+    await screen.findByRole('dialog', { name: /getting the best from byom/i });
+    expect(screen.getByRole('link', { name: /short tutorial/i }).getAttribute('href')).toBe('#demo');
+  });
+
   it('shows an alert when loading maps fails', async () => {
     const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
     dbMocks.getAllMaps.mockRejectedValue(new Error('boom'));

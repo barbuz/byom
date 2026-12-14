@@ -379,13 +379,15 @@ explicitly:
 
 Use the Permissions API where available and fall back to `PositionError.code`.
 
-**Flow:** drawing + one known flag + the watch started with the intro → **Next**
-(skips waiting when a fix is ready) → real fix → "the flag is a reference point;
-tap the ring and choose Use GPS" → Add Reference Point dialog → **Use GPS** →
-**Save Point** → real dot → "the dot moves when you do" → **Next** → "that's all
-you need; add another point or fix one by tapping it" → **Next** → "keep playing
-or add a real map", with **Add a real map** and a button that opens the guide
-overlay.
+**Flow:** drawing + the watch started with the intro → **Next** (skips waiting
+when a fix is ready) → real fix → the place step shows the one known flag and the
+ring → "the flag is a reference point; tap the ring and choose Use GPS" → Add
+Reference Point dialog → **Use GPS** → **Save Point** → real dot → "the dot moves
+when you do" → **Next** → "that's all you need; add another point or fix one by
+tapping it" → **Next** → "keep playing or add a real map", with **Add a real map**
+and a button that opens the guide overlay. The known flag stays hidden until the
+place step. On a computer the panel notes that BYOM is made for mobile GPS and
+that the location is often approximate and does not move.
 
 **One panel:** the old top banner and its Skip button are gone; the bottom panel
 is the only demo chrome and advances the sequence. After the fit, tapping the map
@@ -397,7 +399,8 @@ a demo recenter.
 scrollable, covers almost the whole screen and closes from its button, Escape or a
 backdrop click. It explains what 2, 3 and 4+ points fit, how to place points well,
 what the folded and near-collinear warnings mean, and that data stays on the
-device.
+device. The landing page's fixed **?** button opens the same overlay, with a
+"short tutorial" link to `#demo` above the guide.
 
 **Lean implementation:** one drawing asset; reuse the existing viewer,
 georeference and position watch; no new dependency, no separate rendering path,

@@ -305,7 +305,7 @@
     ctx.translate(-imageWidth / 2, -imageHeight / 2);
 
     drawReferencePoints(ctx, referencePoints, transform, imageWidth, imageHeight, {
-      showingPoints: showingPoints || editingColor,
+      showingPoints: (showingPoints || editingColor) && demoPointsVisible,
       editingPointId: editingPoint ? editingPoint.id : null,
       hoverPointIndex,
       geoTransform,
@@ -1177,6 +1177,9 @@
   })();
   const pointerVerb = isTouchInput ? 'Tap' : 'Click';
   const pointerVerbLower = pointerVerb.toLowerCase();
+  // A fine primary pointer means a desktop-class device. The demo says so
+  // because a computer's location is often coarse and does not move.
+  const isDesktop = !isTouchInput;
   let canCenterOnUser = $derived(Boolean(userPosition && geoTransform));
   // A fitted map should not fold; if it does, a reference point is almost
   // certainly misplaced, so surface it as a likely error rather than rendering
@@ -1197,10 +1200,14 @@
   // A fix can drop after it arrived; keep the last one on screen and say so.
   let demoGpsLost = $derived(gpsState === 'denied' || gpsState === 'timeout' || gpsState === 'unavailable');
 
+  // The demo hides its known flag until the "Add a reference point" step, when
+  // the intro is over and a fix exists. Real maps always show their points.
+  let demoPointsVisible = $derived(!demo || (demoIntroDone && Boolean(userPosition)));
+
   // Where the demo's ring sits on screen, for its tap target. Null until the
   // intro ends and a fix exists, and after the point is placed.
   let demoRingScreen = $derived.by(() => {
-    if (!demo || !demoIntroDone || demoPlaced || showingCoordinateSelection || !userPosition || !imageWidth || !imageHeight) return null;
+    if (!demo || !demoPointsVisible || demoPlaced || showingCoordinateSelection || !imageWidth || !imageHeight) return null;
     const divisor = imageDivisor(imageWidth, imageHeight);
     return imageToScreen(
       DEMO_RING_FRACTION.u * divisor,
@@ -1258,6 +1265,13 @@
           festival plan, or a ski resort map. We are going to place your location on the
           map.
         </p>
+        {#if isDesktop}
+          <p class="demo-text demo-text-note">
+            <Icon name="lightbulb" size={14} className="icon-inline" />
+            BYOM is made for mobile GPS. On a computer, your location is approximate and
+            may not move.
+          </p>
+        {/if}
         <div class="demo-actions">
           <button class="demo-btn demo-btn-primary" onclick={finishDemoIntro}>
             Next
@@ -1284,6 +1298,12 @@
             The dot is your location and moves when you do. The ring is GPS accuracy.
             Try taking a few steps and see it in action.
           </p>
+          {#if isDesktop}
+            <p class="demo-text demo-text-note">
+              <Icon name="lightbulb" size={14} className="icon-inline" />
+              On a computer, your location is approximate and may not move.
+            </p>
+          {/if}
           <div class="demo-actions">
             <button class="demo-btn demo-btn-primary" onclick={() => (demoStep = 'done')}>
               Next
@@ -1326,6 +1346,13 @@
                 ? 'This browser does not support location.'
                 : 'No GPS fix yet. Step outside for a better fix, then try again.'}
         </p>
+        {#if isDesktop}
+          <p class="demo-text demo-text-note">
+            <Icon name="lightbulb" size={14} className="icon-inline" />
+            BYOM is made for mobile GPS. On a computer, your location is approximate and
+            may not move.
+          </p>
+        {/if}
         <div class="demo-actions">
           <button class="demo-btn demo-btn-primary" onclick={startUserPositionWatch}>Try again</button>
           <button class="demo-btn" onclick={leaveDemo}>Quit</button>

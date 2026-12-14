@@ -1566,9 +1566,35 @@ describe("MapViewer demo", () => {
     expect(screen.queryByText("Share map")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /Close menu/ }));
 
-    // The known flag is drawn with the shared flag geometry.
+    // The known flag stays hidden until the "Add a reference point" step.
     const calls = globalThis.__canvasTestUtil.getCtxCalls();
-    expect(calls.some(([method]) => method === "quadraticCurveTo")).toBe(true);
+    expect(calls.some(([method]) => method === "quadraticCurveTo")).toBe(false);
+  });
+
+  it("suggests a phone when the demo runs on a desktop pointer", async () => {
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn(() => ({ matches: false }));
+    try {
+      await mountDemo();
+      await flushPromises();
+      await screen.findByText(/See your position on any picture/);
+      expect(screen.getByText(/made for mobile GPS/i)).toBeTruthy();
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
+  });
+
+  it("hides the desktop suggestion on a coarse pointer", async () => {
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn(() => ({ matches: true }));
+    try {
+      await mountDemo();
+      await flushPromises();
+      await screen.findByText(/See your position on any picture/);
+      expect(screen.queryByText(/made for mobile GPS/i)).toBeNull();
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
   });
 
   it("skips the waiting step when a fix arrives before the intro ends", async () => {
@@ -1585,6 +1611,9 @@ describe("MapViewer demo", () => {
     await screen.findByText(/Add a reference point/);
     expect(screen.queryByText(/Getting your position/)).toBeNull();
     expect(screen.getByRole("button", { name: /Mark my position on the ring/ })).toBeTruthy();
+    // The known flag appears with the place step.
+    await sleep(30);
+    expect(globalThis.__canvasTestUtil.getCtxCalls().some(([method]) => method === "quadraticCurveTo")).toBe(true);
     // One point has no georeference, so there is no dot yet.
     expect(dotCalls().length).toBe(0);
     expect(getMap).not.toHaveBeenCalled();

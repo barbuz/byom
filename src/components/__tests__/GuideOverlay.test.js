@@ -26,4 +26,16 @@ describe("GuideOverlay", () => {
     fireEvent.click(container.querySelector(".guide-backdrop"));
     expect(onclose).toHaveBeenCalledTimes(2);
   });
+
+  it("offers the tutorial only when asked", () => {
+    const { unmount } = render(GuideOverlay, {
+      props: { onclose: vi.fn(), showTutorial: true },
+    });
+    const link = screen.getByRole("link", { name: /short tutorial/i });
+    expect(link.getAttribute("href")).toBe("#demo");
+
+    unmount();
+    render(GuideOverlay, { props: { onclose: vi.fn() } });
+    expect(screen.queryByRole("link", { name: /short tutorial/i })).toBeNull();
+  });
 });

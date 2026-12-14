@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import Icon from '../lib/Icon.svelte';
 
-  let { onclose } = $props();
+  let { onclose, showTutorial = false } = $props();
   let dialogEl = $state(null);
 
   onMount(() => {
@@ -39,6 +39,16 @@
     </header>
 
     <div class="guide-body">
+      {#if showTutorial}
+        <div class="guide-tutorial">
+          <p class="guide-tutorial-title">New to BYOM?</p>
+          <p>
+            For the basics, try the <a href="#demo">short tutorial</a>. It takes less
+            than a minute.
+          </p>
+        </div>
+      {/if}
+
       <p class="guide-lead">
         BYOM ties a picture to the real world with reference points: places you mark on
         the picture and give real coordinates. Two points are enough to start. More
@@ -193,6 +203,29 @@
     font-size: 1.02rem;
     line-height: 1.65;
     color: var(--muted);
+  }
+
+  .guide-tutorial {
+    margin: 0 0 1.4rem;
+    padding: 1rem 1.1rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: var(--bg);
+  }
+
+  .guide-tutorial p {
+    margin: 0;
+  }
+
+  .guide-tutorial-title {
+    margin-bottom: 0.3rem;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .guide-tutorial a {
+    color: var(--accent);
+    font-weight: 600;
   }
 
   section {

@@ -674,6 +674,12 @@ canvas {
   color: var(--warning);
 }
 
+.demo-text-note {
+  margin-top: 0.6rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--line);
+}
+
 .demo-link {
   display: inline;
   padding: 0;

@@ -8,6 +8,7 @@
   import { deriveMapName } from './lib/mapName.js';
   import PdfPagePicker from './components/PdfPagePicker.svelte';
   import MapNameDialog from './components/MapNameDialog.svelte';
+  import GuideOverlay from './components/GuideOverlay.svelte';
   import {
     DEFAULT_DIRECTION,
     DEFAULT_SORT,
@@ -68,6 +69,7 @@
   let namePrompt = $state(null);
 
   let fileInput = $state(null);
+  let helpOpen = $state(false);
 
   let userPosition = $state(null);
   // The fix the current classification was built from; plain state, not $state,
@@ -505,7 +507,9 @@
     <div class="empty-state">
       <AppMark size={64} />
       <p class="empty-title">No maps yet</p>
-      <p class="hint">Add a photo of a map, or a PDF, to begin.</p>
+      <button class="empty-hint" onclick={openFilePicker}>
+        Add a photo of a map, or a PDF, to begin.
+      </button>
       <button class="empty-demo" onclick={() => (window.location.hash = '#demo')}>
         See how it works
       </button>
@@ -575,7 +579,13 @@
   </main>
 
   <AppFooter version={APP_VERSION} />
+
+  <button class="help-btn" onclick={() => (helpOpen = true)} aria-label="How it works">?</button>
 </div>
+
+{#if helpOpen}
+  <GuideOverlay showTutorial={true} onclose={() => (helpOpen = false)} />
+{/if}
 
 {#snippet sortControl(section, label)}
   <div class="sort-control">
