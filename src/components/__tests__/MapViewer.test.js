@@ -820,7 +820,7 @@ describe("MapViewer GPS flows", () => {
     const hint = screen.getByText(/Examples:/);
     assert.equal(input.placeholder, "e.g. 40.71280N 74.00600W");
     assert.match(hint.textContent, /40\.71280, -74\.00600/);
-    assert.match(hint.textContent, /40 42 46 N 74 00 22 W/);
+    assert.match(hint.textContent, /40 42 46\.08 N 74 00 21\.6 W/);
 
     globalThis.__geolocationTestUtil.emitWatchPosition(lastWatchId(), {
       latitude: 41.0,

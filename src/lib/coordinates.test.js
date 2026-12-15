@@ -158,7 +158,7 @@ describe('formatCoordinateExamples', () => {
     expect(formatCoordinateExamples(40.7128, -74.006)).toEqual({
       placeholder: '40.71280N 74.00600W',
       signed: '40.71280, -74.00600',
-      dms: '40 42 46 N 74 00 22 W',
+      dms: '40 42 46.08 N 74 00 21.6 W',
     });
   });
 
@@ -166,7 +166,7 @@ describe('formatCoordinateExamples', () => {
     expect(formatCoordinateExamples(-33.8688, 151.2093)).toEqual({
       placeholder: '33.86880S 151.20930E',
       signed: '-33.86880, 151.20930',
-      dms: '33 52 08 S 151 12 33 E',
+      dms: '33 52 07.68 S 151 12 33.48 E',
     });
   });
 
@@ -184,5 +184,13 @@ describe('formatCoordinateExamples', () => {
       signed: '0.00000, 0.00000',
       dms: '0 00 00 S 0 00 00 E',
     });
+  });
+
+  it('generates a DMS example that parses back to the same point', () => {
+    const examples = formatCoordinateExamples(40.7128, -74.006);
+    const parsed = parseCoordinatePair(examples.dms);
+    expect(parsed.ok).toBe(true);
+    expect(parsed.lat).toBeCloseTo(40.7128, 5);
+    expect(parsed.lon).toBeCloseTo(-74.006, 5);
   });
 });

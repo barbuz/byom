@@ -36,18 +36,24 @@ function dmsPart(value, positive, negative) {
   const absolute = Math.abs(value);
   let degrees = Math.floor(absolute);
   let minutes = Math.floor((absolute - degrees) * 60);
-  let seconds = Math.round((absolute - degrees - minutes / 60) * 3600);
+  let seconds = Math.round((absolute - degrees - minutes / 60) * 360000) / 100;
 
-  if (seconds === 60) {
+  if (seconds >= 60) {
     seconds = 0;
     minutes += 1;
   }
-  if (minutes === 60) {
+  if (minutes >= 60) {
     minutes = 0;
     degrees += 1;
   }
 
-  return `${degrees} ${String(minutes).padStart(2, '0')} ${String(seconds).padStart(2, '0')} ${hemisphere(value, positive, negative)}`;
+  const wholeSeconds = Math.floor(seconds);
+  const fraction = Math.round((seconds - wholeSeconds) * 100);
+  const fractionText = fraction
+    ? `.${String(fraction).padStart(2, '0').replace(/0$/, '')}`
+    : '';
+
+  return `${degrees} ${String(minutes).padStart(2, '0')} ${String(wholeSeconds).padStart(2, '0')}${fractionText} ${hemisphere(value, positive, negative)}`;
 }
 
 /**
