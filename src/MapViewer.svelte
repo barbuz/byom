@@ -961,26 +961,61 @@
   }
 
   async function deleteActivePoint() {
-    if (!activePoint || activePoint.mode !== 'edit' || !confirm('Delete this reference point?')) return;
-    const id = activePoint.id;
+    if (!activePoint || activePoint.mode !== 'edit') return;
+    const { index } = activePoint;
+    const found = referencePoints.find((point) => point.id === activePoint.id);
+    if (!found) return;
+    // A plain snapshot, not the reactive proxy: IndexedDB's structured clone
+    // rejects a proxy, so Undo would fail to write the record back.
+    const removed = { ...found };
+
+    closePointSheet();
 
     if (demo) {
-      referencePoints = referencePoints.filter((point) => point.id !== id);
-      closePointSheet();
+      referencePoints = referencePoints.filter((point) => point.id !== removed.id);
+      updateGeoTransform();
+      scheduleRender();
+    } else {
+      try {
+        const { deleteReferencePoint } = await import('./lib/db.js');
+        await deleteReferencePoint(removed.id);
+        await loadMapData();
+        scheduleRender();
+      } catch (error) {
+        console.error('Error deleting point:', error);
+        alert('Failed to delete point');
+        return;
+      }
+    }
+
+    showToast(`Point ${index + 1} deleted`, {
+      actionLabel: 'Undo',
+      onAction: () => restoreDeletedPoint(removed, index),
+    });
+  }
+
+  async function restoreDeletedPoint(point, index) {
+    hideToast();
+
+    if (demo) {
+      referencePoints = [
+        ...referencePoints.slice(0, index),
+        point,
+        ...referencePoints.slice(index),
+      ];
       updateGeoTransform();
       scheduleRender();
       return;
     }
 
     try {
-      const { deleteReferencePoint } = await import('./lib/db.js');
-      await deleteReferencePoint(id);
-      closePointSheet();
+      const { restoreReferencePoint } = await import('./lib/db.js');
+      await restoreReferencePoint(point);
       await loadMapData();
       scheduleRender();
     } catch (error) {
-      console.error('Error deleting point:', error);
-      alert('Failed to delete point');
+      console.error('Error restoring point:', error);
+      alert('Failed to undo');
     }
   }
 

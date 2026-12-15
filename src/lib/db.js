@@ -314,6 +314,24 @@ export async function deleteReferencePoint(pointId) {
   });
 }
 
+/**
+ * Put a deleted reference point back as it was, keeping its id so the point
+ * numbers (which follow the store's key order) return unchanged. Backs the
+ * delete toast's Undo.
+ * @param {Object} point - A whole point record, as returned by getReferencePoints
+ */
+export async function restoreReferencePoint(point) {
+  const db = await initDB();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction([POINTS_STORE], 'readwrite');
+    const store = transaction.objectStore(POINTS_STORE);
+    const request = store.put(point);
+
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
 
 /**
  * Store an imported map and all its reference points in a single transaction,

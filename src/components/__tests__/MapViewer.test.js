@@ -8,6 +8,7 @@ import {
   addReferencePoint,
   updateReferencePoint,
   deleteReferencePoint,
+  restoreReferencePoint,
   renameMap,
   setMapOverlayColor,
 } from "../../lib/db.js";
@@ -33,6 +34,7 @@ vi.mock("../../lib/db.js", () => ({
   addReferencePoint: vi.fn(),
   updateReferencePoint: vi.fn(),
   deleteReferencePoint: vi.fn(),
+  restoreReferencePoint: vi.fn(),
   renameMap: vi.fn(),
   setMapOverlayColor: vi.fn(),
 }));
@@ -184,6 +186,7 @@ beforeEach(() => {
   addReferencePoint.mockReset();
   updateReferencePoint.mockReset();
   deleteReferencePoint.mockReset();
+  restoreReferencePoint.mockReset();
   renameMap.mockReset();
   setMapOverlayColor.mockReset();
   getMap.mockResolvedValue({ id: 1, imageBlob: { blob: true } });
@@ -1508,7 +1511,7 @@ describe("MapViewer point editing", () => {
     assert.ok(screen.getByText(/Move point 1/));
   });
 
-  it("deletes the point from the sheet", async () => {
+  it("deletes the point without a confirmation and offers Undo", async () => {
     await openEditSheet();
 
     fireEvent.click(screen.getByRole("button", { name: /Delete point/ }));
@@ -1516,6 +1519,57 @@ describe("MapViewer point editing", () => {
 
     assert.equal(deleteReferencePoint.mock.calls.length, 1);
     assert.equal(deleteReferencePoint.mock.calls[0][0], 1);
+    assert.equal(window.confirm.mock.calls.length, 0);
+    assert.equal(screen.queryByText(/Edit reference point/), null);
+    await screen.findByText(/Point 1 deleted/);
+  });
+
+  it("puts the point back where it was from the delete toast", async () => {
+    await openEditSheet();
+
+    fireEvent.click(screen.getByRole("button", { name: /Delete point/ }));
+    await flushPromises();
+    fireEvent.click(screen.getByRole("button", { name: /Undo/ }));
+    await flushPromises();
+
+    assert.equal(restoreReferencePoint.mock.calls.length, 1);
+    const restored = restoreReferencePoint.mock.calls[0][0];
+    // The whole record, including the id, so the point numbers come back
+    // unchanged rather than the point being appended as a new last point.
+    assert.equal(restored.id, 1);
+    assert.equal(restored.mapId, 1);
+    assert.equal(restored.u, REF_POINTS[0].u);
+    assert.equal(restored.v, REF_POINTS[0].v);
+    assert.equal(restored.lon, REF_POINTS[0].lon);
+    assert.equal(restored.lat, REF_POINTS[0].lat);
+    // A plain snapshot: IndexedDB's structured clone rejects the reactive
+    // proxy that referencePoints holds, which silently broke Undo.
+    assert.doesNotThrow(() => structuredClone(restored));
+    assert.equal(screen.queryByText(/Point 1 deleted/), null);
+  });
+
+  it("keeps the point deleted when the undo write fails", async () => {
+    restoreReferencePoint.mockRejectedValue(new Error("nope"));
+    await openEditSheet();
+
+    fireEvent.click(screen.getByRole("button", { name: /Delete point/ }));
+    await flushPromises();
+    fireEvent.click(screen.getByRole("button", { name: /Undo/ }));
+    await flushPromises();
+
+    assert.equal(restoreReferencePoint.mock.calls.length, 1);
+    expect(window.alert).toHaveBeenCalledWith("Failed to undo");
+  });
+
+  it("keeps the sheet open when the delete write fails", async () => {
+    deleteReferencePoint.mockRejectedValue(new Error("nope"));
+    await openEditSheet();
+
+    fireEvent.click(screen.getByRole("button", { name: /Delete point/ }));
+    await flushPromises();
+
+    expect(window.alert).toHaveBeenCalledWith("Failed to delete point");
+    assert.equal(screen.queryByText(/Point 1 deleted/), null);
   });
 
   it("refuses a ground edit that would duplicate another point", async () => {
@@ -2312,6 +2366,31 @@ describe("MapViewer demo", () => {
     await screen.findByText(/Edit reference point/);
     fireEvent.click(document.querySelector(".point-sheet-backdrop"));
     await flushPromises();
+  });
+
+  it("deletes a demo point in memory and restores it with Undo", async () => {
+    await startDemo();
+    await giveFix();
+    await placeOnRing();
+    await screen.findByText(/Try taking a few steps/);
+
+    clickCanvasAt(window.innerWidth / 2, window.innerHeight / 2);
+    await screen.findByText(/Edit reference point/);
+    fireEvent.click(screen.getByRole("button", { name: /Delete point/ }));
+    await flushPromises();
+
+    await screen.findByText(/Point \d deleted/);
+    // The demo writes nothing, so neither the delete nor its undo reaches the
+    // database.
+    expect(deleteReferencePoint).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /Reference points \(1\)/ })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /Undo/ }));
+    await flushPromises();
+
+    expect(restoreReferencePoint).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /Reference points \(2\)/ })).toBeTruthy();
+    expect(screen.queryByText(/Point \d deleted/)).toBeNull();
   });
 
   it("adds a third point in memory after the demo fit", async () => {

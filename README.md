@@ -57,7 +57,7 @@ Open **Reference points** (the flag button, top-left), then tap the map image wh
 
 Tap outside the sheet to cancel. Two points fit a scale-and-rotate map, three fit a full affine fit, and four or more fit a smooth local warp.
 
-Tap an existing flag to edit it. The same sheet opens, with the point's own coordinates at the top and the same three methods, so a point can be fixed however it was first placed. **Move on image** taps a new spot on the photo and **Done** commits it, and **Delete point** removes the point. Editing the ground position keeps the flag where it is; moving the flag keeps its real-world position. Every change offers **Undo** in the confirmation toast.
+Tap an existing flag to edit it. The same sheet opens, with the point's own coordinates at the top and the same three methods, so a point can be fixed however it was first placed. **Move on image** taps a new spot on the photo and **Done** commits it, and **Delete point** removes the point. Editing the ground position keeps the flag where it is; moving the flag keeps its real-world position. Every change, a delete included, offers **Undo** in the toast, so nothing asks for a separate confirmation.
 
 ### 3. View Your Location
 Once reference points are set, your GPS position appears on the map image automatically:
