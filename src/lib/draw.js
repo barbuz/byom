@@ -130,30 +130,56 @@ function polePath(ctx, scale) {
  * zoom. It is the mark's own shape at `POINT_FLAG.scale`, not a redrawn
  * variant. Returns the pennant's box, which the number is placed inside.
  */
-function drawFlag(ctx, color, scale = 1) {
+function drawFlag(ctx, color, scale = 1, { ghost = false } = {}) {
   const s = POINT_FLAG.scale * scale;
 
   ctx.save();
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
 
-  // Stroke a white halo first; the fills painted over it leave only the rim,
-  // which keeps the flag readable over dark map features.
-  ctx.strokeStyle = 'white';
-  ctx.lineWidth = POINT_FLAG.halo * 2;
-  pennantPath(ctx, s);
-  ctx.stroke();
-  ctx.lineWidth = MARK.pole.width * s + POINT_FLAG.halo * 2;
-  polePath(ctx, s);
-  ctx.stroke();
+  if (ghost) {
+    // A pending point is drawn as an outline sketch: dashed, translucent and
+    // without the solid fill, so it reads as "not committed yet" and cannot be
+    // confused with the solid flag used while editing an existing point.
+    ctx.setLineDash([4, 3]);
+    ctx.strokeStyle = 'white';
+    ctx.lineWidth = POINT_FLAG.halo * 2;
+    pennantPath(ctx, s);
+    ctx.stroke();
+    ctx.lineWidth = MARK.pole.width * s + POINT_FLAG.halo * 2;
+    polePath(ctx, s);
+    ctx.stroke();
 
-  ctx.fillStyle = color;
-  pennantPath(ctx, s);
-  ctx.fill();
-  ctx.strokeStyle = color;
-  ctx.lineWidth = MARK.pole.width * s;
-  polePath(ctx, s);
-  ctx.stroke();
+    ctx.fillStyle = 'rgba(255, 152, 0, 0.16)';
+    pennantPath(ctx, s);
+    ctx.fill();
+
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.5;
+    pennantPath(ctx, s);
+    ctx.stroke();
+    ctx.lineWidth = MARK.pole.width * s;
+    polePath(ctx, s);
+    ctx.stroke();
+  } else {
+    // Stroke a white halo first; the fills painted over it leave only the rim,
+    // which keeps the flag readable over dark map features.
+    ctx.strokeStyle = 'white';
+    ctx.lineWidth = POINT_FLAG.halo * 2;
+    pennantPath(ctx, s);
+    ctx.stroke();
+    ctx.lineWidth = MARK.pole.width * s + POINT_FLAG.halo * 2;
+    polePath(ctx, s);
+    ctx.stroke();
+
+    ctx.fillStyle = color;
+    pennantPath(ctx, s);
+    ctx.fill();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = MARK.pole.width * s;
+    polePath(ctx, s);
+    ctx.stroke();
+  }
 
   ctx.restore();
   return {
@@ -227,19 +253,45 @@ export function drawReferencePoints(ctx, points, transform, imageWidth, imageHei
   });
 }
 
-export function drawPendingPoint(ctx, pendingPoint, transform, imageWidth, imageHeight) {
+export function drawPendingPoint(ctx, pendingPoint, transform, imageWidth, imageHeight, options = {}) {
+  const { label = null } = options;
   const { x, y } = toPixels(pendingPoint.u, pendingPoint.v, imageWidth, imageHeight);
   const rotation = Number.isFinite(transform?.rotation) ? transform.rotation : 0;
 
   enterMarkerFrame(ctx, x, y, markerScale(transform?.scale), rotation);
-  drawFlag(ctx, POINT_COLOR_PENDING);
+  drawFlag(ctx, POINT_COLOR_PENDING, 1, { ghost: true });
 
-  // Ring on the ground the new point will be planted in.
-  ctx.strokeStyle = 'rgba(255, 152, 0, 0.5)';
+  // Ring on the ground the new point will be planted in, dashed to match the
+  // provisional flag.
+  ctx.setLineDash([3, 3]);
+  ctx.strokeStyle = 'rgba(255, 152, 0, 0.65)';
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.arc(0, 0, POINT_FLAG.width * 0.55, 0, Math.PI * 2);
   ctx.stroke();
+  ctx.setLineDash([]);
+
+  // The prospective number, on a solid chip above the pennant: white text
+  // inside a dashed, translucent flag is not readable.
+  if (label != null) {
+    const chipY = POINT_FLAG.pennant.top - 12;
+    ctx.fillStyle = 'white';
+    ctx.beginPath();
+    ctx.arc(0, chipY, 9, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = POINT_COLOR_PENDING;
+    ctx.beginPath();
+    ctx.arc(0, chipY, 7.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = 'white';
+    ctx.font = 'bold 10px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(label), 0, chipY + 0.5);
+  }
+
   ctx.restore();
 }
 

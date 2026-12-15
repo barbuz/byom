@@ -1,4 +1,5 @@
 <script>
+  import { tick } from 'svelte';
   import { getMap, getReferencePoints, renameMap, setMapOverlayColor } from './lib/db.js';
   import { createGeoreference, geoToUV, imageDivisor } from './lib/transforms.js';
   import { screenToImage, imageToScreen, getPointAtScreen, pinchZoomTransform, centerOnImagePoint, projectToImageBorder } from './lib/viewport.js';
@@ -7,6 +8,7 @@
   import { buildMapArchive, suggestedArchiveName, ARCHIVE_MIME } from './lib/mapArchive.js';
   import { createPositionWatch } from './lib/geolocation.js';
   import { DEFAULT_OVERLAY_COLOR, normalizeOverlayColor } from './lib/overlayColor.js';
+  import { defaultPointsMode, readPointsMode, writePointsMode } from './lib/mapMode.js';
   import {
     DEMO_EXTENT_M,
     DEMO_RING_FRACTION,
@@ -18,6 +20,7 @@
   import UserPositionMarker from './components/UserPositionMarker.svelte';
   import MapNameDialog from './components/MapNameDialog.svelte';
   import MapColorDialog from './components/MapColorDialog.svelte';
+  import AddPointSheet from './components/AddPointSheet.svelte';
   import GuideOverlay from './components/GuideOverlay.svelte';
   import Icon from './lib/Icon.svelte';
   import './styles/MapViewer.css';
@@ -70,7 +73,11 @@
 
   // UI state
   let menuOpen = $state(false);
-  let showingPoints = $state(false);
+  // Points mode shows the reference flags and allows adding/editing them. In
+  // view mode the map is only panned and zoomed, so a tap cannot add a point by
+  // accident. The choice is remembered per map (not in the map record/export).
+  let pointsMode = $state(false);
+  let modeInitializedFor = null;
   let editingPoint = $state(null);
   let hoverPointIndex = $state(-1);
   let showingDebug = $state(false);
@@ -81,6 +88,8 @@
   let overlayColor = $state(DEFAULT_OVERLAY_COLOR);
   let colorBeforeEdit = DEFAULT_OVERLAY_COLOR;
   let pendingReferencePoint = $state(null);
+  let showingAddPointSheet = $state(false);
+  let addPointError = $state('');
   let showingCoordinateSelection = $state(false);
   let coordinateMethod = $state(null);
   let manualLat = $state('');
@@ -88,6 +97,10 @@
   let userPosition = $state(null);
   let userPositionError = $state(null);
   let userPositionWatch = null;
+  let toastMessage = $state(null);
+  let toastActionLabel = $state(null);
+  let toastAction = null;
+  let toastTimer = null;
 
   // Demo-only state. The demo never writes to IndexedDB: the drawing and its
   // reference points live in memory for the life of the route.
@@ -122,6 +135,9 @@
   $effect(() => {
     const id = mapId;
     const isDemo = demo;
+    // A new map gets its own remembered mode; reloads of the same map keep the
+    // current one so adding a point never flips the viewer to view mode.
+    modeInitializedFor = null;
 
     if (isDemo) {
       // The demo starts the viewer's watch with the intro, so a fix may already
@@ -153,18 +169,9 @@
       if (animationFrameId) {
         cancelAnimationFrame(animationFrameId);
       }
+      clearToastTimer();
       window.removeEventListener('resize', handleResize);
     };
-  });
-
-  // The add-point GPS method reads the viewer's single position watch rather
-  // than starting another one. Keep the pending point's coordinates in step
-  // with each fix until Save Point is tapped.
-  $effect(() => {
-    if (coordinateMethod !== 'gps' || !userPosition) return;
-    selectedLat = userPosition.latitude;
-    selectedLon = userPosition.longitude;
-    selectedAccuracy = userPosition.accuracy;
   });
 
   async function loadMapData(id = mapId) {
@@ -183,6 +190,15 @@
       // Load reference points
       referencePoints = await getReferencePoints(parseInt(id));
       updateGeoTransform();
+
+      // Open in the mode the user last chose for this map, or a sensible
+      // default on first open. Only the first load of a map initializes it, so
+      // the reload after adding a point keeps points mode on.
+      if (modeInitializedFor !== id) {
+        const stored = readPointsMode(id);
+        pointsMode = stored === null ? defaultPointsMode(Boolean(geoTransform)) === 'points' : stored === 'points';
+        modeInitializedFor = id;
+      }
 
     } catch (error) {
       console.error('Error loading map:', error);
@@ -205,7 +221,8 @@
     demoIntroDone = false;
     demoPointSeq = 0;
     guideOpen = false;
-    showingPoints = true;
+    pointsMode = true;
+    modeInitializedFor = 'demo';
     updateGeoTransform();
   }
 
@@ -305,16 +322,18 @@
     ctx.translate(-imageWidth / 2, -imageHeight / 2);
 
     drawReferencePoints(ctx, referencePoints, transform, imageWidth, imageHeight, {
-      showingPoints: (showingPoints || editingColor) && demoPointsVisible,
+      showingPoints: (pointsMode || editingColor) && demoPointsVisible,
       editingPointId: editingPoint ? editingPoint.id : null,
       hoverPointIndex,
       geoTransform,
       color: overlayColor,
     });
 
-    // Draw pending reference point
+    // Draw pending reference point, with the number it will get when saved.
     if (pendingReferencePoint) {
-      drawPendingPoint(ctx, pendingReferencePoint, transform, imageWidth, imageHeight);
+      drawPendingPoint(ctx, pendingReferencePoint, transform, imageWidth, imageHeight, {
+        label: referencePoints.length + 1,
+      });
     }
 
     ctx.restore();
@@ -438,18 +457,18 @@
       };
       
       scheduleRender();
-      showCoordinateSelection();
+      openAddPointSheet();
     }
   }
 
   /**
    * Start the demo's reference point the same way the viewer does: place a
    * pending point, then let the user confirm its real-world coordinates in the
-   * Add Reference Point dialog. The point snaps to the ring rather than the raw
-   * tap, so the two-point fit always has the intended scale.
+   * add-point sheet. The point snaps to the ring rather than the raw tap, so
+   * the two-point fit always has the intended scale.
    */
   function startDemoPoint() {
-    if (!demoIntroDone || !userPosition || demoPlaced || showingCoordinateSelection) return;
+    if (!demoIntroDone || !userPosition || demoPlaced || showingAddPointSheet || showingCoordinateSelection) return;
 
     pendingReferencePoint = {
       u: DEMO_RING_FRACTION.u,
@@ -457,11 +476,11 @@
     };
     demoHint = '';
     scheduleRender();
-    showCoordinateSelection();
+    openAddPointSheet();
   }
 
   function handleDemoTap(screenX, screenY) {
-    if (!demoIntroDone || !userPosition || demoPlaced || showingCoordinateSelection) return;
+    if (!demoIntroDone || !userPosition || demoPlaced || showingAddPointSheet || showingCoordinateSelection) return;
 
     const imageCoords = screenToImage(screenX, screenY, transform, imageWidth, imageHeight);
     if (!imageCoords) return;
@@ -477,7 +496,7 @@
 
   /** @returns {boolean} whether an existing point was hit and opened for editing */
   function handlePointEditing(screenX, screenY) {
-    if (!showingPoints) return false;
+    if (!pointsMode) return false;
     
     const pointIndex = getPointAtScreen(screenX, screenY, referencePoints.map(uvToPixels), transform, imageWidth, imageHeight);
 
@@ -508,6 +527,10 @@
       return;
     }
 
+    // View mode is for panning and zooming only: a tap must never add or edit
+    // a point there.
+    if (!pointsMode) return;
+
     // A tap on an existing point edits it; any other tap starts a new point.
     if (!handlePointEditing(x, y)) {
       startNewPoint(x, y);
@@ -527,7 +550,7 @@
         canvas.style.cursor = 'default';
         scheduleRender();
       }
-    } else if (showingPoints) {
+    } else if (pointsMode) {
       const pointIndex = getPointAtScreen(x, y, referencePoints.map(uvToPixels), transform, imageWidth, imageHeight);
       
       if (pointIndex !== hoverPointIndex) {
@@ -662,11 +685,16 @@
     scheduleRender();
   }
 
-  function togglePoints() {
-    showingPoints = !showingPoints;
-    if (!showingPoints) {
+  function togglePointsMode() {
+    if (demo) return;
+    pointsMode = !pointsMode;
+    if (map?.id != null) {
+      writePointsMode(map.id, pointsMode ? 'points' : 'view');
+    }
+    if (!pointsMode) {
       editingPoint = null;
       hoverPointIndex = -1;
+      closeAddPointSheet();
     }
     scheduleRender();
   }
@@ -864,32 +892,197 @@
     selectedAccuracy = null;
   }
 
-  function showCoordinateSelection() {
-    showingCoordinateSelection = true;
-    coordinateMethod = null;
-    resetCoordinateSelection();
+  async function openAddPointSheet() {
+    if (!pendingReferencePoint) return;
+    hideToast();
+    addPointError = '';
     manualLat = '';
     manualLon = '';
+    showingAddPointSheet = true;
+    scheduleRender();
+
+    // The sheet covers the bottom of the map; if the tapped spot is under it,
+    // shift the map up so the pending flag stays visible.
+    await tick();
+    nudgeMapForSheet();
+  }
+
+  function nudgeMapForSheet() {
+    if (!pendingReferencePoint || !imageWidth || !imageHeight) return;
+    const sheet = document.querySelector('.add-point-sheet');
+    if (!sheet) return;
+
+    const divisor = imageDivisor(imageWidth, imageHeight);
+    const screen = imageToScreen(
+      pendingReferencePoint.u * divisor,
+      pendingReferencePoint.v * divisor,
+      transform,
+      imageWidth,
+      imageHeight,
+    );
+    const visibleBottom = Math.max(16, canvasHeight - sheet.getBoundingClientRect().height - 16);
+
+    if (screen.y > visibleBottom) {
+      transform.translateY -= screen.y - visibleBottom;
+      scheduleRender();
+    }
+  }
+
+  function closeAddPointSheet() {
+    showingAddPointSheet = false;
+    pendingReferencePoint = null;
+    addPointError = '';
+    scheduleRender();
   }
 
   function hideCoordinateSelection() {
     showingCoordinateSelection = false;
+    showingAddPointSheet = false;
+    coordinateMethod = null;
     pendingReferencePoint = null;
+    addPointError = '';
+    resetCoordinateSelection();
     scheduleRender();
   }
 
-  function chooseDifferentMethod() {
+  function backToAddSheet() {
+    showingCoordinateSelection = false;
     coordinateMethod = null;
     resetCoordinateSelection();
+    openAddPointSheet();
   }
 
   function selectCoordinateMethod(method) {
+    showingAddPointSheet = false;
     coordinateMethod = method;
     resetCoordinateSelection();
+    showingCoordinateSelection = true;
 
     if (method === 'map') {
       setTimeout(() => initMap(), 100);
     }
+    scheduleRender();
+  }
+
+  async function addPointHere() {
+    if (!pendingReferencePoint || !userPosition) return;
+
+    // Capture the fix at the moment of the tap; the watch may deliver another
+    // one while the save is in flight.
+    const lon = userPosition.longitude;
+    const lat = userPosition.latitude;
+    const accuracy = userPosition.accuracy;
+    const u = pendingReferencePoint.u;
+    const v = pendingReferencePoint.v;
+    const previousCount = referencePoints.length;
+
+    const candidate = [...referencePoints, { u, v, lon, lat }];
+    const transformError = transformErrorFor(candidate);
+    if (transformError) {
+      addPointError = `Cannot add this point: ${transformError}`;
+      return;
+    }
+
+    addPointError = '';
+
+    if (demo) {
+      showingAddPointSheet = false;
+      pendingReferencePoint = null;
+      if (!demoPlaced) {
+        applyDemoFit(lat, lon, accuracy);
+      } else {
+        referencePoints = [
+          ...referencePoints,
+          { id: `demo-added-${++demoPointSeq}`, u, v, lon, lat, accuracy },
+        ];
+        updateGeoTransform();
+        scheduleRender();
+      }
+      return;
+    }
+
+    try {
+      const { addReferencePoint } = await import('./lib/db.js');
+      const id = await addReferencePoint({
+        mapId: parseInt(mapId),
+        u,
+        v,
+        lon,
+        lat,
+        accuracy,
+      });
+
+      showingAddPointSheet = false;
+      pendingReferencePoint = null;
+      await loadMapData();
+      scheduleRender();
+
+      const pointNumber = previousCount + 1;
+      const accuracyText = Number.isFinite(accuracy) && accuracy > 0
+        ? `±${Math.round(accuracy)} m`
+        : null;
+      let message;
+      if (previousCount === 0) {
+        message = 'Point 1 added — add one more to calibrate.';
+      } else if (previousCount === 1) {
+        message = 'Point 2 added — map calibrated.';
+      } else if (accuracyText && accuracy > 30) {
+        message = `Point ${pointNumber} added with poor accuracy (${accuracyText}).`;
+      } else {
+        message = `Point ${pointNumber} added${accuracyText ? ` · ${accuracyText}` : ''}.`;
+      }
+
+      showToast(message, { actionLabel: 'Undo', onAction: () => undoAddedPoint(id) });
+    } catch (error) {
+      console.error('Error saving reference point:', error);
+      addPointError = 'Failed to save reference point.';
+    }
+  }
+
+  async function undoAddedPoint(id) {
+    hideToast();
+    try {
+      const { deleteReferencePoint } = await import('./lib/db.js');
+      await deleteReferencePoint(id);
+      await loadMapData();
+      scheduleRender();
+    } catch (error) {
+      console.error('Error undoing point:', error);
+      alert('Failed to undo');
+    }
+  }
+
+  function showToast(message, { actionLabel = null, onAction = null } = {}) {
+    clearToastTimer();
+    toastMessage = message;
+    toastActionLabel = actionLabel;
+    toastAction = onAction;
+    toastTimer = setTimeout(() => {
+      toastTimer = null;
+      toastMessage = null;
+      toastActionLabel = null;
+      toastAction = null;
+    }, 6000);
+  }
+
+  function hideToast() {
+    clearToastTimer();
+    toastMessage = null;
+    toastActionLabel = null;
+    toastAction = null;
+  }
+
+  function clearToastTimer() {
+    if (toastTimer) {
+      clearTimeout(toastTimer);
+      toastTimer = null;
+    }
+  }
+
+  function runToastAction() {
+    const action = toastAction;
+    hideToast();
+    action?.();
   }
 
   function stopUserPositionWatch() {
@@ -1208,7 +1401,7 @@
   // Where the demo's ring sits on screen, for its tap target. Null until the
   // intro ends and a fix exists, and after the point is placed.
   let demoRingScreen = $derived.by(() => {
-    if (!demo || !demoPointsVisible || demoPlaced || showingCoordinateSelection || !imageWidth || !imageHeight) return null;
+    if (!demo || !demoPointsVisible || demoPlaced || showingAddPointSheet || showingCoordinateSelection || !imageWidth || !imageHeight) return null;
     const divisor = imageDivisor(imageWidth, imageHeight);
     return imageToScreen(
       DEMO_RING_FRACTION.u * divisor,
@@ -1288,7 +1481,7 @@
           <p class="demo-title">Add a reference point</p>
           <p class="demo-text">
             The flag is a reference point we have already set for you. Tap the ring on the
-            map and choose <strong>Use GPS</strong> to add another one.
+            map and choose <strong>I'm here</strong> to add another one.
           </p>
           {#if demoHint}
             <p class="demo-text demo-text-warn">{demoHint}</p>
@@ -1366,6 +1559,28 @@
     <GuideOverlay onclose={() => (guideOpen = false)} />
   {/if}
 
+  <div class="points-mode-container">
+    <button
+      class="points-mode-btn {pointsMode ? 'active' : ''}"
+      onclick={togglePointsMode}
+      aria-label={referencePoints.length > 0
+        ? `Reference points (${referencePoints.length})`
+        : 'Reference points'}
+      aria-pressed={pointsMode}
+      disabled={demo}
+      title={demo
+        ? 'Reference points (demo)'
+        : pointsMode
+          ? 'Hide reference points'
+          : 'Show reference points'}
+    >
+      <Icon name="flag" size={20} />
+      {#if referencePoints.length > 0}
+        <span class="points-badge" aria-hidden="true">{referencePoints.length}</span>
+      {/if}
+    </button>
+  </div>
+
   {#if menuOpen}
     <div class="menu-backdrop" onclick={closeMenu} aria-hidden="true"></div>
   {/if}
@@ -1383,14 +1598,6 @@
 
     {#if menuOpen}
       <div class="menu-panel">
-        <button
-          class="menu-item {showingPoints ? 'active' : ''}"
-          onclick={() => runMenuAction(togglePoints)}
-        >
-          <Icon name={showingPoints ? 'eye' : 'pencil'} size={16} />
-          <span>Points ({referencePoints.length})</span>
-        </button>
-
         {#if !demo}
           <button class="menu-item" onclick={() => runMenuAction(startRename)}>
             <Icon name="tag" size={16} />
@@ -1468,11 +1675,13 @@
     </svg>
   </button>
 
-  {#if !demo && showingPoints && referencePoints.length > 0}
+  {#if !demo && pointsMode}
     <div class="points-info">
-      <div class="points-hint">
-        <Icon name="lightbulb" size={14} className="icon-inline" /> {pointerVerb} a point to edit
-      </div>
+      {#if referencePoints.length > 0}
+        <div class="points-hint">
+          <Icon name="lightbulb" size={14} className="icon-inline" /> {pointerVerb} a point to edit
+        </div>
+      {/if}
       {#if needsMorePoints}
         <div class="points-hint">
           <Icon name="map-pin" size={14} className="icon-inline" /> Add points: {pointerVerbLower} on the map
@@ -1493,7 +1702,7 @@
       {/if}
     </div>
 
-  {:else if !demo && !showingPoints}
+  {:else if !demo && !pointsMode}
     {#if geoTransformError || needsMorePoints}
       <div class="points-info">
         {#if geoTransformError}
@@ -1502,11 +1711,36 @@
           </div>
         {:else}
           <div class="points-hint">
-            <Icon name="map-pin" size={14} className="icon-inline" /> Add reference points: {pointerVerbLower} on the map
+            <Icon name="flag" size={14} className="icon-inline" /> Open Reference points to add them
           </div>
         {/if}
       </div>
     {/if}
+  {/if}
+
+  {#if showingAddPointSheet}
+    <AddPointSheet
+      position={userPosition}
+      gpsState={gpsState}
+      error={userPositionError}
+      pointNumber={referencePoints.length + 1}
+      showMethods={!demo || demoPlaced}
+      actionError={addPointError}
+      onhere={addPointHere}
+      onmap={() => selectCoordinateMethod('map')}
+      onmanual={() => selectCoordinateMethod('manual')}
+      onretry={startUserPositionWatch}
+      onclose={closeAddPointSheet}
+    />
+  {/if}
+
+  {#if toastMessage}
+    <div class="toast" role="status" aria-live="polite">
+      <span class="toast-message">{toastMessage}</span>
+      {#if toastActionLabel}
+        <button type="button" class="toast-action" onclick={runToastAction}>{toastActionLabel}</button>
+      {/if}
+    </div>
   {/if}
 
   {#if editingColor}
@@ -1739,57 +1973,7 @@
 
         <p class="instruction">Select the real-world coordinates for this point</p>
         
-        {#if !coordinateMethod}
-          <div class="method-selection">
-            <button class="method-btn" onclick={() => selectCoordinateMethod('gps')}>
-              <div class="method-icon"><Icon name="crosshair" size={18} /></div>
-              <div class="method-title">Use GPS</div>
-              <div class="method-desc">Use current device location</div>
-            </button>
-
-            {#if !demo || demoPlaced}
-              <button class="method-btn" onclick={() => selectCoordinateMethod('manual')}>
-                <div class="method-icon"><Icon name="pencil" size={18} /></div>
-                <div class="method-title">Manual Entry</div>
-                <div class="method-desc">Type coordinates</div>
-              </button>
-
-              <button class="method-btn" onclick={() => selectCoordinateMethod('map')}>
-                <div class="method-icon"><Icon name="map" size={18} /></div>
-                <div class="method-title">Select on Map</div>
-                <div class="method-desc">Choose from OSM map (online)</div>
-              </button>
-            {/if}
-          </div>
-        {:else if coordinateMethod === 'gps'}
-          <div class="coordinate-input">
-            {#if userPosition}
-              <div class="success-message">
-                <Icon name={userPositionError ? 'alert' : 'crosshair'} size={15} className="icon-inline" />
-                {userPositionError ? 'Last GPS location' : 'Live GPS location'}
-                <div class="coords-display">
-                  Lat: {userPosition.latitude.toFixed(6)}<br>
-                  Lon: {userPosition.longitude.toFixed(6)}
-                  {#if userPosition.accuracy}
-                    <br>
-                    Accuracy: ±{userPosition.accuracy.toFixed(0)}m
-                  {/if}
-                </div>
-              </div>
-            {:else if !userPositionError}
-              <div class="loading-message"><Icon name="loader" size={18} /> Getting GPS location...</div>
-            {/if}
-            {#if userPositionError}
-              <div class="error-message">{userPositionError}</div>
-              <button class="btn btn-secondary" onclick={startUserPositionWatch}>Try Again</button>
-            {/if}
-            {#if !demo || demoPlaced}
-              <button class="btn btn-secondary" onclick={chooseDifferentMethod}>
-                Choose Different Method
-              </button>
-            {/if}
-          </div>
-        {:else if coordinateMethod === 'manual'}
+        {#if coordinateMethod === 'manual'}
           <div class="coordinate-input">
             <div class="input-group">
               <label for="manual-lat">Latitude (-90 to 90)</label>
@@ -1814,8 +1998,8 @@
             <button class="btn btn-primary" onclick={useManualCoordinates}>
               Use These Coordinates
             </button>
-            <button class="btn btn-secondary" onclick={chooseDifferentMethod}>
-              Choose Different Method
+            <button class="btn btn-secondary" onclick={backToAddSheet}>
+              Back
             </button>
           </div>
         {:else if coordinateMethod === 'map'}
@@ -1827,8 +2011,8 @@
                 Selected: {selectedLat.toFixed(6)}, {selectedLon.toFixed(6)}
               </div>
             {/if}
-            <button class="btn btn-secondary" onclick={chooseDifferentMethod}>
-              Choose Different Method
+            <button class="btn btn-secondary" onclick={backToAddSheet}>
+              Back
             </button>
           </div>
         {/if}

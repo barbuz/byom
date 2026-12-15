@@ -138,13 +138,47 @@ function clickCanvasAt(x, y) {
   fireEvent.click(canvas, { clientX: x, clientY: y });
 }
 
-async function openUseGps() {
-  clickCanvasAt(512, 384);
-  await sleep(120);
-  fireEvent.click(await screen.findByRole("button", { name: /Use GPS/ }));
+function pointsModeButton() {
+  return screen.getByRole("button", { name: /Reference points/ });
+}
+
+function isPointsMode() {
+  return pointsModeButton().getAttribute("aria-pressed") === "true";
+}
+
+async function enablePointsMode() {
+  if (!isPointsMode()) {
+    fireEvent.click(pointsModeButton());
+    await flushPromises();
+  }
+}
+
+async function openAddPointSheet(screenX = 512, screenY = 384) {
+  await enablePointsMode();
+  clickCanvasAt(screenX, screenY);
+  await screen.findByRole("button", { name: /I'm here/ });
+}
+
+async function openManualEntry() {
+  await openAddPointSheet();
+  fireEvent.click(await screen.findByRole("button", { name: /Set manually/ }));
+  await flushPromises();
+}
+
+async function openMapPicker() {
+  await openAddPointSheet();
+  fireEvent.click(await screen.findByRole("button", { name: /Pick from map/ }));
+  await sleep(180);
+}
+
+async function addPointHere() {
+  await openAddPointSheet();
+  fireEvent.click(await screen.findByRole("button", { name: /I'm here/ }));
+  await flushPromises();
 }
 
 beforeEach(() => {
+  localStorage.clear();
   getMap.mockReset();
   getReferencePoints.mockReset();
   addReferencePoint.mockReset();
@@ -232,7 +266,8 @@ describe("MapViewer pointer input", () => {
     touchEnd(512, 384);
     clickCanvasAt(512, 384);
 
-    await screen.findByText(/Add Reference Point/);
+    await screen.findByText(/Add reference point/);
+    await screen.findByRole("button", { name: /I'm here/ });
   });
 
   it("pans on drag without starting a new point", async () => {
@@ -256,7 +291,7 @@ describe("MapViewer pointer input", () => {
     touchEnd(700, 500);
     await sleep(60);
 
-    assert.equal(screen.queryByText(/Add Reference Point/), null);
+    assert.equal(screen.queryByText(/Add reference point/), null);
 
     // The view followed the finger by the full drag delta.
     const after = viewOffset();
@@ -275,7 +310,7 @@ describe("MapViewer pointer input", () => {
     fireEvent.click(canvas, { clientX: 600, clientY: 450 });
     await sleep(30);
 
-    assert.equal(screen.queryByText(/Add Reference Point/), null);
+    assert.equal(screen.queryByText(/Add reference point/), null);
   });
 
   function twoFingerTouches(x1, y1, x2, y2) {
@@ -334,11 +369,17 @@ describe("MapViewer menu", () => {
     // The locate control is deliberately not a menu action.
     assert.ok(screen.getByRole("button", { name: /Center on me/ }));
 
+    // Points mode is its own top-left mode button, not a menu action.
+    const pointsButton = pointsModeButton();
+    assert.equal(pointsButton.getAttribute("aria-pressed"), "true");
+    assert.equal(pointsButton.textContent.trim(), "");
+    assert.ok(pointsButton.querySelector("svg"), "points button should be an icon");
+
     openMenu();
     const items = Array.from(document.querySelectorAll(".menu-item"));
     assert.deepEqual(
       items.map((item) => item.textContent.trim()),
-      ["Points (0)", "Rename", "Color", "Grid", "Debug", "Export map", "Exit"],
+      ["Rename", "Color", "Grid", "Debug", "Export map", "Exit"],
     );
 
     // Network-style share glyph, not the Apple box-with-arrow.
@@ -537,10 +578,7 @@ describe("MapViewer GPS flows", () => {
     maplibreState.markers.length = 0;
 
     await mountViewer();
-    clickCanvasAt(512, 384);
-    await sleep(120);
-    fireEvent.click(await screen.findByRole("button", { name: /Select on Map/ }));
-    await sleep(180);
+    await openMapPicker();
 
     await screen.findByText("Click on the map to select coordinates");
     assert.equal(maplibreState.maps.length, 1);
@@ -556,7 +594,7 @@ describe("MapViewer GPS flows", () => {
     await flushPromises();
     await screen.findByText(/Selected: 40.710000, -73.990000/);
     assert.equal(maplibreState.markers.length, 1);
-   });
+  });
 
   it("centers the OSM map on reference points when selecting on map", async () => {
     maplibreState.maps.length = 0;
@@ -564,86 +602,84 @@ describe("MapViewer GPS flows", () => {
     getReferencePoints.mockResolvedValue(REF_POINTS);
 
     await mountViewer();
-    clickCanvasAt(512, 384);
-    await sleep(120);
-    fireEvent.click(await screen.findByRole("button", { name: /Select on Map/ }));
-    await sleep(180);
+    await openMapPicker();
 
     const map = maplibreState.maps[0];
     assert.ok(map.options.center.length === 2);
     assert.ok(Math.abs(map.options.center[0] + 73.5) < 0.001);
     assert.ok(Math.abs(map.options.center[1] - 40.5) < 0.001);
-   assert.equal(map.options.zoom, 10);
-   });
+    assert.equal(map.options.zoom, 10);
+  });
 
-  it("uses the viewer's live watch and enables Save with the current fix", async () => {
+  it("shows the live watch and enables I'm here with the current fix", async () => {
     await mountViewer();
 
     const [watchId, watcher] = lastWatcher();
     assert.deepEqual(watcher.options, {
       enableHighAccuracy: true,
-      timeout:  10000,
-      maximumAge:  1000,
+      timeout: 10000,
+      maximumAge: 1000,
     });
 
-    await openUseGps();
+    await openAddPointSheet();
 
-    const saveButton = screen.getByText("Save Point");
-    assert.equal(saveButton.disabled, true);
+    const here = screen.getByRole("button", { name: /I'm here/ });
+    assert.equal(here.disabled, true);
 
     globalThis.__geolocationTestUtil.emitWatchPosition(watchId, {
-      latitude:  40.7128,
-      longitude: -74.0060,
-      accuracy:  10,
+      latitude: 40.7128,
+      longitude: -74.006,
+      accuracy: 10,
     });
     await flushPromises();
 
-    assert.equal(saveButton.disabled, false);
-    await screen.findByText(/Live GPS location/);
+    assert.equal(here.disabled, false);
     await screen.findByText(/40.712800/);
+    await screen.findByText(/±10 m/);
+    await screen.findByText(/Good/);
   });
 
-  it("uses the current position immediately when opening GPS", async () => {
+  it("uses the current position immediately when opening the sheet", async () => {
     await mountViewer();
 
     globalThis.__geolocationTestUtil.emitWatchPosition(lastWatchId(), {
-      latitude:  40.7128,
-      longitude: -74.0060,
-      accuracy:  10,
+      latitude: 40.7128,
+      longitude: -74.006,
+      accuracy: 10,
     });
     await flushPromises();
 
-    await openUseGps();
-    const saveButton = screen.getByText("Save Point");
-    assert.equal(saveButton.disabled, false);
-    await screen.findByText(/Live GPS location/);
+    await openAddPointSheet();
+    const here = screen.getByRole("button", { name: /I'm here/ });
+    assert.equal(here.disabled, false);
     await screen.findByText(/40.712800/);
   });
 
-  it("keeps updating the GPS selection until Save is tapped", async () => {
+  it("keeps updating the fix until I'm here is tapped", async () => {
+    addReferencePoint.mockResolvedValue(10);
     await mountViewer();
-    await openUseGps();
+    await openAddPointSheet();
 
     const watchId = lastWatchId();
     globalThis.__geolocationTestUtil.emitWatchPosition(watchId, {
-      latitude:  40.7128,
-      longitude: -74.0060,
-      accuracy:  10,
+      latitude: 40.7128,
+      longitude: -74.006,
+      accuracy: 10,
     });
     await flushPromises();
     await screen.findByText(/40.712800/);
 
     globalThis.__geolocationTestUtil.emitWatchPosition(watchId, {
-      latitude:  40.7135,
+      latitude: 40.7135,
       longitude: -74.0052,
-      accuracy:  6,
+      accuracy: 6,
     });
     await flushPromises();
     await screen.findByText(/40.713500/);
     await screen.findByText(/-74.005200/);
-    await screen.findByText(/Accuracy: ±6m/);
+    await screen.findByText(/±6 m/);
 
-    fireEvent.click(screen.getByText("Save Point"));
+    fireEvent.click(screen.getByRole("button", { name: /I'm here/ }));
     await flushPromises();
 
     const args = addReferencePoint.mock.calls[0][0];
@@ -660,72 +696,69 @@ describe("MapViewer GPS flows", () => {
     assert.equal(globalThis.__geolocationTestUtil.getWatchers().size, 0);
   });
 
-  it("keeps one watch and clears the selection when leaving the GPS method", async () => {
+  it("keeps one watch and closes the sheet without starting another", async () => {
     await mountViewer();
     assert.equal(globalThis.__geolocationTestUtil.getWatchers().size, 1);
-    await openUseGps();
+    await openAddPointSheet();
     assert.equal(globalThis.__geolocationTestUtil.getWatchers().size, 1);
 
     globalThis.__geolocationTestUtil.emitWatchPosition(lastWatchId(), {
-      latitude:  40.7128,
-      longitude: -74.0060,
-      accuracy:  10,
+      latitude: 40.7128,
+      longitude: -74.006,
+      accuracy: 10,
     });
     await flushPromises();
-    const saveButton = screen.getByText("Save Point");
-    assert.equal(saveButton.disabled, false);
 
-    fireEvent.click(screen.getByText("Choose Different Method"));
+    fireEvent.click(document.querySelector(".add-point-backdrop"));
     await flushPromises();
 
     assert.equal(globalThis.__geolocationTestUtil.getWatchers().size, 1);
-    assert.equal(saveButton.disabled, true);
+    assert.equal(screen.queryByRole("button", { name: /I'm here/ }), null);
   });
 
   it("keeps the last fix visible if the GPS watch errors after a fix", async () => {
     await mountViewer();
-    await openUseGps();
+    await openAddPointSheet();
 
     const watchId = lastWatchId();
     globalThis.__geolocationTestUtil.emitWatchPosition(watchId, {
-      latitude:  40.7128,
-      longitude: -74.0060,
-      accuracy:  10,
+      latitude: 40.7128,
+      longitude: -74.006,
+      accuracy: 10,
     });
     await flushPromises();
-    await screen.findByText(/Live GPS location/);
+    await screen.findByText(/40.712800/);
 
     globalThis.__geolocationTestUtil.emitWatchError(watchId, "timeout");
     await flushPromises();
 
-    await screen.findByText(/Last GPS location/);
-    await screen.findByText("GPS error: timeout");
+    await screen.findByText(/showing the last known location/);
+    await screen.findByText(/GPS error: timeout/);
     await screen.findByText(/40.712800/);
-    assert.equal(screen.getByText("Save Point").disabled, false);
+    assert.equal(screen.getByRole("button", { name: /I'm here/ }).disabled, false);
   });
 
   it("shows a GPS error and retries via Try Again", async () => {
     await mountViewer();
-    await openUseGps();
+    await openAddPointSheet();
 
     const firstId = lastWatchId();
     globalThis.__geolocationTestUtil.emitWatchError(firstId, "denied");
     await flushPromises();
     await screen.findByText("GPS error: denied");
 
-    const tryAgain = screen.getByText("Try Again");
-    fireEvent.click(tryAgain);
+    fireEvent.click(screen.getByRole("button", { name: /Try Again/ }));
     await flushPromises();
 
     const retryId = lastWatchId();
     assert.notEqual(retryId, firstId);
     globalThis.__geolocationTestUtil.emitWatchPosition(retryId, {
-      latitude:  40.0,
+      latitude: 40.0,
       longitude: -74.0,
-      accuracy:  null,
+      accuracy: null,
     });
     await flushPromises();
-    await screen.findByText(/Live GPS location/);
+    await screen.findByText(/40.000000/);
   });
 
   it("reports when geolocation is unsupported", async () => {
@@ -734,7 +767,7 @@ describe("MapViewer GPS flows", () => {
 
     try {
       await mountViewer();
-      await openUseGps();
+      await openAddPointSheet();
       await screen.findByText("Geolocation not supported");
     } finally {
       navigator.geolocation = geo;
@@ -743,10 +776,7 @@ describe("MapViewer GPS flows", () => {
 
   it("accepts valid manual coordinates and enables Save", async () => {
     await mountViewer();
-    clickCanvasAt(512, 384);
-    await sleep(120);
-    fireEvent.click(await screen.findByRole("button", { name: /Manual Entry/ }));
-    await flushPromises();
+    await openManualEntry();
 
     const latInput = await screen.findByPlaceholderText("e.g., 40.7128");
     const lonInput = await screen.findByPlaceholderText("e.g., -74.0060");
@@ -761,10 +791,7 @@ describe("MapViewer GPS flows", () => {
 
   it("rejects non-numeric manual coordinates", async () => {
     await mountViewer();
-    clickCanvasAt(512, 384);
-    await sleep(120);
-    fireEvent.click(await screen.findByRole("button", { name: /Manual Entry/ }));
-    await flushPromises();
+    await openManualEntry();
 
     const latInput = await screen.findByPlaceholderText("e.g., 40.7128");
     fireEvent.input(latInput, { target: { value: "abc" } });
@@ -775,10 +802,7 @@ describe("MapViewer GPS flows", () => {
 
   it("rejects out-of-range latitude", async () => {
     await mountViewer();
-    clickCanvasAt(512, 384);
-    await sleep(120);
-    fireEvent.click(await screen.findByRole("button", { name: /Manual Entry/ }));
-    await flushPromises();
+    await openManualEntry();
 
     const latInput = await screen.findByPlaceholderText("e.g., 40.7128");
     const lonInput = await screen.findByPlaceholderText("e.g., -74.0060");
@@ -801,9 +825,9 @@ describe("MapViewer GPS flows", () => {
 
     const id = firstWatchId();
     globalThis.__geolocationTestUtil.emitWatchPosition(id, {
-      latitude:  40.5,
+      latitude: 40.5,
       longitude: -73.5,
-      accuracy:  20,
+      accuracy: 20,
     });
     await flushPromises();
 
@@ -820,21 +844,19 @@ describe("MapViewer GPS flows", () => {
     );
   });
 
-  it("saves the reference point with pending image coords and selected GPS coords", async () => {
+  it("saves the reference point with pending image coords and current GPS coords", async () => {
+    addReferencePoint.mockResolvedValue(10);
     await mountViewer();
-    await openUseGps();
+    await openAddPointSheet();
 
     globalThis.__geolocationTestUtil.emitWatchPosition(lastWatchId(), {
-      latitude:  40.7128,
-      longitude: -74.0060,
-      accuracy:  10,
+      latitude: 40.7128,
+      longitude: -74.006,
+      accuracy: 10,
     });
     await flushPromises();
 
-    const saveButton = await screen.findByText("Save Point");
-    await flushPromises();
-    assert.equal(saveButton.disabled, false);
-    fireEvent.click(saveButton);
+    fireEvent.click(screen.getByRole("button", { name: /I'm here/ }));
     await flushPromises();
 
     assert.equal(addReferencePoint.mock.calls.length, 1);
@@ -843,10 +865,10 @@ describe("MapViewer GPS flows", () => {
     // The pending point was captured at the centre of the 800x600 image.
     assert.equal(args.u, 400 / IMAGE_DIVISOR);
     assert.equal(args.v, 300 / IMAGE_DIVISOR);
-    assert.equal(args.lon, -74.0060);
+    assert.equal(args.lon, -74.006);
     assert.equal(args.lat, 40.7128);
     assert.equal(args.accuracy, 10);
-    assert.ok(!screen.queryByText("Use GPS"));
+    assert.ok(!screen.queryByText(/Add reference point/));
   });
 });
 
@@ -1016,7 +1038,7 @@ describe("MapViewer degenerate georeference", () => {
     await sleep(30);
 
     // Reveal and open the first point for editing.
-    clickMenuItem(/Points \(2\)/);
+    await enablePointsMode();
     await flushPromises();
 
     const canvasWidth = window.innerWidth;
@@ -1043,9 +1065,7 @@ describe("MapViewer degenerate georeference", () => {
     await mountViewer();
 
     // Second point at a different image location, but the same GPS coords.
-    clickCanvasAt(512, 384);
-    await sleep(120);
-    fireEvent.click(await screen.findByRole("button", { name: /Manual Entry/ }));
+    await openManualEntry();
     await fireEvent.input(screen.getByLabelText(/Latitude/), { target: { value: "40.0" } });
     await fireEvent.input(screen.getByLabelText(/Longitude/), { target: { value: "-74.0" } });
     fireEvent.click(screen.getByText("Use These Coordinates"));
@@ -1078,7 +1098,7 @@ describe("MapViewer folded map warning", () => {
 
     // Warnings live in the reference-points view, not the normal map view.
     assert.equal(screen.queryByText(/Folded map/), null);
-    clickMenuItem(/Points \(3\)/);
+    await enablePointsMode();
     await flushPromises();
 
     await screen.findByText(/Folded map: a reference point is likely misplaced/);
@@ -1091,7 +1111,7 @@ describe("MapViewer folded map warning", () => {
     await mountViewer();
     await sleep(30);
 
-    clickMenuItem(/Points \(3\)/);
+    await enablePointsMode();
     await flushPromises();
 
     assert.equal(screen.queryByText(/Folded map/), null);
@@ -1122,7 +1142,7 @@ describe("MapViewer near-collinear reference points", () => {
     // Warnings live in the reference-points view, not the normal map view.
     assert.equal(screen.queryByText(/Nearly collinear/), null);
 
-    clickMenuItem(/Points \(3\)/);
+    await enablePointsMode();
     await flushPromises();
     assert.equal(screen.queryByText(/Affine transform/), null);
     await screen.findByText(/Nearly collinear points: you should add a point off the line/);
@@ -1143,7 +1163,7 @@ describe("MapViewer near-collinear reference points", () => {
     assert.equal(screen.queryByText(/Nearly collinear/), null);
     assert.equal(screen.queryByText(/Folded map/), null);
 
-    clickMenuItem(/Points \(4\)/);
+    await enablePointsMode();
     await flushPromises();
     assert.equal(screen.queryByText(/Nearly collinear/), null);
     assert.equal(screen.queryByText(/Folded map/), null);
@@ -1169,7 +1189,7 @@ describe("MapViewer moving-least-squares warp", () => {
     await mountViewer();
     await sleep(30);
 
-    clickMenuItem(/Points \(4\)/);
+    await enablePointsMode();
     await flushPromises();
 
     assert.equal(screen.queryByText(/Moving-least-squares warp/), null);
@@ -1182,7 +1202,7 @@ describe("MapViewer moving-least-squares warp", () => {
     await sleep(30);
 
     assert.equal(screen.queryByText(/Folded map/), null);
-    clickMenuItem(/Points \(5\)/);
+    await enablePointsMode();
     await flushPromises();
 
     await screen.findByText(/Folded map: a reference point is likely misplaced/);
@@ -1194,7 +1214,7 @@ describe("MapViewer moving-least-squares warp", () => {
     await mountViewer();
     await sleep(30);
 
-    clickMenuItem(/Points \(5\)/);
+    await enablePointsMode();
     await flushPromises();
 
     assert.equal(screen.queryByText(/Folded map/), null);
@@ -1208,7 +1228,7 @@ describe("MapViewer point editing", () => {
   async function openEditModal({ offsetX = 0, offsetY = 0 } = {}) {
     getReferencePoints.mockResolvedValue(REF_POINTS);
     await mountViewer();
-    clickMenuItem(/Points \(2\)/);
+    await enablePointsMode();
     await flushPromises();
 
     const canvasWidth = window.innerWidth;
@@ -1275,13 +1295,11 @@ describe("MapViewer point editing", () => {
 });
 
 describe("MapViewer hints", () => {
-  it("shows the add-points hint with fewer than two points", async () => {
+  it("shows the add-points hint in points mode with fewer than two points", async () => {
     getReferencePoints.mockResolvedValue(REF_POINTS.slice(0, 1));
     await mountViewer();
-    await screen.findByText(/Add reference points: click on the map/);
 
-    clickMenuItem(/Points \(1\)/);
-    await flushPromises();
+    await screen.findByText(/point to edit/);
     await screen.findByText(/Add points: click on the map/);
   });
 
@@ -1290,10 +1308,22 @@ describe("MapViewer hints", () => {
     await mountViewer();
     await sleep(30);
 
-    assert.equal(screen.queryByText(/Add reference points/), null);
+    // A calibrated map opens in view mode, so there is no hint at all.
+    assert.equal(screen.queryByText(/Add points:/), null);
+    assert.equal(screen.queryByText(/Open Reference points/), null);
 
-    clickMenuItem(/Points \(2\)/);
+    await enablePointsMode();
+    await screen.findByText(/point to edit/);
+    assert.equal(screen.queryByText(/Add points:/), null);
+  });
+
+  it("asks the user to open points mode when view mode has no georeference", async () => {
+    await mountViewer();
+
+    fireEvent.click(pointsModeButton());
     await flushPromises();
+
+    await screen.findByText(/Open Reference points to add them/);
     assert.equal(screen.queryByText(/Add points:/), null);
   });
 
@@ -1302,10 +1332,189 @@ describe("MapViewer hints", () => {
     window.matchMedia = vi.fn(() => ({ matches: true }));
     try {
       await mountViewer();
-      await screen.findByText(/Add reference points: tap on the map/);
+      await screen.findByText(/Add points: tap on the map/);
     } finally {
       window.matchMedia = originalMatchMedia;
     }
+  });
+});
+
+describe("MapViewer points mode", () => {
+  it("starts in points mode on a map without a georeference", async () => {
+    getReferencePoints.mockResolvedValue(REF_POINTS.slice(0, 1));
+    await mountViewer();
+
+    assert.equal(pointsModeButton().getAttribute("aria-pressed"), "true");
+  });
+
+  it("starts in view mode on a calibrated map", async () => {
+    getReferencePoints.mockResolvedValue(REF_POINTS);
+    await mountViewer();
+    await sleep(30);
+
+    assert.equal(pointsModeButton().getAttribute("aria-pressed"), "false");
+  });
+
+  it("does not add a point when the map is tapped in view mode", async () => {
+    getReferencePoints.mockResolvedValue(REF_POINTS);
+    await mountViewer();
+    await sleep(30);
+
+    clickCanvasAt(512, 384);
+    await sleep(50);
+
+    assert.equal(screen.queryByText(/Add reference point/), null);
+    assert.equal(screen.queryByRole("button", { name: /I'm here/ }), null);
+  });
+
+  it("does not open a point for editing in view mode", async () => {
+    getReferencePoints.mockResolvedValue(REF_POINTS);
+    await mountViewer();
+    await sleep(30);
+
+    const canvasWidth = window.innerWidth;
+    const canvasHeight = window.innerHeight;
+    const scale = Math.min(canvasWidth / 800, canvasHeight / 600) * 0.9;
+    const first = pointPixels(REF_POINTS[0]);
+    clickCanvasAt(
+      canvasWidth / 2 + (first.x - 400) * scale,
+      canvasHeight / 2 + (first.y - 300) * scale,
+    );
+    await sleep(50);
+
+    assert.equal(screen.queryByText(/Edit Point/), null);
+  });
+
+  it("remembers the chosen mode across remounts of the same map", async () => {
+    getReferencePoints.mockResolvedValue(REF_POINTS);
+    const { unmount } = await mountViewer();
+    await sleep(30);
+    assert.equal(pointsModeButton().getAttribute("aria-pressed"), "false");
+
+    fireEvent.click(pointsModeButton());
+    await flushPromises();
+    assert.equal(pointsModeButton().getAttribute("aria-pressed"), "true");
+
+    unmount();
+    await mountViewer();
+    await sleep(30);
+    assert.equal(pointsModeButton().getAttribute("aria-pressed"), "true");
+  });
+
+  it("keeps the remembered mode per map", async () => {
+    getMap.mockImplementation(async (id) => ({ id, imageBlob: { blob: true } }));
+    getReferencePoints.mockResolvedValue(REF_POINTS);
+
+    const first = render(MapViewer, { props: { mapId: "1" } });
+    await flushPromises();
+    await sleep(30);
+    fireEvent.click(pointsModeButton());
+    await flushPromises();
+    first.unmount();
+
+    // Map 2 has no stored mode, so the calibrated default (view) applies.
+    const second = render(MapViewer, { props: { mapId: "2" } });
+    await flushPromises();
+    await sleep(30);
+    assert.equal(pointsModeButton().getAttribute("aria-pressed"), "false");
+    second.unmount();
+  });
+});
+
+describe("MapViewer add here", () => {
+  function emitFix(fix = {}) {
+    globalThis.__geolocationTestUtil.emitWatchPosition(lastWatchId(), {
+      latitude: 40.7128,
+      longitude: -74.006,
+      accuracy: 10,
+      ...fix,
+    });
+  }
+
+  it("adds the point, confirms it and offers Undo", async () => {
+    addReferencePoint.mockResolvedValue(10);
+    await mountViewer();
+    await openAddPointSheet();
+    emitFix();
+    await flushPromises();
+
+    fireEvent.click(screen.getByRole("button", { name: /I'm here/ }));
+    await flushPromises();
+
+    await screen.findByText(/Point 1 added/);
+    fireEvent.click(screen.getByRole("button", { name: /Undo/ }));
+    await flushPromises();
+
+    assert.equal(deleteReferencePoint.mock.calls.length, 1);
+    assert.equal(deleteReferencePoint.mock.calls[0][0], 10);
+    assert.equal(screen.queryByText(/Point 1 added/), null);
+  });
+
+  it("says the map is calibrated after the second point", async () => {
+    getReferencePoints.mockResolvedValue([REF_POINTS[0]]);
+    addReferencePoint.mockResolvedValue(10);
+    await mountViewer();
+    await openAddPointSheet();
+    emitFix();
+    await flushPromises();
+
+    fireEvent.click(screen.getByRole("button", { name: /I'm here/ }));
+    await flushPromises();
+
+    await screen.findByText(/Point 2 added — map calibrated/);
+  });
+
+  it("warns when a third point has poor accuracy", async () => {
+    getReferencePoints.mockResolvedValue(REF_POINTS);
+    addReferencePoint.mockResolvedValue(10);
+    await mountViewer();
+    // Off the line through the first two points, so the affine fit is valid.
+    await openAddPointSheet(300, 384);
+    emitFix({ accuracy: 80 });
+    await flushPromises();
+
+    fireEvent.click(screen.getByRole("button", { name: /I'm here/ }));
+    await flushPromises();
+
+    await screen.findByText(/Point 3 added with poor accuracy/);
+  });
+
+  it("keeps the sheet open and explains a duplicate coordinate", async () => {
+    getReferencePoints.mockResolvedValue([REF_POINTS[0]]);
+    await mountViewer();
+    await openAddPointSheet();
+    emitFix({ latitude: 40, longitude: -74 });
+    await flushPromises();
+
+    fireEvent.click(screen.getByRole("button", { name: /I'm here/ }));
+    await flushPromises();
+
+    const alert = await screen.findByRole("alert");
+    assert.match(alert.textContent, /distinct/);
+    assert.equal(addReferencePoint.mock.calls.length, 0);
+    assert.ok(screen.getByRole("button", { name: /I'm here/ }));
+  });
+
+  it("returns from manual entry to the add-point sheet", async () => {
+    await mountViewer();
+    await openManualEntry();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Back$/ }));
+    await flushPromises();
+
+    await screen.findByRole("button", { name: /I'm here/ });
+    assert.equal(screen.queryByText("Use These Coordinates"), null);
+  });
+
+  it("returns from the map picker to the add-point sheet", async () => {
+    await mountViewer();
+    await openMapPicker();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Back$/ }));
+    await flushPromises();
+
+    await screen.findByRole("button", { name: /I'm here/ });
+    assert.equal(screen.queryByText("Click on the map to select coordinates"), null);
   });
 });
 
@@ -1523,16 +1732,13 @@ describe("MapViewer demo", () => {
   }
 
   async function savePendingPoint() {
-    fireEvent.click(await screen.findByRole("button", { name: /Use GPS/ }));
-    await screen.findByText(/Live GPS location/);
-    await flushPromises();
-    fireEvent.click(screen.getByText("Save Point"));
+    fireEvent.click(await screen.findByRole("button", { name: /I'm here/ }));
     await flushPromises();
   }
 
   async function placeOnRing() {
     fireEvent.click(screen.getByRole("button", { name: /Mark my position on the ring/ }));
-    await screen.findByText(/Add Reference Point/);
+    await screen.findByText(/Add reference point/);
     await savePendingPoint();
   }
 
@@ -1555,9 +1761,13 @@ describe("MapViewer demo", () => {
     expect(getMap).not.toHaveBeenCalled();
     expect(getReferencePoints).not.toHaveBeenCalled();
 
+    // Points mode is the viewer's own top-left button, disabled in the demo.
+    const demoPoints = screen.getByRole("button", { name: /Reference points \(1\)/ });
+    expect(demoPoints.disabled).toBe(true);
+    expect(demoPoints.getAttribute("aria-pressed")).toBe("true");
+
     // The viewer's own menu is reused, but only its demo-safe items.
     fireEvent.click(screen.getByRole("button", { name: /Open menu/ }));
-    expect(screen.getByText("Points (1)")).toBeTruthy();
     expect(screen.getByText("Grid")).toBeTruthy();
     expect(screen.getByText("Exit")).toBeTruthy();
     expect(screen.queryByText("Rename")).toBeNull();
@@ -1640,13 +1850,13 @@ describe("MapViewer demo", () => {
     expect(screen.getByRole("button", { name: /Mark my position on the ring/ })).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: /Mark my position on the ring/ }));
-    await screen.findByText(/Add Reference Point/);
+    await screen.findByText(/Add reference point/);
     expect(screen.queryByText(/That's you/)).toBeNull();
     // The first demo point only offers the GPS method; manual entry and the map
     // picker would let the user set coordinates unrelated to their fix.
-    expect(screen.getByRole("button", { name: /Use GPS/ })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Manual Entry/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Select on Map/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /I'm here/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Set manually/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Pick from map/ })).toBeNull();
 
     await savePendingPoint();
 
@@ -1693,7 +1903,7 @@ describe("MapViewer demo", () => {
     await screen.findByText(/Add a reference point/);
 
     clickCanvasAt(window.innerWidth / 2, window.innerHeight / 2);
-    await screen.findByText(/Add Reference Point/);
+    await screen.findByText(/Add reference point/);
     await savePendingPoint();
 
     await screen.findByText(/Try taking a few steps/);
@@ -1708,7 +1918,7 @@ describe("MapViewer demo", () => {
     await flushPromises();
 
     await screen.findByText("Tap the ring on the map.");
-    expect(screen.queryByText(/Add Reference Point/)).toBeNull();
+    expect(screen.queryByText(/Add reference point/)).toBeNull();
     expect(screen.getByText(/Add a reference point/)).toBeTruthy();
     expect(screen.getByRole("button", { name: /Mark my position on the ring/ })).toBeTruthy();
   });
@@ -1719,11 +1929,12 @@ describe("MapViewer demo", () => {
     await screen.findByText(/Add a reference point/);
 
     fireEvent.click(screen.getByRole("button", { name: /Mark my position on the ring/ }));
-    await screen.findByText(/Add Reference Point/);
-    fireEvent.click(screen.getByText("Cancel"));
+    await screen.findByText(/Add reference point/);
+    // The sheet has no Cancel button; a tap outside it dismisses the point.
+    fireEvent.click(document.querySelector(".add-point-backdrop"));
     await flushPromises();
 
-    expect(screen.queryByText(/Add Reference Point/)).toBeNull();
+    expect(screen.queryByText(/Add reference point/)).toBeNull();
     expect(screen.getByText(/Add a reference point/)).toBeTruthy();
     expect(screen.getByRole("button", { name: /Mark my position on the ring/ })).toBeTruthy();
     expect(screen.queryByText(/That's you/)).toBeNull();
@@ -1793,9 +2004,9 @@ describe("MapViewer demo", () => {
 
     // A tap away from the flags starts the viewer's normal add-point flow.
     clickCanvasAt(250, 250);
-    await screen.findByText(/Add Reference Point/);
-    expect(screen.getByRole("button", { name: /Manual Entry/ })).toBeTruthy();
-    fireEvent.click(screen.getByText("Cancel"));
+    await screen.findByText(/Add reference point/);
+    expect(screen.getByRole("button", { name: /Set manually/ })).toBeTruthy();
+    fireEvent.click(document.querySelector(".add-point-backdrop"));
     await flushPromises();
 
     // A tap on a flag opens the viewer's normal edit dialog.
@@ -1812,8 +2023,8 @@ describe("MapViewer demo", () => {
     await screen.findByText(/Try taking a few steps/);
 
     clickCanvasAt(250, 250);
-    await screen.findByText(/Add Reference Point/);
-    fireEvent.click(screen.getByRole("button", { name: /Manual Entry/ }));
+    await screen.findByText(/Add reference point/);
+    fireEvent.click(screen.getByRole("button", { name: /Set manually/ }));
     await fireEvent.input(screen.getByLabelText(/Latitude/), { target: { value: "40.0005" } });
     await fireEvent.input(screen.getByLabelText(/Longitude/), { target: { value: "-74.0005" } });
     fireEvent.click(screen.getByText("Use These Coordinates"));
@@ -1821,8 +2032,7 @@ describe("MapViewer demo", () => {
     fireEvent.click(screen.getByText("Save Point"));
     await flushPromises();
 
-    fireEvent.click(screen.getByRole("button", { name: /Open menu/ }));
-    expect(screen.getByText("Points (3)")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Reference points \(3\)/ })).toBeTruthy();
     expect(addReferencePoint).not.toHaveBeenCalled();
   });
 
