@@ -5,7 +5,9 @@
   import { isPdfFile, loadPdf, renderPdfPageToBlob } from './lib/pdf.js';
   import { isByomFile, readMapArchive, NotByomError } from './lib/mapArchive.js';
   import { consumeLaunchedFiles } from './lib/fileLaunch.js';
+  import { consumeSharedFiles, clearShareTargetParam } from './lib/shareTarget.js';
   import { deriveMapName } from './lib/mapName.js';
+  import InstallPrompt from './components/InstallPrompt.svelte';
   import PdfPagePicker from './components/PdfPagePicker.svelte';
   import MapNameDialog from './components/MapNameDialog.svelte';
   import GuideOverlay from './components/GuideOverlay.svelte';
@@ -86,12 +88,33 @@
 
   onMount(loadMaps);
 
-  // An installed BYOM opened with a `.byom` file (Android/Chromium) hands the
-  // file over here; the input path is the fallback everywhere else.
+  async function importFiles(files) {
+    for (const file of files) await processFile(file);
+    await loadMaps();
+  }
+
+  async function importSharedFiles() {
+    const { status, files } = await consumeSharedFiles();
+    try {
+      if (files.length > 0) {
+        await importFiles(files);
+      } else if (status === 'empty') {
+        alert('No map file was shared. Share a .byom file, an image, or a PDF.');
+      } else if (status === 'error' || status === '1') {
+        alert('Could not read the shared file.');
+      }
+    } finally {
+      if (status) clearShareTargetParam();
+    }
+  }
+
+  // An installed BYOM can receive files two ways: desktop Chromium opens a
+  // `.byom` through File Handling, and Android hands one over through a share
+  // target. Both deliver files here; the file input is the fallback elsewhere.
   onMount(() => {
-    consumeLaunchedFiles(async (files) => {
-      for (const file of files) await processFile(file);
-      await loadMaps();
+    consumeLaunchedFiles(importFiles);
+    importSharedFiles().catch((error) => {
+      console.error('Error consuming shared files:', error);
     });
   });
 
@@ -479,6 +502,8 @@
   </header>
 
   <main class="content">
+  <InstallPrompt />
+
   {#if pdfPicker}
     <PdfPagePicker
       doc={pdfPicker.doc}

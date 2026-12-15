@@ -75,7 +75,7 @@
   let hoverPointIndex = $state(-1);
   let showingDebug = $state(false);
   let showingGrid = $state(false);
-  let sharing = $state(false);
+  let exporting = $state(false);
   let renaming = $state(false);
   let editingColor = $state(false);
   let overlayColor = $state(DEFAULT_OVERLAY_COLOR);
@@ -585,12 +585,13 @@
     window.location.hash = '';
   }
 
-  // Export the map as a shareable `.byom` archive. Prefer the native share
-  // sheet (works on Android and iOS); fall back to a download link on desktop
-  // browsers that cannot share files.
-  async function shareMap() {
-    if (!map || sharing) return;
-    sharing = true;
+  // Export the map as a `.byom` archive. The native share sheet is only offered
+  // where the platform accepts this file type (iOS Safari); Chrome's Web Share
+  // implementation permits a fixed list of extensions and MIME types, and
+  // `.byom` is not on it, so Chrome downloads instead.
+  async function exportMap() {
+    if (!map || exporting) return;
+    exporting = true;
     try {
       const archive = await buildMapArchive({ map, referencePoints, imageBlob: map.imageBlob });
       const file = new File([archive], suggestedArchiveName(map.name), { type: ARCHIVE_MIME });
@@ -608,10 +609,10 @@
 
       downloadBlob(archive, file.name);
     } catch (error) {
-      console.error('Error sharing map:', error);
-      alert('Failed to share map');
+      console.error('Error exporting map:', error);
+      alert('Failed to export map');
     } finally {
-      sharing = false;
+      exporting = false;
     }
   }
 
@@ -1422,11 +1423,11 @@
 
           <button
             class="menu-item"
-            onclick={() => runMenuAction(shareMap)}
-            disabled={sharing}
+            onclick={() => runMenuAction(exportMap)}
+            disabled={exporting}
           >
             <Icon name="share" size={16} />
-            <span>Share map</span>
+            <span>Export map</span>
           </button>
         {/if}
 

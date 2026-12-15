@@ -537,4 +537,26 @@ describe('isByomFile', () => {
   it('rejects an ordinary image', async () => {
     expect(await isByomFile({ name: 'photo.jpg', type: 'image/jpeg' })).toBe(false);
   });
+
+  it('accepts an octet-stream file only when the magic bytes agree', async () => {
+    const zip = zipStore([{ name: 'a', data: new Uint8Array([1]) }]);
+    const file = new Blob([zip], { type: 'application/octet-stream' });
+    file.name = 'map';
+    expect(await isByomFile(file)).toBe(true);
+
+    const notZip = new Blob([new Uint8Array([1, 2, 3, 4])], { type: 'application/octet-stream' });
+    notZip.name = 'map';
+    expect(await isByomFile(notZip)).toBe(false);
+  });
+
+  it('accepts an untyped file only when the magic bytes agree', async () => {
+    const zip = zipStore([{ name: 'a', data: new Uint8Array([1]) }]);
+    const file = new Blob([zip], { type: '' });
+    file.name = 'map';
+    expect(await isByomFile(file)).toBe(true);
+
+    const notZip = new Blob([new Uint8Array([1, 2, 3, 4])], { type: '' });
+    notZip.name = 'map';
+    expect(await isByomFile(notZip)).toBe(false);
+  });
 });

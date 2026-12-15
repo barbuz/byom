@@ -15,9 +15,22 @@ const SHELL_CACHE = `byom-shell-${APP_VERSION}-${BUILD_ID}`;
 // across a deployment can still resolve the hashes it was built against.
 const ASSET_CACHE = 'byom-assets';
 
+// Files handed over by another app through the Web Share Target (see
+// `share_target` in public/manifest.json) wait here until the page consumes
+// them. Kept out of the activate sweep so a handoff survives a deploy.
+const SHARE_TARGET_CACHE = 'byom-share-target';
+
 // Anything cached under a `byom-` prefix that is no longer current is cleared
 // on activate -- including the legacy un-split `byom-v1` cache.
-const CURRENT_CACHES = [SHELL_CACHE, ASSET_CACHE];
+const CURRENT_CACHES = [SHELL_CACHE, ASSET_CACHE, SHARE_TARGET_CACHE];
+
+// Must match the constants in src/lib/shareTarget.js (the worker is a plain
+// script outside the bundle graph, so the key shape is duplicated).
+const SHARE_TARGET_PATH = '/byom/share-target';
+const SHARE_TARGET_PREFIX = '/byom/__share-target/';
+const MAX_SHARED_FILES = 10;
+const MAX_SHARED_FILE_BYTES = 50 * 1024 * 1024;
+const MAX_SHARED_TOTAL_BYTES = 100 * 1024 * 1024;
 
 const OFFLINE_URL = '/byom/index.html';
 const SHELL_ASSETS = [
@@ -102,16 +115,69 @@ async function serveShell(request) {
   }
 }
 
+function shareRedirect(status) {
+  return Response.redirect(
+    new URL(`/byom/?share-target=${status}`, self.location.origin).href,
+    303,
+  );
+}
+
+// A Web Share Target handoff arrives as a multipart POST from another app.
+// Stash each file in a cache (the page cannot receive it directly) and redirect
+// to the landing page with a marker so MapList can consume the stash.
+async function handleShareTarget(request) {
+  try {
+    const form = await request.formData();
+    const files = form
+      .getAll('files')
+      .filter((entry) => entry instanceof File)
+      .slice(0, MAX_SHARED_FILES);
+
+    const cache = await caches.open(SHARE_TARGET_CACHE);
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    let stored = 0;
+    let storedBytes = 0;
+
+    for (const [index, file] of files.entries()) {
+      if (file.size > MAX_SHARED_FILE_BYTES) continue;
+      if (storedBytes + file.size > MAX_SHARED_TOTAL_BYTES) continue;
+
+      const key = new URL(
+        `${SHARE_TARGET_PREFIX}${encodeURIComponent(id)}/${index}/${encodeURIComponent(file.name || 'file')}`,
+        self.location.origin,
+      ).href;
+      await cache.put(
+        new Request(key),
+        new Response(file, {
+          headers: { 'content-type': file.type || 'application/octet-stream' },
+        }),
+      );
+      stored += 1;
+      storedBytes += file.size;
+    }
+
+    return shareRedirect(stored > 0 ? '1' : 'empty');
+  } catch {
+    return shareRedirect('error');
+  }
+}
+
 // Fetch event - serve from cache, fallback to network
 self.addEventListener('fetch', (event) => {
   const { request } = event;
-
-  if (request.method !== 'GET') return;
 
   // Skip cross-origin requests
   if (!request.url.startsWith(self.location.origin)) {
     return;
   }
+
+  // Handle the share handoff before the GET-only gate below.
+  if (request.method === 'POST' && new URL(request.url).pathname === SHARE_TARGET_PATH) {
+    event.respondWith(handleShareTarget(request));
+    return;
+  }
+
+  if (request.method !== 'GET') return;
 
   if (request.mode === 'navigate') {
     event.respondWith(serveShell(request));

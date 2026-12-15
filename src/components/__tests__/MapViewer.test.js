@@ -330,7 +330,7 @@ describe("MapViewer menu", () => {
     assert.equal(menuButton.textContent.trim(), "");
     assert.ok(menuButton.querySelector("svg"), "menu button should be an icon");
     assert.equal(screen.queryByRole("button", { name: /Debug/ }), null);
-    assert.equal(screen.queryByRole("button", { name: /Share/ }), null);
+    assert.equal(screen.queryByRole("button", { name: /Export/ }), null);
     // The locate control is deliberately not a menu action.
     assert.ok(screen.getByRole("button", { name: /Center on me/ }));
 
@@ -338,12 +338,12 @@ describe("MapViewer menu", () => {
     const items = Array.from(document.querySelectorAll(".menu-item"));
     assert.deepEqual(
       items.map((item) => item.textContent.trim()),
-      ["Points (0)", "Rename", "Color", "Grid", "Debug", "Share map", "Exit"],
+      ["Points (0)", "Rename", "Color", "Grid", "Debug", "Export map", "Exit"],
     );
 
     // Network-style share glyph, not the Apple box-with-arrow.
-    const share = screen.getByRole("button", { name: /^Share map$/ });
-    assert.equal(share.querySelectorAll("svg circle").length, 3);
+    const exportItem = screen.getByRole("button", { name: /^Export map$/ });
+    assert.equal(exportItem.querySelectorAll("svg circle").length, 3);
   });
 
   it("closes on Escape and on a backdrop tap", async () => {
@@ -1374,15 +1374,15 @@ describe("MapViewer graticule", () => {
   });
 });
 
-describe("MapViewer sharing", () => {
-  const shareButton = () => {
-    if (!screen.queryByRole("button", { name: /^Share map$/ })) openMenu();
-    return screen.getByRole("button", { name: /^Share map$/ });
+describe("MapViewer export", () => {
+  const exportButton = () => {
+    if (!screen.queryByRole("button", { name: /^Export map$/ })) openMenu();
+    return screen.getByRole("button", { name: /^Export map$/ });
   };
 
   // A real Blob, so the archive can actually be built; the default test map has
   // a placeholder imageBlob with no bytes.
-  function stubSharableMap(name = "Old town plan") {
+  function stubExportableMap(name = "Old town plan") {
     getMap.mockResolvedValue({
       id: 1,
       name,
@@ -1392,17 +1392,17 @@ describe("MapViewer sharing", () => {
     });
   }
 
-  it("shares the map as a .byom file through the native share sheet", async () => {
+  it("exports the map as a .byom file through the native share sheet", async () => {
     const share = vi.fn(async () => {});
     const canShare = vi.fn(() => true);
     vi.stubGlobal("navigator", { ...navigator, share, canShare });
 
-    stubSharableMap();
+    stubExportableMap();
     getReferencePoints.mockResolvedValue(REF_POINTS);
     await mountViewer();
     await sleep(30);
 
-    fireEvent.click(shareButton());
+    fireEvent.click(exportButton());
     await sleep(30);
 
     assert.equal(canShare.mock.calls.length, 1);
@@ -1414,7 +1414,7 @@ describe("MapViewer sharing", () => {
     assert.equal(shared.files[0].type, "application/x-byom");
   });
 
-  it("falls back to a download when files cannot be shared", async () => {
+  it("falls back to a download when the file type cannot be shared", async () => {
     const share = vi.fn(async () => {});
     vi.stubGlobal("navigator", { ...navigator, share, canShare: () => false });
 
@@ -1424,12 +1424,12 @@ describe("MapViewer sharing", () => {
       clicks.push({ download: this.download, href: this.href });
     };
 
-    stubSharableMap();
+    stubExportableMap();
     getReferencePoints.mockResolvedValue(REF_POINTS);
     await mountViewer();
     await sleep(30);
 
-    fireEvent.click(shareButton());
+    fireEvent.click(exportButton());
     await sleep(30);
 
     assert.equal(share.mock.calls.length, 0);
@@ -1451,12 +1451,12 @@ describe("MapViewer sharing", () => {
 
     const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
 
-    stubSharableMap();
+    stubExportableMap();
     getReferencePoints.mockResolvedValue(REF_POINTS);
     await mountViewer();
     await sleep(30);
 
-    fireEvent.click(shareButton());
+    fireEvent.click(exportButton());
     await sleep(30);
 
     // A cancel is neither an error nor a download.
@@ -1477,7 +1477,7 @@ describe("MapViewer sharing", () => {
     await mountViewer();
     await sleep(30);
 
-    fireEvent.click(shareButton());
+    fireEvent.click(exportButton());
     await sleep(30);
 
     assert.equal(alertSpy.mock.calls.length, 1);
@@ -1563,7 +1563,7 @@ describe("MapViewer demo", () => {
     expect(screen.queryByText("Rename")).toBeNull();
     expect(screen.queryByText("Color")).toBeNull();
     expect(screen.queryByText("Debug")).toBeNull();
-    expect(screen.queryByText("Share map")).toBeNull();
+    expect(screen.queryByText("Export map")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /Close menu/ }));
 
     // The known flag stays hidden until the "Add a reference point" step.

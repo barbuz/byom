@@ -35,6 +35,12 @@ export const MAP_ENTRY_NAME = 'map.json';
 // ZIP MIME types that may still arrive from desktop zip tools or older exports.
 const ZIP_MIME_TYPES = new Set(['application/zip', 'application/x-zip-compressed']);
 
+// Types whose bytes may still be a `.byom`. Share targets and some file
+// managers report an unknown extension as `application/octet-stream`, and a
+// dropped type can arrive empty, so those are checked by their magic bytes
+// rather than rejected outright.
+const ZIP_MAGIC_TYPES = new Set([ARCHIVE_MIME, ...ZIP_MIME_TYPES, 'application/octet-stream', '']);
+
 // A `.byom` is a real ZIP; every local file header starts with this signature.
 const ZIP_MAGIC = [0x50, 0x4b, 0x03, 0x04];
 const ZIP_LOCAL_SIGNATURE = 0x04034b50;
@@ -322,14 +328,14 @@ export function suggestedArchiveName(name) {
 
 /**
  * Whether a picked file looks like a `.byom` archive: either the extension, or
- * a BYOM/ZIP MIME type confirmed by the ZIP magic bytes.
+ * a BYOM/ZIP/unknown MIME type confirmed by the ZIP magic bytes.
  * @param {File|Blob} file
  * @returns {Promise<boolean>}
  */
 export async function isByomFile(file) {
   if (!file) return false;
   if ((file.name ?? '').toLowerCase().endsWith(BYOM_EXTENSION)) return true;
-  if (file.type !== ARCHIVE_MIME && !ZIP_MIME_TYPES.has(file.type)) return false;
+  if (!ZIP_MAGIC_TYPES.has(file.type)) return false;
   if (typeof file.slice !== 'function') return true;
   const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
   return ZIP_MAGIC.every((byte, index) => head[index] === byte);

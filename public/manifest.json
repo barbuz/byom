@@ -32,5 +32,24 @@
       }
     }
   ],
+  "share_target": {
+    "action": "/byom/share-target",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "files": [
+        {
+          "name": "files",
+          "accept": [
+            "application/x-byom",
+            "application/zip",
+            "application/octet-stream",
+            "application/pdf",
+            "image/*"
+          ]
+        }
+      ]
+    }
+  },
   "screenshots": []
 }

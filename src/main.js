@@ -2,6 +2,10 @@
 import { mount } from 'svelte';
 import './styles/App.css';
 import App from './App.svelte';
+import { initInstallPrompt } from './lib/install.js';
+
+// Register before mounting so an early `beforeinstallprompt` is not missed.
+initInstallPrompt();
 
 const app = mount(App, {
   target: document.getElementById('app'),
