@@ -143,8 +143,8 @@ describe('parseCoordinatePair', () => {
 
 describe('formatCoordinateExamples', () => {
   const generic = {
-    placeholder: '44.5N 32.25W',
-    signed: '44.5, -32.25',
+    placeholder: '44.50000N 32.25000W',
+    signed: '44.50000, -32.25000',
     dms: '44 30 15 N 32 15 30 W',
   };
 
