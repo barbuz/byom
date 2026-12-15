@@ -18,8 +18,8 @@ const GENERIC_ERROR = 'Could not read those coordinates. Try 44.5N 32.25W or 44.
 const AMBIGUOUS_ERROR = 'Coordinates are ambiguous. Add a comma or N/S/E/W to separate latitude and longitude.';
 
 const DEFAULT_COORDINATE_EXAMPLES = {
-  placeholder: '44.50000N 32.25000W',
-  signed: '44.50000, -32.25000',
+  placeholder: '44.50417N 32.25833W',
+  signed: '44.50417, -32.25833',
   dms: '44 30 15 N 32 15 30 W',
 };
 

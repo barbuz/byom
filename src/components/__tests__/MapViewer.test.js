@@ -794,10 +794,10 @@ describe("MapViewer GPS flows", () => {
 
     const input = screen.getByLabelText("Coordinates");
     const hint = screen.getByText(/Examples:/);
-    assert.equal(input.placeholder, "e.g. 44.50000N 32.25000W");
-    assert.match(hint.textContent, /44\.50000, -32\.25000/);
+    assert.equal(input.placeholder, "e.g. 44.50417N 32.25833W");
+    assert.match(hint.textContent, /44\.50417, -32\.25833/);
     assert.match(hint.textContent, /44 30 15 N 32 15 30 W/);
-    assert.doesNotMatch(hint.textContent, /44\.50000N 32\.25000W/);
+    assert.doesNotMatch(hint.textContent, /44\.50417N 32\.25833W/);
 
     fireEvent.input(input, { target: { value: "44.5N 32.25W" } });
     await flushPromises();
@@ -838,7 +838,7 @@ describe("MapViewer GPS flows", () => {
     await openManualEntry();
 
     const input = screen.getByLabelText("Coordinates");
-    assert.equal(input.placeholder, "e.g. 44.50000N 32.25000W");
+    assert.equal(input.placeholder, "e.g. 44.50417N 32.25833W");
 
     globalThis.__geolocationTestUtil.emitWatchPosition(lastWatchId(), {
       latitude: 40.7128,
@@ -847,8 +847,8 @@ describe("MapViewer GPS flows", () => {
     });
     await flushPromises();
 
-    assert.equal(input.placeholder, "e.g. 44.50000N 32.25000W");
-    assert.match(screen.getByText(/Examples:/).textContent, /44\.50000, -32\.25000/);
+    assert.equal(input.placeholder, "e.g. 44.50417N 32.25833W");
+    assert.match(screen.getByText(/Examples:/).textContent, /44\.50417, -32\.25833/);
   });
 
   it("saves a point parsed from a cardinal coordinate", async () => {
