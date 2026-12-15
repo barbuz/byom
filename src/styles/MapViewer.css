@@ -611,6 +611,29 @@ canvas {
   margin: 1.5rem 0;
 }
 
+.coordinate-hint,
+.coordinate-ok,
+.coordinate-error {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.4;
+}
+
+.coordinate-hint {
+  color: var(--muted);
+}
+
+.coordinate-ok {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--success);
+}
+
+.coordinate-error {
+  color: var(--danger);
+}
+
 .error-message {
   margin-bottom: 1rem;
   padding: 1rem;

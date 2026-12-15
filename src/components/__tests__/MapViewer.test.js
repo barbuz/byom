@@ -162,7 +162,7 @@ async function openAddPointSheet(screenX = 512, screenY = 384) {
 async function openManualEntry() {
   await openAddPointSheet();
   fireEvent.click(await screen.findByRole("button", { name: /Enter coordinates/ }));
-  await flushPromises();
+  await screen.findByLabelText("Coordinates");
 }
 
 async function openMapPicker() {
@@ -778,39 +778,77 @@ describe("MapViewer GPS flows", () => {
     await mountViewer();
     await openManualEntry();
 
-    const latInput = await screen.findByPlaceholderText("e.g., 40.7128");
-    const lonInput = await screen.findByPlaceholderText("e.g., -74.0060");
-    fireEvent.input(latInput, { target: { value: "40.7128" } });
-    fireEvent.input(lonInput, { target: { value: "-74.0060" } });
-    fireEvent.click(screen.getByText("Use These Coordinates"));
-
-    const saveButton = await screen.findByText("Save Point");
+    const input = screen.getByLabelText("Coordinates");
+    fireEvent.input(input, { target: { value: "40.7128, -74.0060" } });
     await flushPromises();
-    assert.equal(saveButton.disabled, false);
+
+    const confirmation = screen.getByRole("status");
+    assert.match(confirmation.textContent, /Latitude 40\.712800/);
+    assert.match(confirmation.textContent, /Longitude -74\.006000/);
+    assert.equal(screen.getByText("Save Point").disabled, false);
+  });
+
+  it("shows an example hint until coordinates are entered", async () => {
+    await mountViewer();
+    await openManualEntry();
+
+    assert.match(screen.getByText(/Examples: 44.5N 32.25W/).textContent, /44 30 N 32 15 W/);
+
+    fireEvent.input(screen.getByLabelText("Coordinates"), {
+      target: { value: "44.5N 32.25W" },
+    });
+    await flushPromises();
+
+    assert.equal(screen.queryByText(/Examples: 44.5N 32.25W/), null);
+  });
+
+  it("saves a point parsed from a cardinal coordinate", async () => {
+    addReferencePoint.mockResolvedValue(10);
+    await mountViewer();
+    await openManualEntry();
+
+    fireEvent.input(screen.getByLabelText("Coordinates"), {
+      target: { value: "40.7128N 74.0060W" },
+    });
+    await flushPromises();
+
+    const confirmation = screen.getByRole("status");
+    assert.match(confirmation.textContent, /Latitude 40\.712800/);
+    assert.match(confirmation.textContent, /Longitude -74\.006000/);
+
+    fireEvent.click(screen.getByText("Save Point"));
+    await flushPromises();
+
+    assert.equal(addReferencePoint.mock.calls.length, 1);
+    const args = addReferencePoint.mock.calls[0][0];
+    assert.equal(args.lat, 40.7128);
+    assert.equal(args.lon, -74.006);
+    assert.equal(args.accuracy, null);
   });
 
   it("rejects non-numeric manual coordinates", async () => {
     await mountViewer();
     await openManualEntry();
 
-    const latInput = await screen.findByPlaceholderText("e.g., 40.7128");
-    fireEvent.input(latInput, { target: { value: "abc" } });
-    fireEvent.click(screen.getByText("Use These Coordinates"));
+    const input = screen.getByLabelText("Coordinates");
+    fireEvent.input(input, { target: { value: "abc" } });
+    await flushPromises();
 
-    assert.equal(window.alert.mock.calls[0][0], "Please enter valid numbers");
+    assert.match(screen.getByRole("alert").textContent, /Could not read those coordinates/);
+    assert.equal(screen.getByText("Save Point").disabled, true);
+    assert.equal(window.alert.mock.calls.length, 0);
   });
 
   it("rejects out-of-range latitude", async () => {
     await mountViewer();
     await openManualEntry();
 
-    const latInput = await screen.findByPlaceholderText("e.g., 40.7128");
-    const lonInput = await screen.findByPlaceholderText("e.g., -74.0060");
-    fireEvent.input(latInput, { target: { value: "91" } });
-    fireEvent.input(lonInput, { target: { value: "-74.0060" } });
-    fireEvent.click(screen.getByText("Use These Coordinates"));
+    const input = screen.getByLabelText("Coordinates");
+    fireEvent.input(input, { target: { value: "91, -74.0060" } });
+    await flushPromises();
 
-    assert.equal(window.alert.mock.calls[0][0], "Latitude must be between -90 and 90");
+    assert.match(screen.getByRole("alert").textContent, /Latitude must be between -90 and 90/);
+    assert.equal(screen.getByText("Save Point").disabled, true);
   });
 
   it("debug modal shows a no-GPS message without position", async () => {
@@ -1066,9 +1104,7 @@ describe("MapViewer degenerate georeference", () => {
 
     // Second point at a different image location, but the same GPS coords.
     await openManualEntry();
-    await fireEvent.input(screen.getByLabelText(/Latitude/), { target: { value: "40.0" } });
-    await fireEvent.input(screen.getByLabelText(/Longitude/), { target: { value: "-74.0" } });
-    fireEvent.click(screen.getByText("Use These Coordinates"));
+    fireEvent.input(screen.getByLabelText("Coordinates"), { target: { value: "40.0, -74.0" } });
     await flushPromises();
     fireEvent.click(screen.getByText("Save Point"));
     await flushPromises();
@@ -1503,7 +1539,7 @@ describe("MapViewer add here", () => {
     await flushPromises();
 
     await screen.findByRole("button", { name: /I'm here/ });
-    assert.equal(screen.queryByText("Use These Coordinates"), null);
+    assert.equal(screen.queryByLabelText("Coordinates"), null);
   });
 
   it("returns from the map picker to the add-point sheet", async () => {
@@ -2025,9 +2061,7 @@ describe("MapViewer demo", () => {
     clickCanvasAt(250, 250);
     await screen.findByText(/Add reference point/);
     fireEvent.click(screen.getByRole("button", { name: /Enter coordinates/ }));
-    await fireEvent.input(screen.getByLabelText(/Latitude/), { target: { value: "40.0005" } });
-    await fireEvent.input(screen.getByLabelText(/Longitude/), { target: { value: "-74.0005" } });
-    fireEvent.click(screen.getByText("Use These Coordinates"));
+    fireEvent.input(screen.getByLabelText("Coordinates"), { target: { value: "40.0005, -74.0005" } });
     await flushPromises();
     fireEvent.click(screen.getByText("Save Point"));
     await flushPromises();

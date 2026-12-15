@@ -9,6 +9,7 @@
   import { createPositionWatch } from './lib/geolocation.js';
   import { DEFAULT_OVERLAY_COLOR, normalizeOverlayColor } from './lib/overlayColor.js';
   import { defaultPointsMode, readPointsMode, writePointsMode } from './lib/mapMode.js';
+  import { parseCoordinatePair } from './lib/coordinates.js';
   import {
     DEMO_EXTENT_M,
     DEMO_RING_FRACTION,
@@ -92,8 +93,8 @@
   let addPointError = $state('');
   let showingCoordinateSelection = $state(false);
   let coordinateMethod = $state(null);
-  let manualLat = $state('');
-  let manualLon = $state('');
+  let manualInput = $state('');
+  let manualParse = $derived(parseCoordinatePair(manualInput));
   let userPosition = $state(null);
   let userPositionError = $state(null);
   let userPositionWatch = null;
@@ -891,14 +892,14 @@
     selectedLat = null;
     selectedLon = null;
     selectedAccuracy = null;
+    manualInput = '';
   }
 
   async function openAddPointSheet() {
     if (!pendingReferencePoint) return;
     hideToast();
     addPointError = '';
-    manualLat = '';
-    manualLon = '';
+    manualInput = '';
     showingAddPointSheet = true;
     scheduleRender();
 
@@ -1163,30 +1164,6 @@
     window.location.hash = '';
   }
 
-  function useManualCoordinates() {
-    const lat = parseFloat(manualLat);
-    const lon = parseFloat(manualLon);
-    
-    if (isNaN(lat) || isNaN(lon)) {
-      alert('Please enter valid numbers');
-      return;
-    }
-    
-    if (lat < -90 || lat > 90) {
-      alert('Latitude must be between -90 and 90');
-      return;
-    }
-    
-    if (lon < -180 || lon > 180) {
-      alert('Longitude must be between -180 and 180');
-      return;
-    }
-    
-    selectedLat = lat;
-    selectedLon = lon;
-    selectedAccuracy = null;
-  }
-
   async function initMap() {
     if (!mapContainer) return;
 
@@ -1298,13 +1275,26 @@
   }
 
   async function saveReferencePoint() {
-    if (!pendingReferencePoint || selectedLon === null || selectedLat === null) return;
+    if (!pendingReferencePoint) return;
 
-    // Capture the fix shown when Save was tapped: the GPS watch may deliver
-    // another position while the async save is in flight.
-    const lon = selectedLon;
-    const lat = selectedLat;
-    const accuracy = selectedAccuracy;
+    // Capture the coordinates shown when Save was tapped: the GPS watch or the
+    // map picker may change while the async save is in flight.
+    let lat;
+    let lon;
+    let accuracy;
+    if (coordinateMethod === 'manual') {
+      const parsed = parseCoordinatePair(manualInput);
+      if (!parsed.ok) return;
+      lat = parsed.lat;
+      lon = parsed.lon;
+      accuracy = null;
+    } else {
+      if (selectedLon === null || selectedLat === null) return;
+      lat = selectedLat;
+      lon = selectedLon;
+      accuracy = selectedAccuracy;
+    }
+
     const u = pendingReferencePoint.u;
     const v = pendingReferencePoint.v;
 
@@ -1358,7 +1348,12 @@
     }
   }
 
-  let canSavePoint = $derived(pendingReferencePoint && selectedLon !== null && selectedLat !== null);
+  let canSavePoint = $derived(
+    pendingReferencePoint &&
+    (coordinateMethod === 'manual'
+      ? manualParse.ok
+      : selectedLon !== null && selectedLat !== null),
+  );
   // Two points are enough to fit the similarity model, so the add-point hint
   // stops there rather than at the three-point affine threshold.
   let needsMorePoints = $derived(referencePoints.length < 2);
@@ -1977,31 +1972,31 @@
         {#if coordinateMethod === 'manual'}
           <div class="coordinate-input">
             <div class="input-group">
-              <label for="manual-lat">Latitude (-90 to 90)</label>
-              <input 
-                id="manual-lat"
-                type="number" 
-                step="any"
-                bind:value={manualLat}
-                placeholder="e.g., 40.7128"
+              <label for="manual-coords">Coordinates</label>
+              <input
+                id="manual-coords"
+                type="text"
+                inputmode="text"
+                autocomplete="off"
+                autocapitalize="characters"
+                spellcheck="false"
+                aria-invalid={manualInput.trim() !== '' && !manualParse.ok}
+                bind:value={manualInput}
+                placeholder="e.g. 44.5N 32.25W"
               />
             </div>
-            <div class="input-group">
-              <label for="manual-lon">Longitude (-180 to 180)</label>
-              <input 
-                id="manual-lon"
-                type="number" 
-                step="any"
-                bind:value={manualLon}
-                placeholder="e.g., -74.0060"
-              />
-            </div>
-            <button class="btn btn-primary" onclick={useManualCoordinates}>
-              Use These Coordinates
-            </button>
-            <button class="btn btn-secondary" onclick={backToAddSheet}>
-              Back
-            </button>
+            {#if manualInput.trim() === ''}
+              <p class="coordinate-hint">
+                Examples: 44.5N 32.25W · 44.5, -32.25 · 44 30 N 32 15 W
+              </p>
+            {:else if manualParse.ok}
+              <p class="coordinate-ok" role="status">
+                <Icon name="check" size={14} className="icon-inline" />
+                Latitude {manualParse.lat.toFixed(6)} · Longitude {manualParse.lon.toFixed(6)}
+              </p>
+            {:else}
+              <p class="coordinate-error" role="alert">{manualParse.error}</p>
+            {/if}
           </div>
         {:else if coordinateMethod === 'map'}
           <div class="map-input">
@@ -2012,18 +2007,15 @@
                 Selected: {selectedLat.toFixed(6)}, {selectedLon.toFixed(6)}
               </div>
             {/if}
-            <button class="btn btn-secondary" onclick={backToAddSheet}>
-              Back
-            </button>
           </div>
         {/if}
-        
+
         <div class="button-group">
-          <button class="btn btn-secondary" onclick={hideCoordinateSelection}>
-            Cancel
+          <button class="btn btn-secondary" onclick={backToAddSheet}>
+            Back
           </button>
-          <button 
-            class="btn btn-primary" 
+          <button
+            class="btn btn-primary"
             disabled={!canSavePoint}
             onclick={saveReferencePoint}
           >

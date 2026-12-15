@@ -55,6 +55,7 @@ export default defineConfig({
         'src/lib/transforms.js': { lines: 100 },
         'src/lib/mapMatch.js': { lines: 100 },
         'src/lib/overlayColor.js': { lines: 100 },
+        'src/lib/coordinates.js': { lines: 100 },
         'src/lib/mapName.js': { lines: 100 },
         'src/lib/geolocation.js': { lines: 100 },
         'src/lib/viewport.js': { lines: 100 },
