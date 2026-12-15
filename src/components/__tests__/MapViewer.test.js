@@ -709,7 +709,7 @@ describe("MapViewer GPS flows", () => {
     });
     await flushPromises();
 
-    fireEvent.click(document.querySelector(".add-point-backdrop"));
+    fireEvent.click(document.querySelector(".point-sheet-backdrop"));
     await flushPromises();
 
     assert.equal(globalThis.__geolocationTestUtil.getWatchers().size, 1);
@@ -957,6 +957,16 @@ describe("MapViewer GPS flows", () => {
     assert.equal(args.accuracy, 10);
     assert.ok(!screen.queryByText(/Add reference point/));
   });
+
+  it("previews the new point with a dashed ghost flag", async () => {
+    await mountViewer();
+    await openAddPointSheet();
+
+    const dashed = globalThis.__canvasTestUtil
+      .getCtxCalls()
+      .filter(([method, args]) => method === "setLineDash" && Array.isArray(args[0]) && args[0].length > 0);
+    assert.ok(dashed.length > 0, "the pending flag is drawn dashed");
+  });
 });
 
 describe("MapViewer center on user", () => {
@@ -1136,11 +1146,14 @@ describe("MapViewer degenerate georeference", () => {
       canvasWidth / 2 + (first.x - 400) * scale,
       canvasHeight / 2 + (first.y - 300) * scale,
     );
-    await screen.findByText(/Edit Point #1/);
+    await screen.findByText(/Edit reference point/);
 
     // Give it its own GPS coordinate; the set becomes valid again.
-    await fireEvent.input(screen.getByLabelText("Latitude"), { target: { value: "41.0" } });
-    fireEvent.click(screen.getByText("Save"));
+    fireEvent.click(screen.getByRole("button", { name: /Enter coordinates/ }));
+    const input = await screen.findByLabelText("Coordinates");
+    await fireEvent.input(input, { target: { value: "41.0, -74.0" } });
+    await flushPromises();
+    fireEvent.click(screen.getByText("Save Point"));
     await flushPromises();
 
     assert.equal(updateReferencePoint.mock.calls.length, 1);
@@ -1159,8 +1172,9 @@ describe("MapViewer degenerate georeference", () => {
     await flushPromises();
 
     assert.equal(addReferencePoint.mock.calls.length, 0);
-    assert.equal(window.alert.mock.calls.length, 1);
-    assert.match(window.alert.mock.calls[0][0], /Reference points must be distinct/);
+    assert.equal(window.alert.mock.calls.length, 0);
+    const error = await screen.findByText(/Cannot add this point/);
+    assert.match(error.textContent, /Reference points must be distinct/);
   });
 });
 
@@ -1308,38 +1322,67 @@ describe("MapViewer moving-least-squares warp", () => {
 
 describe("MapViewer point editing", () => {
   // The component sizes the canvas to the viewport and fits the 800x600
-  // image into it, so the first reference point is not at its raw pixel
-  // position on screen. Replicate that fit to find where to click.
-  async function openEditModal({ offsetX = 0, offsetY = 0 } = {}) {
+  // image into it, so a point is not at its raw pixel position on screen.
+  // Replicate that fit to find where to click.
+  function pointScreen(point, offsetX = 0, offsetY = 0) {
+    const canvasWidth = window.innerWidth;
+    const canvasHeight = window.innerHeight;
+    const scale = Math.min(canvasWidth / 800, canvasHeight / 600) * 0.9;
+    const pixels = pointPixels(point);
+    return {
+      x: canvasWidth / 2 + (pixels.x - 400) * scale + offsetX,
+      y: canvasHeight / 2 + (pixels.y - 300) * scale + offsetY,
+    };
+  }
+
+  async function openEditSheet({ offsetX = 0, offsetY = 0 } = {}) {
     getReferencePoints.mockResolvedValue(REF_POINTS);
     await mountViewer();
     await enablePointsMode();
     await flushPromises();
 
-    const canvasWidth = window.innerWidth;
-    const canvasHeight = window.innerHeight;
-    const scale = Math.min(canvasWidth / 800, canvasHeight / 600) * 0.9;
-    const first = pointPixels(REF_POINTS[0]);
-    const screenX = canvasWidth / 2 + (first.x - 400) * scale;
-    const screenY = canvasHeight / 2 + (first.y - 300) * scale;
-    clickCanvasAt(screenX + offsetX, screenY + offsetY);
+    const { x, y } = pointScreen(REF_POINTS[0], offsetX, offsetY);
+    clickCanvasAt(x, y);
     await flushPromises();
-    await screen.findByText(/Edit Point #1/);
+    await screen.findByText(/Edit reference point/);
+  }
+
+  async function enterMoveMode() {
+    fireEvent.click(screen.getByRole("button", { name: /Move on image/ }));
+    await screen.findByText(/Move point 1/);
+  }
+
+  async function emitFix(position) {
+    globalThis.__geolocationTestUtil.emitWatchPosition(lastWatchId(), position);
+    await flushPromises();
   }
 
   it("opens a point when its flag is tapped above the foot", async () => {
     // The flag flies up and to the right of the point it marks, so a tap on
     // the pennant must edit the point rather than start a new one. The offset
     // is beyond the 20 px foot radius, so only the flag body can account for it.
-    await openEditModal({ offsetX: 12, offsetY: -24 });
+    await openEditSheet({ offsetX: 12, offsetY: -24 });
   });
 
-  it("persists edited coordinates through the db layer", async () => {
-    await openEditModal();
+  it("shows the point's current ground position", async () => {
+    await openEditSheet();
 
-    await fireEvent.input(screen.getByLabelText("Latitude"), { target: { value: "41.5" } });
-    await fireEvent.input(screen.getByLabelText("Longitude"), { target: { value: "-72.25" } });
-    fireEvent.click(screen.getByText("Save"));
+    const [pointRow] = document.querySelectorAll(".point-sheet-fix");
+    assert.match(pointRow.textContent, /40\.000000/);
+    assert.match(pointRow.textContent, /-74\.000000/);
+  });
+
+  it("edits the ground position through the manual form", async () => {
+    await openEditSheet();
+
+    fireEvent.click(screen.getByRole("button", { name: /Enter coordinates/ }));
+    const input = await screen.findByLabelText("Coordinates");
+    // Prefilled with the point's own coordinates, so the edit starts from them.
+    assert.equal(input.value, "40.000000, -74.000000");
+
+    await fireEvent.input(input, { target: { value: "41.5, -72.25" } });
+    await flushPromises();
+    fireEvent.click(screen.getByText("Save Point"));
     await flushPromises();
 
     assert.equal(updateReferencePoint.mock.calls.length, 1);
@@ -1347,35 +1390,205 @@ describe("MapViewer point editing", () => {
     assert.equal(id, 1);
     assert.equal(changes.lat, 41.5);
     assert.equal(changes.lon, -72.25);
-    assert.equal(screen.queryByText(/Edit Point #1/), null);
+    // A hand-entered position has no GPS accuracy behind it.
+    assert.equal(changes.accuracy, null);
   });
 
-  it("refuses an emptied coordinate instead of persisting an unusable point", async () => {
-    await openEditModal();
+  it("starts the map picker at the point being edited", async () => {
+    maplibreState.maps.length = 0;
+    await openEditSheet();
 
-    // Clearing a number input binds null; saving that would make the map
-    // unloadable once the transform fitters reject the point.
-    await fireEvent.input(screen.getByLabelText("Latitude"), { target: { value: "" } });
-    await fireEvent.input(screen.getByLabelText("Longitude"), { target: { value: "-72.25" } });
-    fireEvent.click(screen.getByText("Save"));
+    fireEvent.click(screen.getByRole("button", { name: /Use online map/ }));
+    await sleep(180);
+
+    assert.equal(maplibreState.maps.length, 1);
+    assert.deepEqual(maplibreState.maps[0].options.center, [-74.0, 40.0]);
+    assert.equal(maplibreState.maps[0].options.zoom, 15);
+  });
+
+  it("saves a position picked on the online map", async () => {
+    maplibreState.maps.length = 0;
+    maplibreState.markers.length = 0;
+    await openEditSheet();
+
+    fireEvent.click(screen.getByRole("button", { name: /Use online map/ }));
+    await sleep(180);
+
+    maplibreState.maps[0].handlers.click({ lngLat: { lng: -73.5, lat: 40.5 } });
+    await flushPromises();
+    fireEvent.click(screen.getByText("Save Point"));
+    await flushPromises();
+
+    assert.equal(updateReferencePoint.mock.calls.length, 1);
+    const [id, changes] = updateReferencePoint.mock.calls[0];
+    assert.equal(id, 1);
+    assert.equal(changes.lat, 40.5);
+    assert.equal(changes.lon, -73.5);
+  });
+
+  it("uses the live fix for the point's ground position", async () => {
+    await openEditSheet();
+    await emitFix({ latitude: 41.25, longitude: -72.5, accuracy: 6 });
+
+    fireEvent.click(screen.getByRole("button", { name: "I'm here" }));
+    await flushPromises();
+
+    assert.equal(updateReferencePoint.mock.calls.length, 1);
+    const [id, changes] = updateReferencePoint.mock.calls[0];
+    assert.equal(id, 1);
+    assert.equal(changes.lat, 41.25);
+    assert.equal(changes.lon, -72.5);
+    assert.equal(changes.accuracy, 6);
+  });
+
+  it("moves the flag to a tapped image position", async () => {
+    await openEditSheet();
+    await enterMoveMode();
+
+    clickCanvasAt(300, 200);
+    await flushPromises();
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    await flushPromises();
+
+    assert.equal(updateReferencePoint.mock.calls.length, 1);
+    const [id, changes] = updateReferencePoint.mock.calls[0];
+    assert.equal(id, 1);
+    assert.ok(Number.isFinite(changes.u));
+    assert.ok(Number.isFinite(changes.v));
+    // The ground position is untouched by an image move.
+    assert.equal("lat" in changes, false);
+    assert.equal("lon" in changes, false);
+    await screen.findByText(/Point 1 moved/);
+  });
+
+  it("undoes a move from the toast", async () => {
+    await openEditSheet();
+    await enterMoveMode();
+
+    clickCanvasAt(300, 200);
+    await flushPromises();
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    await screen.findByText(/Point 1 moved/);
+
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await flushPromises();
+
+    assert.equal(updateReferencePoint.mock.calls.length, 2);
+    const [, restored] = updateReferencePoint.mock.calls[1];
+    assert.equal(restored.u, REF_POINTS[0].u);
+    assert.equal(restored.v, REF_POINTS[0].v);
+  });
+
+  it("cancels a move and reopens the sheet", async () => {
+    await openEditSheet();
+    await enterMoveMode();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     await flushPromises();
 
     assert.equal(updateReferencePoint.mock.calls.length, 0);
-    assert.equal(window.alert.mock.calls.length, 1);
-    assert.match(window.alert.mock.calls[0][0], /Latitude must be between/);
-    // The modal stays open so the user can correct the field.
-    assert.ok(screen.queryByText(/Edit Point #1/));
+    await screen.findByText(/Edit reference point/);
   });
 
-  it("refuses out-of-range coordinates", async () => {
-    await openEditModal();
+  it("refuses a move that would make the points indistinguishable", async () => {
+    await openEditSheet();
+    await enterMoveMode();
 
-    await fireEvent.input(screen.getByLabelText("Latitude"), { target: { value: "95" } });
-    fireEvent.click(screen.getByText("Save"));
+    // Drop point 1 exactly on point 2: the image positions coincide, so the
+    // similarity fit no longer has a scale.
+    const other = pointScreen(REF_POINTS[1]);
+    clickCanvasAt(other.x, other.y);
+    await flushPromises();
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
     await flushPromises();
 
     assert.equal(updateReferencePoint.mock.calls.length, 0);
-    assert.equal(window.alert.mock.calls.length, 1);
+    await screen.findByText(/Cannot move this point/);
+    // The bar stays open so the user can pick another spot.
+    assert.ok(screen.getByText(/Move point 1/));
+  });
+
+  it("deletes the point from the sheet", async () => {
+    await openEditSheet();
+
+    fireEvent.click(screen.getByRole("button", { name: /Delete point/ }));
+    await flushPromises();
+
+    assert.equal(deleteReferencePoint.mock.calls.length, 1);
+    assert.equal(deleteReferencePoint.mock.calls[0][0], 1);
+  });
+
+  it("refuses a ground edit that would duplicate another point", async () => {
+    await openEditSheet();
+    // Point 2's exact ground position would leave two points on top of each
+    // other in metric space, so the fitter rejects the set.
+    await emitFix({ latitude: 41, longitude: -73, accuracy: 8 });
+
+    fireEvent.click(screen.getByRole("button", { name: "I'm here" }));
+    await flushPromises();
+
+    assert.equal(updateReferencePoint.mock.calls.length, 0);
+    await screen.findByText(/Cannot save this point/);
+    // The sheet stays open so another method can be tried.
+    assert.ok(screen.getByText(/Edit reference point/));
+  });
+
+  it("reports a failed save without losing the edit", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    updateReferencePoint.mockRejectedValueOnce(new Error("nope"));
+    await openEditSheet();
+    await emitFix({ latitude: 41.25, longitude: -72.5, accuracy: 6 });
+
+    fireEvent.click(screen.getByRole("button", { name: "I'm here" }));
+    await flushPromises();
+
+    await screen.findByText("Failed to save reference point.");
+    assert.ok(screen.getByText(/Edit reference point/));
+  });
+
+  it("reports a failed save in the coordinate dialog", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    updateReferencePoint.mockRejectedValueOnce(new Error("nope"));
+    await openEditSheet();
+
+    fireEvent.click(screen.getByRole("button", { name: /Enter coordinates/ }));
+    const input = await screen.findByLabelText("Coordinates");
+    await fireEvent.input(input, { target: { value: "41.5, -72.25" } });
+    await flushPromises();
+    fireEvent.click(screen.getByText("Save Point"));
+    await flushPromises();
+
+    await screen.findByText("Failed to save reference point.");
+    // The dialog stays open so the coordinates are not lost.
+    assert.ok(screen.getByLabelText("Coordinates"));
+  });
+
+  it("asks for a tap on the image when moving off the photo", async () => {
+    await openEditSheet();
+    await enterMoveMode();
+
+    // The canvas corner is outside the fitted image, so there is no image
+    // position to stage.
+    clickCanvasAt(5, 5);
+    await flushPromises();
+
+    await screen.findByText("Tap on the map image.");
+    assert.equal(screen.getByRole("button", { name: "Done" }).disabled, true);
+  });
+
+  it("reports a failed move and keeps the staged spot", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    updateReferencePoint.mockRejectedValueOnce(new Error("nope"));
+    await openEditSheet();
+    await enterMoveMode();
+
+    clickCanvasAt(300, 200);
+    await flushPromises();
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    await flushPromises();
+
+    await screen.findByText("Failed to save reference point.");
+    assert.ok(screen.getByText(/Move point 1/));
   });
 });
 
@@ -1467,7 +1680,7 @@ describe("MapViewer points mode", () => {
     );
     await sleep(50);
 
-    assert.equal(screen.queryByText(/Edit Point/), null);
+    assert.equal(screen.queryByText(/Edit reference point/), null);
   });
 
   it("remembers the chosen mode across remounts of the same map", async () => {
@@ -2016,7 +2229,7 @@ describe("MapViewer demo", () => {
     fireEvent.click(screen.getByRole("button", { name: /Mark my position on the ring/ }));
     await screen.findByText(/Add reference point/);
     // The sheet has no Cancel button; a tap outside it dismisses the point.
-    fireEvent.click(document.querySelector(".add-point-backdrop"));
+    fireEvent.click(document.querySelector(".point-sheet-backdrop"));
     await flushPromises();
 
     expect(screen.queryByText(/Add reference point/)).toBeNull();
@@ -2091,13 +2304,13 @@ describe("MapViewer demo", () => {
     clickCanvasAt(250, 250);
     await screen.findByText(/Add reference point/);
     expect(screen.getByRole("button", { name: /Enter coordinates/ })).toBeTruthy();
-    fireEvent.click(document.querySelector(".add-point-backdrop"));
+    fireEvent.click(document.querySelector(".point-sheet-backdrop"));
     await flushPromises();
 
-    // A tap on a flag opens the viewer's normal edit dialog.
+    // A tap on a flag opens the viewer's normal edit sheet.
     clickCanvasAt(window.innerWidth / 2, window.innerHeight / 2);
-    await screen.findByText(/Edit Point/);
-    fireEvent.click(screen.getByText("Cancel"));
+    await screen.findByText(/Edit reference point/);
+    fireEvent.click(document.querySelector(".point-sheet-backdrop"));
     await flushPromises();
   });
 

@@ -76,6 +76,21 @@ export function formatCoordinateExamples(lat, lon) {
   };
 }
 
+/**
+ * Format a stored coordinate pair for the manual-entry field, so editing a
+ * point starts from its current value. The output round-trips through
+ * `parseCoordinatePair`. Returns an empty string for a non-finite value, which
+ * leaves the field blank rather than prefilling "NaN".
+ *
+ * @param {number} [lat]
+ * @param {number} [lon]
+ * @returns {string}
+ */
+export function formatCoordinatePair(lat, lon) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return '';
+  return `${fixed(lat, 6)}, ${fixed(lon, 6)}`;
+}
+
 const TOKEN_RE = /([+-]?(?:\d+(?:\.\d*)?|\.\d+))|([°'"])|([NSEWnsew])|([,;])|(\S)/g;
 
 function tokenize(input) {

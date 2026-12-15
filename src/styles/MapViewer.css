@@ -78,8 +78,8 @@ canvas {
   text-align: center;
 }
 
-/* Confirmation for a direct "I'm here" add, with Undo. It sits above the
-   locate button and below the add-point sheet. */
+/* Confirmation for a direct "I'm here" add or an edit, with Undo. It sits
+   above the locate button and below the point sheet. */
 .toast {
   position: fixed;
   left: 50%;

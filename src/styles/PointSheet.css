@@ -1,7 +1,7 @@
-/* Add-point sheet: the tap menu for a new reference point. It follows the
-   map colour sheet's bottom-pinned pattern so the map and the pending flag
-   stay visible above it. */
-.add-point-backdrop {
+/* Point sheet: the tap menu for a new or existing reference point. It follows
+   the map colour sheet's bottom-pinned pattern so the map and the point stay
+   visible above it. */
+.point-sheet-backdrop {
   position: fixed;
   inset: 0;
   z-index: 2100;
@@ -12,11 +12,11 @@
   overscroll-behavior: contain;
 }
 
-.add-point-backdrop:focus {
+.point-sheet-backdrop:focus {
   outline: none;
 }
 
-.add-point-sheet {
+.point-sheet {
   width: 100%;
   max-width: 640px;
   padding: 0.5rem 1rem calc(1rem + env(safe-area-inset-bottom));
@@ -29,7 +29,7 @@
   gap: 0.75rem;
 }
 
-.add-point-grabber {
+.point-sheet-grabber {
   width: 2.5rem;
   height: 0.25rem;
   margin: 0 auto;
@@ -37,20 +37,20 @@
   background: var(--line);
 }
 
-.add-point-header {
+.point-sheet-header {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 1rem;
 }
 
-.add-point-header h2 {
+.point-sheet-header h2 {
   margin: 0;
   font-size: 1rem;
   font-weight: 700;
 }
 
-.add-point-number {
+.point-sheet-number {
   flex: 0 0 auto;
   padding: 0.15rem 0.55rem;
   border: 1px solid var(--line);
@@ -60,14 +60,36 @@
   font-size: 0.72rem;
 }
 
-.add-point-gps {
+.point-sheet-gps {
   padding: 0.7rem 0.8rem;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--surface-2);
 }
 
-.add-point-fix {
+.point-sheet-fix {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+/* The two rows of the edit card share one box; the divider keeps "this point"
+   and "your location" from reading as one block. */
+.point-sheet-fix + .point-sheet-fix {
+  margin-top: 0.55rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid var(--line);
+}
+
+.point-sheet-label {
+  color: var(--muted);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.point-sheet-values {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -75,7 +97,7 @@
   gap: 0.4rem 0.75rem;
 }
 
-.add-point-coords {
+.point-sheet-coords {
   display: flex;
   flex-wrap: wrap;
   gap: 0.3rem 0.6rem;
@@ -146,7 +168,7 @@
   color: var(--danger);
 }
 
-.add-point-locating {
+.point-sheet-locating {
   display: flex;
   align-items: center;
   gap: 0.4rem;
@@ -155,13 +177,13 @@
   font-size: 0.86rem;
 }
 
-.add-point-note {
+.point-sheet-note {
   margin: 0.45rem 0 0;
   color: var(--muted);
   font-size: 0.78rem;
 }
 
-.add-point-retry {
+.point-sheet-retry {
   margin-top: 0.5rem;
   padding: 0.35rem 0.7rem;
   border: 1px solid var(--line);
@@ -172,7 +194,7 @@
   font-weight: 600;
 }
 
-.add-point-error {
+.point-sheet-error {
   margin: 0;
   padding: 0.55rem 0.7rem;
   border-left: 3px solid var(--danger);
@@ -182,7 +204,7 @@
   font-size: 0.82rem;
 }
 
-.add-point-primary {
+.point-sheet-primary {
   width: 100%;
   padding: 0.85rem 1rem;
   border: 1px solid var(--accent);
@@ -193,22 +215,22 @@
   font-weight: 700;
 }
 
-.add-point-primary:disabled {
+.point-sheet-primary:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
 
-.add-point-primary:active:not(:disabled) {
+.point-sheet-primary:active:not(:disabled) {
   filter: brightness(0.95);
 }
 
-.add-point-secondary {
+.point-sheet-secondary {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 0.5rem;
 }
 
-.add-point-secondary button {
+.point-sheet-secondary button {
   padding: 0.7rem 0.6rem;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
@@ -218,7 +240,44 @@
   font-weight: 600;
 }
 
-.add-point-secondary button:hover,
-.add-point-secondary button:focus-visible {
+.point-sheet-secondary button:hover,
+.point-sheet-secondary button:focus-visible {
   border-color: var(--accent);
+}
+
+/* Edit mode has three ground-position methods in one row. The labels are the
+   same words as the add sheet, so they may wrap on a narrow phone. */
+.point-sheet-secondary--three {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.point-sheet-secondary--three button {
+  padding: 0.7rem 0.35rem;
+  font-size: 0.8rem;
+  line-height: 1.15;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.point-sheet-secondary button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.point-sheet-delete {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.4rem 0.6rem;
+  border: 0;
+  background: transparent;
+  color: var(--danger);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.point-sheet-delete:hover,
+.point-sheet-delete:focus-visible {
+  text-decoration: underline;
 }
