@@ -28,7 +28,7 @@ describe('applyImageTransform', () => {
 });
 
 describe('drawPendingPoint', () => {
-  it('plants a flag at the pending point and rings the ground beneath it', () => {
+  it('sketches a dashed flag at the pending point and rings the ground beneath it', () => {
     const ctx = fakeCtx();
     drawPendingPoint(ctx, { u: 0.5, v: 0.6 }, { scale: 1, rotation: 0.3, translateX: 0, translateY: 0 }, 100, 80);
 
@@ -41,13 +41,38 @@ describe('drawPendingPoint', () => {
 
     expect(ctx.calls.some((c) => c[0] === 'quadraticCurveTo')).toBe(true);
 
-    // One ring on the ground the new point will be planted in; the pole's own
-    // round cap marks the foot.
+    // A dashed outline and a translucent fill, not the solid committed flag.
+    expect(ctx.calls.some((c) => c[0] === 'setLineDash' && c[1][0].join() === '4,3')).toBe(true);
+    expect(ctx.calls.some((c) => c[0] === 'fillStyle' && c[1] === 'rgba(255, 152, 0, 0.16)')).toBe(true);
+    expect(ctx.calls.some((c) => c[0] === 'strokeStyle' && c[1] === '#ff9800')).toBe(true);
+
+    // One dashed ring on the ground the new point will be planted in; the
+    // pole's own round cap marks the foot.
     const arcs = ctx.calls.filter((c) => c[0] === 'arc');
     expect(arcs).toHaveLength(1);
     expect(arcs[0][1].slice(0, 2)).toEqual([0, 0]);
     expect(arcs[0][1][2]).toBeGreaterThan(0);
+    expect(ctx.calls.some((c) => c[0] === 'setLineDash' && c[1][0].join() === '3,3')).toBe(true);
     expect(ctx.lw).toBe(2);
+  });
+
+  it('puts the prospective number on a solid chip above the pennant', () => {
+    const ctx = fakeCtx();
+    drawPendingPoint(
+      ctx,
+      { u: 0.5, v: 0.6 },
+      { scale: 1, rotation: 0, translateX: 0, translateY: 0 },
+      100,
+      80,
+      { label: 3 },
+    );
+
+    const arcs = ctx.calls.filter((c) => c[0] === 'arc');
+    expect(arcs).toHaveLength(3);
+    // The chip sits above the pennant, not on the point.
+    expect(arcs[1][1][0]).toBe(0);
+    expect(arcs[1][1][1]).toBeLessThan(0);
+    expect(ctx.calls.some((c) => c[0] === 'fillText' && c[1][0] === '3')).toBe(true);
   });
 });
 

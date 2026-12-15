@@ -1,0 +1,124 @@
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/svelte';
+import AddPointSheet from '../AddPointSheet.svelte';
+
+const FIX = { latitude: 40.7128, longitude: -74.006, accuracy: 8 };
+
+function renderSheet(props = {}) {
+  return render(AddPointSheet, {
+    props: {
+      position: FIX,
+      gpsState: 'granted',
+      pointNumber: 3,
+      ...props,
+    },
+  });
+}
+
+describe('AddPointSheet', () => {
+  it('shows the live fix, its accuracy and the point number', () => {
+    renderSheet();
+
+    expect(screen.getByText('40.712800')).toBeTruthy();
+    expect(screen.getByText('-74.006000')).toBeTruthy();
+    expect(screen.getByText('±8 m')).toBeTruthy();
+    expect(screen.getByText('Good')).toBeTruthy();
+    expect(screen.getByText('Point 3')).toBeTruthy();
+    expect(screen.getByText('Add reference point')).toBeTruthy();
+  });
+
+  it('colours a coarse fix as poor and caps the bar', () => {
+    renderSheet({ position: { ...FIX, accuracy: 120 } });
+
+    expect(screen.getByText('±120 m')).toBeTruthy();
+    expect(screen.getByText('Poor')).toBeTruthy();
+    const fill = document.querySelector('.accuracy-fill');
+    expect(fill.style.width).toBe('100%');
+    expect(fill.classList.contains('poor')).toBe(true);
+  });
+
+  it('says the accuracy is unknown when the browser omits it', () => {
+    renderSheet({ position: { ...FIX, accuracy: null } });
+
+    expect(screen.getByText('Accuracy unknown', { selector: '.accuracy-value' })).toBeTruthy();
+    expect(screen.getByText('Accuracy unknown', { selector: '.accuracy-label' })).toBeTruthy();
+  });
+
+  it('enables I am here only with a fix', async () => {
+    const onhere = vi.fn();
+    const { unmount } = renderSheet({ position: null, gpsState: 'waiting', onhere });
+
+    const button = screen.getByRole('button', { name: "I'm here" });
+    expect(button.disabled).toBe(true);
+    expect(screen.getByText('Locating…')).toBeTruthy();
+
+    unmount();
+
+    renderSheet({ onhere });
+    const enabled = screen.getByRole('button', { name: "I'm here" });
+    expect(enabled.disabled).toBe(false);
+    await fireEvent.click(enabled);
+    expect(onhere).toHaveBeenCalledOnce();
+  });
+
+  it('offers the two other methods side by side', async () => {
+    const onmap = vi.fn();
+    const onmanual = vi.fn();
+    renderSheet({ onmap, onmanual });
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Pick from map' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Set manually' }));
+
+    expect(onmap).toHaveBeenCalledOnce();
+    expect(onmanual).toHaveBeenCalledOnce();
+  });
+
+  it('hides the other methods when the demo needs GPS only', () => {
+    renderSheet({ showMethods: false });
+
+    expect(screen.queryByRole('button', { name: 'Pick from map' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Set manually' })).toBeNull();
+  });
+
+  it('explains a denied fix and offers a retry', async () => {
+    const onretry = vi.fn();
+    renderSheet({ position: null, gpsState: 'denied', error: 'GPS error: denied', onretry });
+
+    expect(screen.getByText('GPS error: denied')).toBeTruthy();
+    await fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));
+    expect(onretry).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the last fix visible when the watch errors', () => {
+    renderSheet({ error: 'GPS error: timeout' });
+
+    expect(screen.getByText(/showing the last known location/)).toBeTruthy();
+    expect(screen.getByText('40.712800')).toBeTruthy();
+  });
+
+  it('shows a fit error without closing', () => {
+    renderSheet({ actionError: 'Cannot add this point: duplicate coordinates' });
+
+    expect(screen.getByRole('alert').textContent).toContain('duplicate coordinates');
+  });
+
+  it('closes on a backdrop tap and on Escape', async () => {
+    const onclose = vi.fn();
+    renderSheet({ onclose });
+
+    const backdrop = document.querySelector('.add-point-backdrop');
+    await fireEvent.click(backdrop);
+    expect(onclose).toHaveBeenCalledOnce();
+
+    await fireEvent.keyDown(backdrop, { key: 'Escape' });
+    expect(onclose).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not close when the sheet itself is clicked', async () => {
+    const onclose = vi.fn();
+    renderSheet({ onclose });
+
+    await fireEvent.click(document.querySelector('.add-point-sheet'));
+    expect(onclose).not.toHaveBeenCalled();
+  });
+});
