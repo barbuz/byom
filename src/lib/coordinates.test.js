@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseCoordinatePair } from './coordinates.js';
+import { formatCoordinateExamples, parseCoordinatePair } from './coordinates.js';
 
 const DMS_LAT = 44 + 30 / 60 + 15 / 3600;
 const DMS_LON = -(32 + 15 / 60 + 30 / 3600);
@@ -138,5 +138,51 @@ describe('parseCoordinatePair', () => {
 
   it('rejects too many parts in one coordinate', () => {
     expectError(`44°30'15"20 32°`, /Too many parts/);
+  });
+});
+
+describe('formatCoordinateExamples', () => {
+  const generic = {
+    placeholder: '44.5N 32.25W',
+    signed: '44.5, -32.25',
+    dms: '44 30 15 N 32 15 30 W',
+  };
+
+  it('falls back to generic examples without a finite fix', () => {
+    expect(formatCoordinateExamples(null, null)).toEqual(generic);
+    expect(formatCoordinateExamples(undefined, undefined)).toEqual(generic);
+    expect(formatCoordinateExamples(44.5, NaN)).toEqual(generic);
+  });
+
+  it('formats a northern/western fix with five decimals and DMS seconds', () => {
+    expect(formatCoordinateExamples(40.7128, -74.006)).toEqual({
+      placeholder: '40.71280N 74.00600W',
+      signed: '40.71280, -74.00600',
+      dms: '40 42 46 N 74 00 22 W',
+    });
+  });
+
+  it('formats southern/eastern hemispheres', () => {
+    expect(formatCoordinateExamples(-33.8688, 151.2093)).toEqual({
+      placeholder: '33.86880S 151.20930E',
+      signed: '-33.86880, 151.20930',
+      dms: '33 52 08 S 151 12 33 E',
+    });
+  });
+
+  it('carries DMS rounding into the next minute and degree', () => {
+    expect(formatCoordinateExamples(44.999999, -32.999999)).toEqual({
+      placeholder: '45.00000N 33.00000W',
+      signed: '45.00000, -33.00000',
+      dms: '45 00 00 N 33 00 00 W',
+    });
+  });
+
+  it('normalises a negative zero in the signed example', () => {
+    expect(formatCoordinateExamples(-0.000001, 0.000001)).toEqual({
+      placeholder: '0.00000S 0.00000E',
+      signed: '0.00000, 0.00000',
+      dms: '0 00 00 S 0 00 00 E',
+    });
   });
 });

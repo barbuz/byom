@@ -9,7 +9,7 @@
   import { createPositionWatch } from './lib/geolocation.js';
   import { DEFAULT_OVERLAY_COLOR, normalizeOverlayColor } from './lib/overlayColor.js';
   import { defaultPointsMode, readPointsMode, writePointsMode } from './lib/mapMode.js';
-  import { parseCoordinatePair } from './lib/coordinates.js';
+  import { formatCoordinateExamples, parseCoordinatePair } from './lib/coordinates.js';
   import {
     DEMO_EXTENT_M,
     DEMO_RING_FRACTION,
@@ -95,6 +95,7 @@
   let coordinateMethod = $state(null);
   let manualInput = $state('');
   let manualParse = $derived(parseCoordinatePair(manualInput));
+  let manualExamples = $state(formatCoordinateExamples());
   let userPosition = $state(null);
   let userPositionError = $state(null);
   let userPositionWatch = null;
@@ -958,6 +959,11 @@
     showingAddPointSheet = false;
     coordinateMethod = method;
     resetCoordinateSelection();
+    if (method === 'manual') {
+      // Capture the fix once, when the form opens: a live hint would jitter,
+      // and manual entry is often for a point away from the current fix.
+      manualExamples = formatCoordinateExamples(userPosition?.latitude, userPosition?.longitude);
+    }
     showingCoordinateSelection = true;
 
     if (method === 'map') {
@@ -1982,12 +1988,12 @@
                 spellcheck="false"
                 aria-invalid={manualInput.trim() !== '' && !manualParse.ok}
                 bind:value={manualInput}
-                placeholder="e.g. 44.5N 32.25W"
+                placeholder="e.g. {manualExamples.placeholder}"
               />
             </div>
             {#if manualInput.trim() === ''}
               <p class="coordinate-hint">
-                Examples: 44.5N 32.25W · 44.5, -32.25 · 44 30 N 32 15 W
+                Examples: {manualExamples.signed} · {manualExamples.dms}
               </p>
             {:else if manualParse.ok}
               <p class="coordinate-ok" role="status">

@@ -788,18 +788,67 @@ describe("MapViewer GPS flows", () => {
     assert.equal(screen.getByText("Save Point").disabled, false);
   });
 
-  it("shows an example hint until coordinates are entered", async () => {
+  it("shows generic coordinate examples without a fix", async () => {
     await mountViewer();
     await openManualEntry();
 
-    assert.match(screen.getByText(/Examples: 44.5N 32.25W/).textContent, /44 30 N 32 15 W/);
+    const input = screen.getByLabelText("Coordinates");
+    const hint = screen.getByText(/Examples:/);
+    assert.equal(input.placeholder, "e.g. 44.5N 32.25W");
+    assert.match(hint.textContent, /44\.5, -32\.25/);
+    assert.match(hint.textContent, /44 30 15 N 32 15 30 W/);
+    assert.doesNotMatch(hint.textContent, /44\.5N 32\.25W/);
 
-    fireEvent.input(screen.getByLabelText("Coordinates"), {
-      target: { value: "44.5N 32.25W" },
+    fireEvent.input(input, { target: { value: "44.5N 32.25W" } });
+    await flushPromises();
+
+    assert.equal(screen.queryByText(/Examples:/), null);
+  });
+
+  it("uses the fix captured when manual entry opens for the examples", async () => {
+    await mountViewer();
+
+    globalThis.__geolocationTestUtil.emitWatchPosition(lastWatchId(), {
+      latitude: 40.7128,
+      longitude: -74.006,
+      accuracy: 10,
     });
     await flushPromises();
 
-    assert.equal(screen.queryByText(/Examples: 44.5N 32.25W/), null);
+    await openManualEntry();
+    const input = screen.getByLabelText("Coordinates");
+    const hint = screen.getByText(/Examples:/);
+    assert.equal(input.placeholder, "e.g. 40.71280N 74.00600W");
+    assert.match(hint.textContent, /40\.71280, -74\.00600/);
+    assert.match(hint.textContent, /40 42 46 N 74 00 22 W/);
+
+    globalThis.__geolocationTestUtil.emitWatchPosition(lastWatchId(), {
+      latitude: 41.0,
+      longitude: -75.0,
+      accuracy: 5,
+    });
+    await flushPromises();
+
+    assert.equal(input.placeholder, "e.g. 40.71280N 74.00600W");
+    assert.match(hint.textContent, /40\.71280, -74\.00600/);
+  });
+
+  it("does not wait for a fix before opening manual entry", async () => {
+    await mountViewer();
+    await openManualEntry();
+
+    const input = screen.getByLabelText("Coordinates");
+    assert.equal(input.placeholder, "e.g. 44.5N 32.25W");
+
+    globalThis.__geolocationTestUtil.emitWatchPosition(lastWatchId(), {
+      latitude: 40.7128,
+      longitude: -74.006,
+      accuracy: 10,
+    });
+    await flushPromises();
+
+    assert.equal(input.placeholder, "e.g. 44.5N 32.25W");
+    assert.match(screen.getByText(/Examples:/).textContent, /44\.5, -32\.25/);
   });
 
   it("saves a point parsed from a cardinal coordinate", async () => {

@@ -17,6 +17,59 @@
 const GENERIC_ERROR = 'Could not read those coordinates. Try 44.5N 32.25W or 44.5, -32.25.';
 const AMBIGUOUS_ERROR = 'Coordinates are ambiguous. Add a comma or N/S/E/W to separate latitude and longitude.';
 
+const DEFAULT_COORDINATE_EXAMPLES = {
+  placeholder: '44.5N 32.25W',
+  signed: '44.5, -32.25',
+  dms: '44 30 15 N 32 15 30 W',
+};
+
+function fixed(value, digits = 5) {
+  const rounded = Number(value.toFixed(digits));
+  return (rounded === 0 ? 0 : rounded).toFixed(digits);
+}
+
+function hemisphere(value, positive, negative) {
+  return value >= 0 ? positive : negative;
+}
+
+function dmsPart(value, positive, negative) {
+  const absolute = Math.abs(value);
+  let degrees = Math.floor(absolute);
+  let minutes = Math.floor((absolute - degrees) * 60);
+  let seconds = Math.round((absolute - degrees - minutes / 60) * 3600);
+
+  if (seconds === 60) {
+    seconds = 0;
+    minutes += 1;
+  }
+  if (minutes === 60) {
+    minutes = 0;
+    degrees += 1;
+  }
+
+  return `${degrees} ${String(minutes).padStart(2, '0')} ${String(seconds).padStart(2, '0')} ${hemisphere(value, positive, negative)}`;
+}
+
+/**
+ * Build the manual-entry placeholder and examples from a known fix.
+ * Falls back to generic examples when no finite fix is available.
+ *
+ * @param {number} [lat]
+ * @param {number} [lon]
+ * @returns {{ placeholder: string, signed: string, dms: string }}
+ */
+export function formatCoordinateExamples(lat, lon) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+    return { ...DEFAULT_COORDINATE_EXAMPLES };
+  }
+
+  return {
+    placeholder: `${fixed(Math.abs(lat))}${hemisphere(lat, 'N', 'S')} ${fixed(Math.abs(lon))}${hemisphere(lon, 'E', 'W')}`,
+    signed: `${fixed(lat)}, ${fixed(lon)}`,
+    dms: `${dmsPart(lat, 'N', 'S')} ${dmsPart(lon, 'E', 'W')}`,
+  };
+}
+
 const TOKEN_RE = /([+-]?(?:\d+(?:\.\d*)?|\.\d+))|([°'"])|([NSEWnsew])|([,;])|(\S)/g;
 
 function tokenize(input) {
