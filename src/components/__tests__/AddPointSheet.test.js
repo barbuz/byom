@@ -27,6 +27,14 @@ describe('AddPointSheet', () => {
     expect(screen.getByText('Add reference point')).toBeTruthy();
   });
 
+  it('puts the accuracy meter on the coordinates line', () => {
+    renderSheet();
+
+    const fix = document.querySelector('.add-point-fix');
+    expect(fix.querySelector('.add-point-coords')).toBeTruthy();
+    expect(fix.querySelector('.accuracy-row')).toBeTruthy();
+  });
+
   it('colours a coarse fix as poor and caps the bar', () => {
     renderSheet({ position: { ...FIX, accuracy: 120 } });
 
@@ -66,8 +74,8 @@ describe('AddPointSheet', () => {
     const onmanual = vi.fn();
     renderSheet({ onmap, onmanual });
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Pick from map' }));
-    await fireEvent.click(screen.getByRole('button', { name: 'Set manually' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Use online map' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Enter coordinates' }));
 
     expect(onmap).toHaveBeenCalledOnce();
     expect(onmanual).toHaveBeenCalledOnce();
@@ -76,8 +84,8 @@ describe('AddPointSheet', () => {
   it('hides the other methods when the demo needs GPS only', () => {
     renderSheet({ showMethods: false });
 
-    expect(screen.queryByRole('button', { name: 'Pick from map' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Set manually' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Use online map' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Enter coordinates' })).toBeNull();
   });
 
   it('explains a denied fix and offers a retry', async () => {

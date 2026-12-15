@@ -67,21 +67,28 @@
   background: var(--surface-2);
 }
 
+.add-point-fix {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 0.75rem;
+}
+
 .add-point-coords {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4rem 0.9rem;
+  gap: 0.3rem 0.6rem;
   font-family: var(--font-mono);
-  font-size: 0.82rem;
+  font-size: 0.78rem;
   color: var(--text);
 }
 
 .accuracy-row {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
+  display: flex;
+  flex: 0 0 auto;
   align-items: center;
-  gap: 0.55rem;
-  margin-top: 0.45rem;
+  gap: 0.4rem;
 }
 
 .accuracy-value {
@@ -92,7 +99,9 @@
 }
 
 .accuracy-track {
-  height: 0.4rem;
+  flex: 0 0 2.5rem;
+  width: 2.5rem;
+  height: 0.35rem;
   overflow: hidden;
   border-radius: 999px;
   background: color-mix(in srgb, var(--line) 70%, transparent);
