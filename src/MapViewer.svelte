@@ -333,6 +333,7 @@
     if (pendingReferencePoint) {
       drawPendingPoint(ctx, pendingReferencePoint, transform, imageWidth, imageHeight, {
         label: referencePoints.length + 1,
+        color: overlayColor,
       });
     }
 

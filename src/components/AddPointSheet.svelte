@@ -47,19 +47,21 @@
 
     <div class="add-point-gps">
       {#if hasFix}
-        <div class="add-point-coords">
-          <span>{position.latitude.toFixed(6)}</span>
-          <span>{position.longitude.toFixed(6)}</span>
-        </div>
-        <div class="accuracy-row">
-          <span class="accuracy-value">{formatAccuracy(position.accuracy)}</span>
-          <span class="accuracy-track" aria-hidden="true">
-            <span
-              class="accuracy-fill {accuracy.level}"
-              style="width: {accuracy.fraction * 100}%"
-            ></span>
-          </span>
-          <span class="accuracy-label {accuracy.level}">{accuracy.label}</span>
+        <div class="add-point-fix">
+          <div class="add-point-coords">
+            <span>{position.latitude.toFixed(6)}</span>
+            <span>{position.longitude.toFixed(6)}</span>
+          </div>
+          <div class="accuracy-row">
+            <span class="accuracy-value">{formatAccuracy(position.accuracy)}</span>
+            <span class="accuracy-track" aria-hidden="true">
+              <span
+                class="accuracy-fill {accuracy.level}"
+                style="width: {accuracy.fraction * 100}%"
+              ></span>
+            </span>
+            <span class="accuracy-label {accuracy.level}">{accuracy.label}</span>
+          </div>
         </div>
         {#if error}
           <p class="add-point-note">{error} — showing the last known location.</p>

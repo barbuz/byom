@@ -46,9 +46,10 @@ const GRID_LABEL_EDGES = {
   lon: ['bottom', 'top', 'left', 'right'],
 };
 
-// Reference-point flags use the map's overlay colour; warning orange marks the
-// transient point being edited or dropped, so state stays distinct from it.
-const POINT_COLOR_PENDING = '#ff9800';
+// Reference-point flags use the map's overlay colour. Warning orange marks the
+// point currently being edited; the dashed pending flag keeps the map's own
+// colour and signals its provisional state with the dash instead.
+const POINT_COLOR_EDITING = '#ff9800';
 
 // Scale the current transform about a fixed point, so a marker drawn afterwards
 // stays centered while its radius changes in screen space. Expressed as one
@@ -150,7 +151,7 @@ function drawFlag(ctx, color, scale = 1, { ghost = false } = {}) {
     polePath(ctx, s);
     ctx.stroke();
 
-    ctx.fillStyle = 'rgba(255, 152, 0, 0.16)';
+    ctx.fillStyle = overlayColorWithAlpha(color, 0.16);
     pennantPath(ctx, s);
     ctx.fill();
 
@@ -240,7 +241,7 @@ export function drawReferencePoints(ctx, points, transform, imageWidth, imageHei
 
     const { x, y } = toPixels(point.u, point.v, imageWidth, imageHeight);
     const pointColor = isEditing
-      ? POINT_COLOR_PENDING
+      ? POINT_COLOR_EDITING
       : isHovered
         ? lightenOverlayColor(color)
         : color;
@@ -254,17 +255,17 @@ export function drawReferencePoints(ctx, points, transform, imageWidth, imageHei
 }
 
 export function drawPendingPoint(ctx, pendingPoint, transform, imageWidth, imageHeight, options = {}) {
-  const { label = null } = options;
+  const { label = null, color = DEFAULT_OVERLAY_COLOR } = options;
   const { x, y } = toPixels(pendingPoint.u, pendingPoint.v, imageWidth, imageHeight);
   const rotation = Number.isFinite(transform?.rotation) ? transform.rotation : 0;
 
   enterMarkerFrame(ctx, x, y, markerScale(transform?.scale), rotation);
-  drawFlag(ctx, POINT_COLOR_PENDING, 1, { ghost: true });
+  drawFlag(ctx, color, 1, { ghost: true });
 
   // Ring on the ground the new point will be planted in, dashed to match the
   // provisional flag.
   ctx.setLineDash([3, 3]);
-  ctx.strokeStyle = 'rgba(255, 152, 0, 0.65)';
+  ctx.strokeStyle = overlayColorWithAlpha(color, 0.65);
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.arc(0, 0, POINT_FLAG.width * 0.55, 0, Math.PI * 2);
@@ -280,7 +281,7 @@ export function drawPendingPoint(ctx, pendingPoint, transform, imageWidth, image
     ctx.arc(0, chipY, 9, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = POINT_COLOR_PENDING;
+    ctx.fillStyle = color;
     ctx.beginPath();
     ctx.arc(0, chipY, 7.5, 0, Math.PI * 2);
     ctx.fill();

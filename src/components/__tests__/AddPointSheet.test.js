@@ -27,6 +27,14 @@ describe('AddPointSheet', () => {
     expect(screen.getByText('Add reference point')).toBeTruthy();
   });
 
+  it('puts the accuracy meter on the coordinates line', () => {
+    renderSheet();
+
+    const fix = document.querySelector('.add-point-fix');
+    expect(fix.querySelector('.add-point-coords')).toBeTruthy();
+    expect(fix.querySelector('.accuracy-row')).toBeTruthy();
+  });
+
   it('colours a coarse fix as poor and caps the bar', () => {
     renderSheet({ position: { ...FIX, accuracy: 120 } });
 

@@ -41,10 +41,11 @@ describe('drawPendingPoint', () => {
 
     expect(ctx.calls.some((c) => c[0] === 'quadraticCurveTo')).toBe(true);
 
-    // A dashed outline and a translucent fill, not the solid committed flag.
+    // A dashed outline and a translucent fill, not the solid committed flag,
+    // but in the same default overlay colour as the committed flags.
     expect(ctx.calls.some((c) => c[0] === 'setLineDash' && c[1][0].join() === '4,3')).toBe(true);
-    expect(ctx.calls.some((c) => c[0] === 'fillStyle' && c[1] === 'rgba(255, 152, 0, 0.16)')).toBe(true);
-    expect(ctx.calls.some((c) => c[0] === 'strokeStyle' && c[1] === '#ff9800')).toBe(true);
+    expect(ctx.calls.some((c) => c[0] === 'fillStyle' && c[1] === 'rgba(29, 78, 216, 0.16)')).toBe(true);
+    expect(ctx.calls.some((c) => c[0] === 'strokeStyle' && c[1] === '#1d4ed8')).toBe(true);
 
     // One dashed ring on the ground the new point will be planted in; the
     // pole's own round cap marks the foot.
@@ -73,6 +74,24 @@ describe('drawPendingPoint', () => {
     expect(arcs[1][1][0]).toBe(0);
     expect(arcs[1][1][1]).toBeLessThan(0);
     expect(ctx.calls.some((c) => c[0] === 'fillText' && c[1][0] === '3')).toBe(true);
+  });
+
+  it('uses the map overlay colour so the pending flag matches the committed flags', () => {
+    const ctx = fakeCtx();
+    drawPendingPoint(
+      ctx,
+      { u: 0.5, v: 0.6 },
+      { scale: 1, rotation: 0, translateX: 0, translateY: 0 },
+      100,
+      80,
+      { label: 2, color: '#c026d3' },
+    );
+
+    expect(ctx.calls.some((c) => c[0] === 'fillStyle' && c[1] === 'rgba(192, 38, 211, 0.16)')).toBe(true);
+    expect(ctx.calls.some((c) => c[0] === 'strokeStyle' && c[1] === '#c026d3')).toBe(true);
+    expect(ctx.calls.some((c) => c[0] === 'strokeStyle' && c[1] === 'rgba(192, 38, 211, 0.65)')).toBe(true);
+    // The number chip is filled with the same colour, not warning orange.
+    expect(ctx.calls.some((c) => c[0] === 'fillStyle' && c[1] === '#c026d3')).toBe(true);
   });
 });
 
