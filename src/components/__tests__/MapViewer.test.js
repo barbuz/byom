@@ -161,13 +161,13 @@ async function openAddPointSheet(screenX = 512, screenY = 384) {
 
 async function openManualEntry() {
   await openAddPointSheet();
-  fireEvent.click(await screen.findByRole("button", { name: /Set manually/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /Enter coordinates/ }));
   await flushPromises();
 }
 
 async function openMapPicker() {
   await openAddPointSheet();
-  fireEvent.click(await screen.findByRole("button", { name: /Pick from map/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /Use online map/ }));
   await sleep(180);
 }
 
@@ -1855,8 +1855,8 @@ describe("MapViewer demo", () => {
     // The first demo point only offers the GPS method; manual entry and the map
     // picker would let the user set coordinates unrelated to their fix.
     expect(screen.getByRole("button", { name: /I'm here/ })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Set manually/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Pick from map/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Enter coordinates/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Use online map/ })).toBeNull();
 
     await savePendingPoint();
 
@@ -2005,7 +2005,7 @@ describe("MapViewer demo", () => {
     // A tap away from the flags starts the viewer's normal add-point flow.
     clickCanvasAt(250, 250);
     await screen.findByText(/Add reference point/);
-    expect(screen.getByRole("button", { name: /Set manually/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Enter coordinates/ })).toBeTruthy();
     fireEvent.click(document.querySelector(".add-point-backdrop"));
     await flushPromises();
 
@@ -2024,7 +2024,7 @@ describe("MapViewer demo", () => {
 
     clickCanvasAt(250, 250);
     await screen.findByText(/Add reference point/);
-    fireEvent.click(screen.getByRole("button", { name: /Set manually/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Enter coordinates/ }));
     await fireEvent.input(screen.getByLabelText(/Latitude/), { target: { value: "40.0005" } });
     await fireEvent.input(screen.getByLabelText(/Longitude/), { target: { value: "-74.0005" } });
     fireEvent.click(screen.getByText("Use These Coordinates"));

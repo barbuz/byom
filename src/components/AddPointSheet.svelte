@@ -88,8 +88,8 @@
 
     {#if showMethods}
       <div class="add-point-secondary">
-        <button type="button" onclick={onmap}>Pick from map</button>
-        <button type="button" onclick={onmanual}>Set manually</button>
+        <button type="button" onclick={onmap}>Use online map</button>
+        <button type="button" onclick={onmanual}>Enter coordinates</button>
       </div>
     {/if}
   </div>
