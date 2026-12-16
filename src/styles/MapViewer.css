@@ -60,6 +60,29 @@ canvas {
   cursor: default;
 }
 
+/* The demo's modes step points at this button, since it is the only control
+   the text asks the user to find. */
+.points-mode-btn.demo-attention {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  animation: demo-attention-pulse 1.4s var(--ease) infinite;
+}
+
+@keyframes demo-attention-pulse {
+  0%, 100% {
+    outline-offset: 3px;
+  }
+  50% {
+    outline-offset: 7px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .points-mode-btn.demo-attention {
+    animation: none;
+  }
+}
+
 .points-badge {
   position: absolute;
   top: -0.2rem;

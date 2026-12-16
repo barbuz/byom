@@ -2270,12 +2270,13 @@ describe("MapViewer demo", () => {
     expect(demoPoints.disabled).toBe(true);
     expect(demoPoints.getAttribute("aria-pressed")).toBe("true");
 
-    // The viewer's own menu is reused, but only its demo-safe items.
+    // The viewer's own menu is reused. Color and Grid act on the drawing, so
+    // they work in the demo; Rename, Debug and Export need a saved map.
     fireEvent.click(screen.getByRole("button", { name: /Open menu/ }));
+    expect(screen.getByText("Color")).toBeTruthy();
     expect(screen.getByText("Grid")).toBeTruthy();
     expect(screen.getByText("Exit")).toBeTruthy();
     expect(screen.queryByText("Rename")).toBeNull();
-    expect(screen.queryByText("Color")).toBeNull();
     expect(screen.queryByText("Debug")).toBeNull();
     expect(screen.queryByText("Export map")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /Close menu/ }));
@@ -2456,6 +2457,10 @@ describe("MapViewer demo", () => {
     expect(screen.queryByRole("button", { name: /Add a real map/ })).toBeNull();
 
     fireEvent.click(demoButton(/Next/));
+    await screen.findByText(/Points mode and view mode/);
+    expect(screen.queryByRole("button", { name: /Add a real map/ })).toBeNull();
+
+    fireEvent.click(demoButton(/Next/));
     await screen.findByText(/That's all you need/);
     expect(screen.queryByRole("button", { name: /Add a real map/ })).toBeNull();
 
@@ -2472,7 +2477,7 @@ describe("MapViewer demo", () => {
     expect(screen.queryByRole("dialog", { name: /Getting the best from BYOM/ })).toBeNull();
   });
 
-  it("does not advance on movement; Next moves to the done message", async () => {
+  it("does not advance on movement; Next moves to the modes message", async () => {
     await startDemo();
     await giveFix();
     await placeOnRing();
@@ -2480,7 +2485,10 @@ describe("MapViewer demo", () => {
 
     await giveFix({ latitude: 40.00002, longitude: -74, accuracy: 10 });
     await screen.findByText(/Try taking a few steps/);
-    expect(screen.queryByText(/That's all you need/)).toBeNull();
+    expect(screen.queryByText(/Points mode and view mode/)).toBeNull();
+
+    fireEvent.click(demoButton(/Next/));
+    await screen.findByText(/Points mode and view mode/);
 
     fireEvent.click(demoButton(/Next/));
     await screen.findByText(/That's all you need/);
@@ -2518,6 +2526,81 @@ describe("MapViewer demo", () => {
     await screen.findByText(/Edit reference point/);
     fireEvent.click(document.querySelector(".point-sheet-backdrop"));
     await flushPromises();
+  });
+
+  it("teaches points mode and view mode, unlocking the toggle after the fit", async () => {
+    await startDemo();
+    await giveFix();
+    await screen.findByText(/Add a reference point/);
+
+    // The demo cannot complete its fit outside points mode.
+    let button = pointsModeButton();
+    expect(button.disabled).toBe(true);
+    expect(button.getAttribute("aria-pressed")).toBe("true");
+
+    await placeOnRing();
+    await screen.findByText(/Try taking a few steps/);
+    fireEvent.click(demoButton(/Next/));
+    await screen.findByText(/Points mode and view mode/);
+
+    button = pointsModeButton();
+    expect(button.disabled).toBe(false);
+    expect(button.classList.contains("demo-attention")).toBe(true);
+    expect(screen.getByText(/You are in points mode/)).toBeTruthy();
+
+    // View mode hides the flags and the panel follows the toggle.
+    globalThis.__canvasTestUtil.reset();
+    fireEvent.click(button);
+    await flushPromises();
+    await sleep(30);
+
+    button = pointsModeButton();
+    expect(button.getAttribute("aria-pressed")).toBe("false");
+    expect(button.classList.contains("active")).toBe(false);
+    expect(screen.getByText(/You are in view mode/)).toBeTruthy();
+    expect(
+      globalThis.__canvasTestUtil.getCtxCalls().some(([method]) => method === "quadraticCurveTo"),
+    ).toBe(false);
+
+    // The demo writes nothing, not even the remembered mode.
+    expect(localStorage.getItem("byom:points-mode:demo")).toBeNull();
+
+    // The wrap-up step does not assume points mode.
+    fireEvent.click(demoButton(/Next/));
+    await screen.findByText(/That's all you need/);
+    expect(screen.getByText(/Switch back to points mode/)).toBeTruthy();
+
+    globalThis.__canvasTestUtil.reset();
+    fireEvent.click(pointsModeButton());
+    await flushPromises();
+    await sleep(30);
+
+    expect(pointsModeButton().getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByText(/Tap the map to add a point/)).toBeTruthy();
+    expect(
+      globalThis.__canvasTestUtil.getCtxCalls().some(([method]) => method === "quadraticCurveTo"),
+    ).toBe(true);
+  });
+
+  it("offers Color in the demo menu and keeps the change in memory", async () => {
+    await startDemo();
+    await giveFix();
+    await placeOnRing();
+    await screen.findByText(/Try taking a few steps/);
+
+    clickMenuItem(/^Color$/);
+    await screen.findByRole("dialog");
+
+    await fireEvent.input(screen.getByLabelText("Color"), { target: { value: "0" } });
+    await fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
+    await flushPromises();
+
+    expect(setMapOverlayColor).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    openMenu();
+    const swatch = document.querySelector(".menu-swatch");
+    expect(swatch.style.backgroundColor).toBe(rgbCss(spectrumColor(0)));
   });
 
   it("deletes a demo point in memory and restores it with Undo", async () => {
@@ -2672,6 +2755,8 @@ describe("MapViewer demo", () => {
     await startDemo();
     await giveFix();
     await placeOnRing();
+    fireEvent.click(demoButton(/Next/));
+    await screen.findByText(/Points mode and view mode/);
     fireEvent.click(demoButton(/Next/));
     await screen.findByText(/That's all you need/);
     fireEvent.click(demoButton(/Next/));

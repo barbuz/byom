@@ -11,6 +11,7 @@ describe("GuideOverlay", () => {
       screen.getByRole("dialog", { name: /Getting the best from BYOM/ }),
     ).toBeTruthy();
     expect(screen.getByText(/Two points: place, scale and rotate/)).toBeTruthy();
+    expect(screen.getByText(/Points mode and view mode/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: /Close guide/ }));
     expect(onclose).toHaveBeenCalledTimes(1);
