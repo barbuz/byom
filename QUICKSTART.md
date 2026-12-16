@@ -82,6 +82,7 @@ Open your browser to the URL shown (usually http://localhost:5173)
 
 ### 👆 Gesture Support
 - **Single finger**: Pan the map
+- **Double tap**: Zoom in about the tapped point
 - **Two fingers**: Pinch to zoom, rotate
 - **Mouse wheel**: Zoom in/out
 - Smooth, responsive touch interactions

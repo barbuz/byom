@@ -27,6 +27,16 @@
   import Icon from './lib/Icon.svelte';
   import './styles/MapViewer.css';
 
+  const MIN_SCALE = 0.1;
+  const MAX_SCALE = 10;
+  // A tap counts as part of a double tap when it lands near the previous one
+  // and soon after it. Movement beyond TAP_SLOP makes a touch a drag, not a tap.
+  const DOUBLE_TAP_MS = 300;
+  const DOUBLE_TAP_SLOP = 30;
+  const DOUBLE_TAP_ZOOM = 2;
+  const TAP_SLOP = 5;
+  const ZOOM_ANIMATION_MS = 220;
+
   let { mapId = null, demo = false } = $props();
 
   let map = $state(null);
@@ -60,6 +70,10 @@
   let lastTouchCenter = $state({ x: 0, y: 0 });
   let touchStartCenter = $state({ x: 0, y: 0 });
   let touchStartTransform = $state(null);
+  // The previous clean tap, so a second nearby tap becomes a double-tap zoom.
+  let lastTap = null;
+  let touchMoved = false;
+  let zoomAnimationFrame = null;
 
   // Mouse interaction state
   let isMouseDown = $state(false);
@@ -183,6 +197,7 @@
       if (animationFrameId) {
         cancelAnimationFrame(animationFrameId);
       }
+      cancelZoomAnimation();
       clearToastTimer();
       window.removeEventListener('resize', handleResize);
     };
@@ -265,6 +280,7 @@
 
   function handleResize() {
     if (!canvas) return;
+    cancelZoomAnimation();
     canvasWidth = window.innerWidth;
     canvasHeight = window.innerHeight;
     canvas.width = canvasWidth;
@@ -383,11 +399,15 @@
 
   // Touch event handlers
   function handleTouchStart(e) {
+    cancelZoomAnimation();
+
     if (e.touches.length === 1) {
+      touchMoved = false;
       isPanning = true;
       lastTouchCenter = { x: e.touches[0].clientX, y: e.touches[0].clientY };
       touchStartTransform = { ...transform };
     } else if (e.touches.length === 2) {
+      lastTap = null;
       isPanning = false;
       const touch1 = e.touches[0];
       const touch2 = e.touches[1];
@@ -417,7 +437,9 @@
       const touch = e.touches[0];
       const dx = touch.clientX - lastTouchCenter.x;
       const dy = touch.clientY - lastTouchCenter.y;
-      
+
+      if (Math.abs(dx) > TAP_SLOP || Math.abs(dy) > TAP_SLOP) touchMoved = true;
+
       transform.translateX = touchStartTransform.translateX + dx;
       transform.translateY = touchStartTransform.translateY + dy;
       scheduleRender();
@@ -443,7 +465,7 @@
       // Scale
       const scaleFactor = distance / lastTouchDistance;
       const newScale = touchStartTransform.scale * scaleFactor;
-      const clampedScale = Math.max(0.1, Math.min(10, newScale));
+      const clampedScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, newScale));
 
       // Zoom to the gesture scale and pan so the image point that was under
       // the starting pinch center follows the (moving) current center.
@@ -460,8 +482,86 @@
     }
   }
 
-  function handleTouchEnd() {
+  function handleTouchEnd(e) {
+    const wasTap = isPanning && !touchMoved;
     isPanning = false;
+
+    const touch = e.changedTouches?.[0];
+    if (!wasTap || !touch || !canDoubleTapZoom()) {
+      lastTap = null;
+      return;
+    }
+
+    // A second tap near the previous one zooms in about it. Detecting this on
+    // touchend means a drag that happens to start where the last tap landed is
+    // still a drag, not half of a double tap.
+    if (
+      lastTap &&
+      Date.now() - lastTap.time <= DOUBLE_TAP_MS &&
+      Math.hypot(touch.clientX - lastTap.x, touch.clientY - lastTap.y) <= DOUBLE_TAP_SLOP
+    ) {
+      lastTap = null;
+      zoomInAtScreenPoint(touch.clientX, touch.clientY);
+      return;
+    }
+
+    lastTap = { time: Date.now(), x: touch.clientX, y: touch.clientY };
+  }
+
+  // Double-tap zoom is a view gesture. While taps place or edit reference
+  // points the first tap opens the point sheet, so there is no second tap on
+  // the canvas to complete the gesture (the demo stays in points mode too).
+  function canDoubleTapZoom() {
+    return !moveMode && !pointsMode;
+  }
+
+  function zoomInAtScreenPoint(screenX, screenY) {
+    cancelZoomAnimation();
+
+    const start = { ...transform };
+    const targetScale = Math.min(MAX_SCALE, start.scale * DOUBLE_TAP_ZOOM);
+    if (targetScale <= start.scale) return;
+
+    const center = { x: screenX, y: screenY };
+    const applyScale = (scale) => {
+      const zoomed = pinchZoomTransform(center, start, scale, center);
+      transform.scale = zoomed.scale;
+      transform.translateX = zoomed.translateX;
+      transform.translateY = zoomed.translateY;
+      scheduleRender();
+    };
+
+    if (prefersReducedMotion()) {
+      applyScale(targetScale);
+      return;
+    }
+
+    // Interpolate the scale geometrically (constant perceived zoom speed) and
+    // derive the translate from it, so the tapped point stays put throughout.
+    const startedAt = performance.now();
+    const step = () => {
+      const t = Math.min(1, (performance.now() - startedAt) / ZOOM_ANIMATION_MS);
+      const eased = 1 - Math.pow(1 - t, 3);
+      // Snap to the target on the last frame so float error cannot leave the
+      // scale a hair past the clamp.
+      const scale = t < 1 ? start.scale * Math.pow(targetScale / start.scale, eased) : targetScale;
+      applyScale(scale);
+      zoomAnimationFrame = t < 1 ? requestAnimationFrame(step) : null;
+    };
+    zoomAnimationFrame = requestAnimationFrame(step);
+  }
+
+  function cancelZoomAnimation() {
+    if (zoomAnimationFrame) {
+      cancelAnimationFrame(zoomAnimationFrame);
+      zoomAnimationFrame = null;
+    }
+  }
+
+  function prefersReducedMotion() {
+    return typeof window !== 'undefined'
+      && typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   }
 
   function startNewPoint(screenX, screenY) {
@@ -632,9 +732,10 @@
 
   function handleWheel(e) {
     e.preventDefault();
+    cancelZoomAnimation();
     const scaleFactor = e.deltaY > 0 ? 0.9 : 1.1;
     transform.scale *= scaleFactor;
-    transform.scale = Math.max(0.1, Math.min(10, transform.scale));
+    transform.scale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, transform.scale));
     scheduleRender();
   }
 
@@ -706,6 +807,7 @@
   function centerOnUser() {
     const position = userPosition;
     if (!position || !geoTransform) return;
+    cancelZoomAnimation();
 
     let imageX;
     let imageY;

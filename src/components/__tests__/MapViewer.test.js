@@ -316,6 +316,158 @@ describe("MapViewer pointer input", () => {
     assert.equal(screen.queryByText(/Add reference point/), null);
   });
 
+  function lastScale() {
+    const calls = globalThis.__canvasTestUtil
+      .getCtxCalls()
+      .filter(([method]) => method === "scale");
+    return calls.length ? calls[calls.length - 1][1][0] : null;
+  }
+
+  function lastViewTranslate() {
+    const calls = globalThis.__canvasTestUtil
+      .getCtxCalls()
+      .filter(([method]) => method === "translate");
+    return calls[calls.length - 2][1];
+  }
+
+  it("animates the double-tap zoom about the tapped point", async () => {
+    getReferencePoints.mockResolvedValue(REF_POINTS);
+    await mountViewer();
+    await sleep(30);
+    assert.equal(isPointsMode(), false);
+
+    const canvasWidth = window.innerWidth;
+    const canvasHeight = window.innerHeight;
+    const startScale = Math.min(canvasWidth / 800, canvasHeight / 600) * 0.9;
+    const tapX = canvasWidth / 2 + 100;
+    const tapY = canvasHeight / 2 - 60;
+    const secondX = tapX + 2;
+    const secondY = tapY + 1;
+
+    globalThis.__canvasTestUtil.reset();
+    touchStart(tapX, tapY);
+    touchEnd(tapX, tapY);
+    touchStart(secondX, secondY);
+    touchEnd(secondX, secondY);
+
+    // The zoom is animated, so it is only partway through shortly after the tap.
+    await sleep(60);
+    const midScale = lastScale();
+    assert.ok(midScale > startScale, `mid scale ${midScale}`);
+    assert.ok(midScale < startScale * 2, `mid scale ${midScale}`);
+
+    await sleep(260);
+    assert.ok(Math.abs(lastScale() - startScale * 2) < 1e-9);
+
+    // The image point under the second tap stays there: the view translate
+    // moves away from it by the extra scale.
+    const translate = lastViewTranslate();
+    assert.ok(Math.abs(translate[0] - (2 * (canvasWidth / 2) - secondX)) < 1e-9);
+    assert.ok(Math.abs(translate[1] - (2 * (canvasHeight / 2) - secondY)) < 1e-9);
+  });
+
+  it("does not zoom when taps are too far apart", async () => {
+    getReferencePoints.mockResolvedValue(REF_POINTS);
+    await mountViewer();
+    await sleep(30);
+
+    globalThis.__canvasTestUtil.reset();
+    touchStart(200, 200);
+    touchEnd(200, 200);
+    touchStart(400, 400);
+    touchEnd(400, 400);
+    await sleep(40);
+
+    assert.equal(lastScale(), null);
+  });
+
+  it("does not treat a tap after a drag as a double tap", async () => {
+    getReferencePoints.mockResolvedValue(REF_POINTS);
+    await mountViewer();
+    await sleep(30);
+
+    touchStart(400, 400);
+    touchEnd(400, 400);
+    // A drag starting elsewhere breaks the tap chain.
+    touchStart(600, 600);
+    touchMove(700, 700);
+    touchEnd(700, 700);
+    await sleep(40);
+
+    globalThis.__canvasTestUtil.reset();
+    touchStart(400, 400);
+    touchEnd(400, 400);
+    await sleep(40);
+
+    assert.equal(lastScale(), null);
+  });
+
+  it("does not zoom on a double tap in points mode", async () => {
+    await mountViewer();
+    await sleep(30);
+    assert.equal(isPointsMode(), true);
+
+    globalThis.__canvasTestUtil.reset();
+    touchStart(512, 384);
+    touchEnd(512, 384);
+    touchStart(512, 384);
+    touchEnd(512, 384);
+    await sleep(40);
+
+    assert.equal(lastScale(), null);
+  });
+
+  it("clamps double-tap zoom at the maximum scale", async () => {
+    getReferencePoints.mockResolvedValue(REF_POINTS);
+    await mountViewer();
+    await sleep(30);
+
+    // Four double taps would exceed 10x, so the scale clamps; the next one is
+    // a no-op.
+    for (let i = 0; i < 4; i++) {
+      touchStart(512, 384);
+      touchEnd(512, 384);
+      touchStart(512, 384);
+      touchEnd(512, 384);
+      await sleep(280);
+    }
+    await sleep(30);
+    assert.equal(lastScale(), 10);
+
+    globalThis.__canvasTestUtil.reset();
+    touchStart(512, 384);
+    touchEnd(512, 384);
+    touchStart(512, 384);
+    touchEnd(512, 384);
+    await sleep(30);
+    assert.equal(lastScale(), null);
+  });
+
+  it("applies the zoom immediately when reduced motion is requested", async () => {
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn(() => ({ matches: true }));
+    try {
+      getReferencePoints.mockResolvedValue(REF_POINTS);
+      await mountViewer();
+      await sleep(30);
+
+      const canvasWidth = window.innerWidth;
+      const canvasHeight = window.innerHeight;
+      const startScale = Math.min(canvasWidth / 800, canvasHeight / 600) * 0.9;
+
+      globalThis.__canvasTestUtil.reset();
+      touchStart(512, 384);
+      touchEnd(512, 384);
+      touchStart(512, 384);
+      touchEnd(512, 384);
+      await sleep(30);
+
+      assert.ok(Math.abs(lastScale() - startScale * 2) < 1e-9);
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
+  });
+
   function twoFingerTouches(x1, y1, x2, y2) {
     return [
       { clientX: x1, clientY: y1 },
