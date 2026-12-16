@@ -42,7 +42,7 @@ BYOM is a PWA, so it can be installed from the browser. On Android and desktop C
 ## 📖 How It Works
 
 ### Try the demo first
-The landing page's **See how it works** button opens a short introduction demo at `#demo` (the **?** button in the bottom-right corner opens the full guide, which links to the same tutorial). It draws a sample map with one known point and starts the location watch as soon as it opens; tap **Next**, and if a fix is already available the waiting step is skipped. The drawing opens fitted to the whole screen and does not zoom in when the fix arrives, so you can pan and zoom as you like. The known flag stays hidden until the "Add a reference point" step. On a computer, the demo notes that BYOM is made for mobile GPS and that the location is often approximate and does not move. Once a fix arrives, tap the ring at the centre, choose **Use GPS** and **Save Point**: the demo opens the same Add Reference Point dialog as the viewer, adds your location as a second point, fits the map from the two, and puts your dot on the ring. The dot then moves with you. A single panel walks through a short sequence — the reference point, the dot, what to do if the position looks off — and only at the end offers **Add a real map**. The last message opens an in-app guide overlay (scrollable, with a close button) that explains what more points do and how to place them well. After the fit, tapping the map or a flag uses the viewer's normal add and edit flow, still in memory. The demo reuses the viewer's canvas, flags, menu and center-on-me button, but leaves out the actions that need a saved map (Rename, Color, Debug, Export). Nothing is written: the drawing and its points stay in memory, and **Add a real map**, **Quit** or **Exit** returns to the landing page.
+The landing page's **See how it works** button opens a short introduction demo at `#demo` (the **?** button in the bottom-right corner opens the full guide, which links to the same tutorial). It draws a sample map with one known point and starts the location watch as soon as it opens; tap **Next**, and if a fix is already available the waiting step is skipped. The drawing opens fitted to the whole screen and does not zoom in when the fix arrives, so you can pan and zoom as you like. The known flag stays hidden until the "Add a reference point" step. On a computer, the demo notes that BYOM is made for mobile GPS and that the location is often approximate and does not move. Once a fix arrives, tap the ring at the centre and choose **I'm here**: the demo opens the same point sheet as the viewer, adds your location as a second point, fits the map from the two, and puts your dot on the ring. The dot then moves with you. A single panel walks through a short sequence — the reference point, the dot, what to do if the position looks off — and only at the end offers **Add a real map**. The last message opens an in-app guide overlay (scrollable, with a close button) that explains what more points do and how to place them well. After the fit, tapping the map or a flag uses the viewer's normal add and edit flow, still in memory. The demo reuses the viewer's canvas, flags, menu and center-on-me button, but leaves out the actions that need a saved map (Rename, Color, Debug, Export). Nothing is written: the drawing and its points stay in memory, and **Add a real map**, **Quit** or **Exit** returns to the landing page.
 
 ### 1. Add a Map
 On the landing page, use the camera or file upload to add a map image or PDF. On an empty library, the **Add a photo of a map, or a PDF, to begin** prompt opens the same picker. A PDF is rasterised to an image when you add it; if it has more than one page, a preview with a page slider lets you pick the right one. Everything is stored locally in IndexedDB.
@@ -50,12 +50,14 @@ On the landing page, use the camera or file upload to add a map image or PDF. On
 Each import offers a name prefilled with a readable version of the filename, so `IMG_20231114_123456.jpg` arrives as "14 Nov 2023" rather than the raw camera code. Accept it with **Import**, or edit it first. Rename a map later with the pencil on its card or the **Rename** item in the viewer menu; the `.byom` export uses the current name.
 
 ### 2. Add Reference Points
-Select at least 2 reference points by:
-- **Tap on the image** to set image coordinates
-- **Choose a method** to set real-world coordinates:
-  - 📍 Use current GPS location
-  - ⌨️ Enter coordinates manually
-  - 🗺️ Pick from OpenStreetMap (requires internet)
+Open **Reference points** (the flag button, top-left), then tap the map image where a point is. A bottom sheet asks for its real-world position, with the live fix and its accuracy shown above the actions:
+- 📍 **I'm here** uses your current GPS location
+- 🗺️ **Use online map** picks a position on OpenStreetMap (requires internet)
+- ⌨️ **Enter coordinates** accepts a typed latitude/longitude pair
+
+Tap outside the sheet to cancel. Two points fit a scale-and-rotate map, three fit a full affine fit, and four or more fit a smooth local warp.
+
+Tap an existing flag to edit it. The same sheet opens, with the point's own coordinates at the top and the same three methods, so a point can be fixed however it was first placed. **Move on image** taps a new spot on the photo and **Done** commits it, and **Delete point** removes the point. Editing the ground position keeps the flag where it is; moving the flag keeps its real-world position. Every change, a delete included, offers **Undo** in the toast, so nothing asks for a separate confirmation.
 
 ### 3. View Your Location
 Once reference points are set, your GPS position appears on the map image automatically:
@@ -264,7 +266,7 @@ npm run test:coverage    # vitest run --coverage, enforces coverage thresholds
 | `src/lib/draw.js` | 99% |
 | `src/lib/db.js` | 100% |
 | `src/components/UserPositionMarker.svelte` | 100% |
-| `src/MapViewer.svelte` | 88% |
+| `src/MapViewer.svelte` | 93% |
 | `src/MapList.svelte` | 95% |
 
 `reportOnFailure` is enabled, so a threshold failure still produces a report to help diagnose regressions. A run that misses a threshold exits non-zero and breaks CI.

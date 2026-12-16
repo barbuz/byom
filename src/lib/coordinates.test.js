@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatCoordinateExamples, parseCoordinatePair } from './coordinates.js';
+import { formatCoordinateExamples, formatCoordinatePair, parseCoordinatePair } from './coordinates.js';
 
 const DMS_LAT = 44 + 30 / 60 + 15 / 3600;
 const DMS_LON = -(32 + 15 / 60 + 30 / 3600);
@@ -192,5 +192,36 @@ describe('formatCoordinateExamples', () => {
     expect(parsed.ok).toBe(true);
     expect(parsed.lat).toBeCloseTo(40.7128, 5);
     expect(parsed.lon).toBeCloseTo(-74.006, 5);
+  });
+});
+
+describe('formatCoordinatePair', () => {
+  it('formats a pair that parses back to the same point', () => {
+    const text = formatCoordinatePair(40.7128, -74.006);
+    expect(text).toBe('40.712800, -74.006000');
+
+    const parsed = parseCoordinatePair(text);
+    expect(parsed.ok).toBe(true);
+    expect(parsed.lat).toBeCloseTo(40.7128, 6);
+    expect(parsed.lon).toBeCloseTo(-74.006, 6);
+  });
+
+  it('keeps an out-of-range value visible so the error can explain it', () => {
+    const text = formatCoordinatePair(95, -72);
+    expect(text).toBe('95.000000, -72.000000');
+
+    const parsed = parseCoordinatePair(text);
+    expect(parsed.ok).toBe(false);
+    expect(parsed.error).toMatch(/latitude/i);
+  });
+
+  it('normalises a negative zero', () => {
+    expect(formatCoordinatePair(-0, 0)).toBe('0.000000, 0.000000');
+  });
+
+  it('returns an empty string for a missing value', () => {
+    expect(formatCoordinatePair(null, -72)).toBe('');
+    expect(formatCoordinatePair(41, undefined)).toBe('');
+    expect(formatCoordinatePair(NaN, NaN)).toBe('');
   });
 });

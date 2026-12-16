@@ -1,11 +1,12 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
-import AddPointSheet from '../AddPointSheet.svelte';
+import PointSheet from '../PointSheet.svelte';
 
 const FIX = { latitude: 40.7128, longitude: -74.006, accuracy: 8 };
+const POINT = { id: 7, u: 0.25, v: 0.75, lat: 41.123456, lon: -72.654321, accuracy: 12 };
 
 function renderSheet(props = {}) {
-  return render(AddPointSheet, {
+  return render(PointSheet, {
     props: {
       position: FIX,
       gpsState: 'granted',
@@ -15,7 +16,11 @@ function renderSheet(props = {}) {
   });
 }
 
-describe('AddPointSheet', () => {
+function renderEdit(props = {}) {
+  return renderSheet({ mode: 'edit', point: POINT, ...props });
+}
+
+describe('PointSheet', () => {
   it('shows the live fix, its accuracy and the point number', () => {
     renderSheet();
 
@@ -25,13 +30,14 @@ describe('AddPointSheet', () => {
     expect(screen.getByText('Good')).toBeTruthy();
     expect(screen.getByText('Point 3')).toBeTruthy();
     expect(screen.getByText('Add reference point')).toBeTruthy();
+    expect(screen.getByText('Your location')).toBeTruthy();
   });
 
   it('puts the accuracy meter on the coordinates line', () => {
     renderSheet();
 
-    const fix = document.querySelector('.add-point-fix');
-    expect(fix.querySelector('.add-point-coords')).toBeTruthy();
+    const fix = document.querySelector('.point-sheet-fix');
+    expect(fix.querySelector('.point-sheet-coords')).toBeTruthy();
     expect(fix.querySelector('.accuracy-row')).toBeTruthy();
   });
 
@@ -114,7 +120,7 @@ describe('AddPointSheet', () => {
     const onclose = vi.fn();
     renderSheet({ onclose });
 
-    const backdrop = document.querySelector('.add-point-backdrop');
+    const backdrop = document.querySelector('.point-sheet-backdrop');
     await fireEvent.click(backdrop);
     expect(onclose).toHaveBeenCalledOnce();
 
@@ -126,7 +132,85 @@ describe('AddPointSheet', () => {
     const onclose = vi.fn();
     renderSheet({ onclose });
 
-    await fireEvent.click(document.querySelector('.add-point-sheet'));
+    await fireEvent.click(document.querySelector('.point-sheet'));
     expect(onclose).not.toHaveBeenCalled();
+  });
+
+  describe('edit mode', () => {
+    it('shows both the point and the live fix', () => {
+      renderEdit();
+
+      expect(screen.getByText('Edit reference point')).toBeTruthy();
+      expect(screen.getByText('Point 3')).toBeTruthy();
+      expect(screen.getByText('This point')).toBeTruthy();
+      expect(screen.getByText('Your location')).toBeTruthy();
+
+      const rows = document.querySelectorAll('.point-sheet-fix');
+      expect(rows).toHaveLength(2);
+      expect(rows[0].textContent).toContain('41.123456');
+      expect(rows[0].textContent).toContain('-72.654321');
+      expect(rows[0].textContent).toContain('±12 m');
+      expect(rows[1].textContent).toContain('40.712800');
+    });
+
+    it('omits the accuracy line for a manual or OSM point', () => {
+      renderEdit({ point: { ...POINT, accuracy: null } });
+
+      const rows = document.querySelectorAll('.point-sheet-fix');
+      expect(rows[0].textContent).toContain('41.123456');
+      expect(rows[0].querySelector('.accuracy-row')).toBeNull();
+      expect(rows[1].querySelector('.accuracy-row')).toBeTruthy();
+    });
+
+    it('makes Move on image the primary action', async () => {
+      const onmove = vi.fn();
+      renderEdit({ onmove });
+
+      const primary = document.querySelector('.point-sheet-primary');
+      expect(primary.textContent).toContain('Move on image');
+      expect(primary.disabled).toBe(false);
+      await fireEvent.click(primary);
+      expect(onmove).toHaveBeenCalledOnce();
+    });
+
+    it('offers all three ground-position methods', async () => {
+      const onmap = vi.fn();
+      const onmanual = vi.fn();
+      const onhere = vi.fn();
+      renderEdit({ onmap, onmanual, onhere });
+
+      const secondary = document.querySelector('.point-sheet-secondary');
+      expect(secondary.classList.contains('point-sheet-secondary--three')).toBe(true);
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Use online map' }));
+      await fireEvent.click(screen.getByRole('button', { name: 'Enter coordinates' }));
+      // The primary action is Move on image, so the only "I'm here" is the
+      // secondary one.
+      await fireEvent.click(screen.getByRole('button', { name: "I'm here" }));
+
+      expect(onmap).toHaveBeenCalledOnce();
+      expect(onmanual).toHaveBeenCalledOnce();
+      expect(onhere).toHaveBeenCalledOnce();
+    });
+
+    it('disables the secondary I am here without a fix', () => {
+      renderEdit({ position: null, gpsState: 'waiting' });
+
+      expect(screen.getByRole('button', { name: "I'm here" }).disabled).toBe(true);
+    });
+
+    it('deletes the point from the footer', async () => {
+      const ondelete = vi.fn();
+      renderEdit({ ondelete });
+
+      await fireEvent.click(screen.getByRole('button', { name: /Delete point/ }));
+      expect(ondelete).toHaveBeenCalledOnce();
+    });
+
+    it('does not offer Delete while adding', () => {
+      renderSheet();
+
+      expect(screen.queryByRole('button', { name: /Delete point/ })).toBeNull();
+    });
   });
 });

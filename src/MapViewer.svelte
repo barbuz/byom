@@ -9,7 +9,7 @@
   import { createPositionWatch } from './lib/geolocation.js';
   import { DEFAULT_OVERLAY_COLOR, normalizeOverlayColor } from './lib/overlayColor.js';
   import { defaultPointsMode, readPointsMode, writePointsMode } from './lib/mapMode.js';
-  import { formatCoordinateExamples, parseCoordinatePair } from './lib/coordinates.js';
+  import { formatCoordinateExamples, formatCoordinatePair, parseCoordinatePair } from './lib/coordinates.js';
   import {
     DEMO_EXTENT_M,
     DEMO_RING_FRACTION,
@@ -21,7 +21,8 @@
   import UserPositionMarker from './components/UserPositionMarker.svelte';
   import MapNameDialog from './components/MapNameDialog.svelte';
   import MapColorDialog from './components/MapColorDialog.svelte';
-  import AddPointSheet from './components/AddPointSheet.svelte';
+  import PointSheet from './components/PointSheet.svelte';
+  import PointMoveBar from './components/PointMoveBar.svelte';
   import GuideOverlay from './components/GuideOverlay.svelte';
   import Icon from './lib/Icon.svelte';
   import './styles/MapViewer.css';
@@ -79,7 +80,6 @@
   // accident. The choice is remembered per map (not in the map record/export).
   let pointsMode = $state(false);
   let modeInitializedFor = null;
-  let editingPoint = $state(null);
   let hoverPointIndex = $state(-1);
   let showingDebug = $state(false);
   let showingGrid = $state(false);
@@ -88,10 +88,23 @@
   let editingColor = $state(false);
   let overlayColor = $state(DEFAULT_OVERLAY_COLOR);
   let colorBeforeEdit = DEFAULT_OVERLAY_COLOR;
-  let pendingReferencePoint = $state(null);
-  let showingAddPointSheet = $state(false);
-  let addPointError = $state('');
+  // The point being added or edited. `mode` selects the sheet's actions; u/v
+  // are its image position, lon/lat/accuracy its ground position (null for a
+  // new point until a method supplies one).
+  let activePoint = $state(null);
+  let pointSheetOpen = $state(false);
+  let pointSheetError = $state('');
+  // Tapping "Move on image" hides the sheet and stages a new u/v until Done.
+  let moveMode = $state(false);
+  let moveDraft = $state(null);
+  let moveError = $state('');
+  // Done stays disabled until the ghost has actually moved.
+  let moveChanged = $derived(
+    Boolean(moveMode && moveDraft && activePoint &&
+      (moveDraft.u !== activePoint.u || moveDraft.v !== activePoint.v)),
+  );
   let showingCoordinateSelection = $state(false);
+  let coordinateError = $state('');
   let coordinateMethod = $state(null);
   let manualInput = $state('');
   let manualParse = $derived(parseCoordinatePair(manualInput));
@@ -121,7 +134,6 @@
   let guideOpen = $state(false);
   let selectedLon = $state(null);
   let selectedLat = $state(null);
-  let selectedAccuracy = $state(null);
   let mapContainer = $state(null);
   let osmMap = $state(null);
   let osmMapMarker = $state(null);
@@ -325,16 +337,22 @@
 
     drawReferencePoints(ctx, referencePoints, transform, imageWidth, imageHeight, {
       showingPoints: (pointsMode || editingColor) && demoPointsVisible,
-      editingPointId: editingPoint ? editingPoint.id : null,
+      editingPointId: activePoint?.mode === 'edit' ? activePoint.id : null,
       hoverPointIndex,
       geoTransform,
       color: overlayColor,
     });
 
-    // Draw pending reference point, with the number it will get when saved.
-    if (pendingReferencePoint) {
-      drawPendingPoint(ctx, pendingReferencePoint, transform, imageWidth, imageHeight, {
+    // The dashed ghost previews where a point will land: the tapped spot for a
+    // new point, or the staged spot while an existing point is being moved.
+    if (activePoint?.mode === 'add') {
+      drawPendingPoint(ctx, activePoint, transform, imageWidth, imageHeight, {
         label: referencePoints.length + 1,
+        color: overlayColor,
+      });
+    } else if (moveMode && moveDraft) {
+      drawPendingPoint(ctx, moveDraft, transform, imageWidth, imageHeight, {
+        label: (activePoint?.index ?? 0) + 1,
         color: overlayColor,
       });
     }
@@ -447,43 +465,49 @@
   }
 
   function startNewPoint(screenX, screenY) {
-    // Convert screen coordinates to image coordinates
     const imageCoords = screenToImage(screenX, screenY, transform, imageWidth, imageHeight);
-    
-    if (imageCoords) {
-      const { u, v } = pixelsToUV(imageCoords.x, imageCoords.y);
-      pendingReferencePoint = {
-        u,
-        v,
-        screenX: screenX,
-        screenY: screenY
-      };
-      
-      scheduleRender();
-      openAddPointSheet();
-    }
+    if (!imageCoords) return;
+
+    const { u, v } = pixelsToUV(imageCoords.x, imageCoords.y);
+    activePoint = {
+      mode: 'add',
+      index: referencePoints.length,
+      u,
+      v,
+      lon: null,
+      lat: null,
+      accuracy: null,
+    };
+
+    scheduleRender();
+    openPointSheet();
   }
 
   /**
    * Start the demo's reference point the same way the viewer does: place a
    * pending point, then let the user confirm its real-world coordinates in the
-   * add-point sheet. The point snaps to the ring rather than the raw tap, so
-   * the two-point fit always has the intended scale.
+   * point sheet. The point snaps to the ring rather than the raw tap, so the
+   * two-point fit always has the intended scale.
    */
   function startDemoPoint() {
-    if (!demoIntroDone || !userPosition || demoPlaced || showingAddPointSheet || showingCoordinateSelection) return;
+    if (!demoIntroDone || !userPosition || demoPlaced || pointSheetOpen || showingCoordinateSelection) return;
 
-    pendingReferencePoint = {
+    activePoint = {
+      mode: 'add',
+      index: referencePoints.length,
       u: DEMO_RING_FRACTION.u,
       v: DEMO_RING_FRACTION.v,
+      lon: null,
+      lat: null,
+      accuracy: null,
     };
     demoHint = '';
     scheduleRender();
-    openAddPointSheet();
+    openPointSheet();
   }
 
   function handleDemoTap(screenX, screenY) {
-    if (!demoIntroDone || !userPosition || demoPlaced || showingAddPointSheet || showingCoordinateSelection) return;
+    if (!demoIntroDone || !userPosition || demoPlaced || pointSheetOpen || showingCoordinateSelection) return;
 
     const imageCoords = screenToImage(screenX, screenY, transform, imageWidth, imageHeight);
     if (!imageCoords) return;
@@ -500,13 +524,24 @@
   /** @returns {boolean} whether an existing point was hit and opened for editing */
   function handlePointEditing(screenX, screenY) {
     if (!pointsMode) return false;
-    
+
     const pointIndex = getPointAtScreen(screenX, screenY, referencePoints.map(uvToPixels), transform, imageWidth, imageHeight);
 
     if (pointIndex < 0) return false;
-    
-    editingPoint = { ...referencePoints[pointIndex], index: pointIndex };
+
+    const point = referencePoints[pointIndex];
+    activePoint = {
+      mode: 'edit',
+      id: point.id,
+      index: pointIndex,
+      u: point.u,
+      v: point.v,
+      lon: point.lon,
+      lat: point.lat,
+      accuracy: point.accuracy ?? null,
+    };
     scheduleRender();
+    openPointSheet();
     return true;
   }
 
@@ -519,6 +554,13 @@
     // never adds a point. Touch drags emit no click at all.
     if (mouseDragged) {
       mouseDragged = false;
+      return;
+    }
+
+    // While moving a point every tap places it; panning still works because a
+    // drag never reaches this handler (see above).
+    if (moveMode) {
+      placeMovingPoint(x, y);
       return;
     }
 
@@ -547,7 +589,13 @@
     
     // Handle hover effects for points. Before the demo's fit is complete the
     // flags are fixed, so they must not look editable.
-    if (demo && !demoPlaced) {
+    if (moveMode) {
+      if (hoverPointIndex !== -1) {
+        hoverPointIndex = -1;
+        scheduleRender();
+      }
+      canvas.style.cursor = 'crosshair';
+    } else if (demo && !demoPlaced) {
       if (hoverPointIndex !== -1) {
         hoverPointIndex = -1;
         canvas.style.cursor = 'default';
@@ -695,9 +743,9 @@
       writePointsMode(map.id, pointsMode ? 'points' : 'view');
     }
     if (!pointsMode) {
-      editingPoint = null;
       hoverPointIndex = -1;
-      closeAddPointSheet();
+      exitMoveMode();
+      closePointSheet();
     }
     scheduleRender();
   }
@@ -771,17 +819,17 @@
   }
 
   function handleMenuKeydown(event) {
-    if (event.key === 'Escape' && menuOpen) closeMenu();
+    if (event.key !== 'Escape') return;
+    if (moveMode) {
+      cancelMove();
+    } else if (menuOpen) {
+      closeMenu();
+    }
   }
 
   function runMenuAction(action) {
     menuOpen = false;
     action();
-  }
-
-  function isValidCoordinate(lat, lon) {
-    return Number.isFinite(lat) && Number.isFinite(lon) &&
-      lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180;
   }
 
   /**
@@ -799,37 +847,103 @@
     }
   }
 
-  async function saveEditedPoint() {
-    if (!editingPoint) return;
-
-    // An emptied numeric field binds to null/undefined; persisting that would
-    // leave the map unloadable once the fitters reject the point.
-    if (!isValidCoordinate(editingPoint.lat, editingPoint.lon)) {
-      alert('Latitude must be between -90 and 90 and longitude between -180 and 180');
-      return;
-    }
-
-    // Guard the edited set too, so a correction cannot itself brick the map.
-    // This is also the recovery path: an edit that makes the points distinct
-    // validates cleanly and is allowed through.
-    const candidate = referencePoints.map((point) =>
-      point.id === editingPoint.id
-        ? { ...point, lon: editingPoint.lon, lat: editingPoint.lat }
-        : point,
+  /** The stored set with one point's ground position replaced. */
+  function pointsWithGroundPosition(point, { lon, lat, accuracy }) {
+    return referencePoints.map((candidate) =>
+      candidate.id === point.id ? { ...candidate, lon, lat, accuracy } : candidate,
     );
+  }
+
+  /** The stored set with one point's image position replaced. */
+  function pointsWithImagePosition(point, { u, v }) {
+    return referencePoints.map((candidate) =>
+      candidate.id === point.id ? { ...candidate, u, v } : candidate,
+    );
+  }
+
+  /**
+   * Add a point with the given ground position. Throws a user-facing message
+   * when the fitter rejects the candidate set or the write fails.
+   * @returns {Promise<{ id: number|string|null }>} the stored id, or null in the demo
+   */
+  async function addPointAt(point, { lon, lat, accuracy }) {
+    const candidate = [...referencePoints, { u: point.u, v: point.v, lon, lat }];
     const transformError = transformErrorFor(candidate);
-    if (transformError) {
-      alert(`Cannot save this point: ${transformError}`);
-      return;
+    if (transformError) throw new Error(`Cannot add this point: ${transformError}`);
+
+    if (demo) {
+      if (!demoPlaced) {
+        applyDemoFit(lat, lon, accuracy);
+      } else {
+        referencePoints = [
+          ...referencePoints,
+          { id: `demo-added-${++demoPointSeq}`, u: point.u, v: point.v, lon, lat, accuracy },
+        ];
+        updateGeoTransform();
+        scheduleRender();
+      }
+      return { id: null };
     }
+
+    try {
+      const { addReferencePoint } = await import('./lib/db.js');
+      const id = await addReferencePoint({
+        mapId: parseInt(mapId),
+        u: point.u,
+        v: point.v,
+        lon,
+        lat,
+        accuracy,
+      });
+      await loadMapData();
+      scheduleRender();
+      return { id };
+    } catch (error) {
+      console.error('Error saving reference point:', error);
+      throw new Error('Failed to save reference point.');
+    }
+  }
+
+  /**
+   * Persist a change to the point being edited and report it with an Undo
+   * action. The demo keeps the change in memory only. Throws a user-facing
+   * message when the write fails.
+   */
+  async function commitPointEdit(point, changes, message) {
+    const previous = {};
+    for (const key of Object.keys(changes)) previous[key] = point[key];
+
+    if (demo) {
+      referencePoints = referencePoints.map((candidate) =>
+        candidate.id === point.id ? { ...candidate, ...changes } : candidate,
+      );
+      updateGeoTransform();
+      scheduleRender();
+    } else {
+      try {
+        const { updateReferencePoint } = await import('./lib/db.js');
+        await updateReferencePoint(point.id, changes);
+        await loadMapData();
+        scheduleRender();
+      } catch (error) {
+        console.error('Error updating point:', error);
+        throw new Error('Failed to save reference point.');
+      }
+    }
+
+    showToast(message, {
+      actionLabel: 'Undo',
+      onAction: () => undoPointEdit(point.id, previous),
+    });
+  }
+
+  async function undoPointEdit(id, previous) {
+    hideToast();
 
     if (demo) {
       referencePoints = referencePoints.map((point) =>
-        point.id === editingPoint.id
-          ? { ...point, lon: editingPoint.lon, lat: editingPoint.lat }
-          : point,
+        point.id === id ? { ...point, ...previous } : point,
       );
-      editingPoint = null;
       updateGeoTransform();
       scheduleRender();
       return;
@@ -837,47 +951,72 @@
 
     try {
       const { updateReferencePoint } = await import('./lib/db.js');
-      await updateReferencePoint(editingPoint.id, {
-        lon: editingPoint.lon,
-        lat: editingPoint.lat,
-      });
-      
-      editingPoint = null;
+      await updateReferencePoint(id, previous);
       await loadMapData();
       scheduleRender();
     } catch (error) {
-      console.error('Error updating point:', error);
-      alert('Failed to update point');
+      console.error('Error undoing point edit:', error);
+      alert('Failed to undo');
     }
   }
 
-  async function deleteEditingPoint() {
-    if (!editingPoint || !confirm('Delete this reference point?')) return;
-    
+  async function deleteActivePoint() {
+    if (!activePoint || activePoint.mode !== 'edit') return;
+    const { index } = activePoint;
+    const found = referencePoints.find((point) => point.id === activePoint.id);
+    if (!found) return;
+    // A plain snapshot, not the reactive proxy: IndexedDB's structured clone
+    // rejects a proxy, so Undo would fail to write the record back.
+    const removed = { ...found };
+
+    closePointSheet();
+
     if (demo) {
-      referencePoints = referencePoints.filter((point) => point.id !== editingPoint.id);
-      editingPoint = null;
+      referencePoints = referencePoints.filter((point) => point.id !== removed.id);
+      updateGeoTransform();
+      scheduleRender();
+    } else {
+      try {
+        const { deleteReferencePoint } = await import('./lib/db.js');
+        await deleteReferencePoint(removed.id);
+        await loadMapData();
+        scheduleRender();
+      } catch (error) {
+        console.error('Error deleting point:', error);
+        alert('Failed to delete point');
+        return;
+      }
+    }
+
+    showToast(`Point ${index + 1} deleted`, {
+      actionLabel: 'Undo',
+      onAction: () => restoreDeletedPoint(removed, index),
+    });
+  }
+
+  async function restoreDeletedPoint(point, index) {
+    hideToast();
+
+    if (demo) {
+      referencePoints = [
+        ...referencePoints.slice(0, index),
+        point,
+        ...referencePoints.slice(index),
+      ];
       updateGeoTransform();
       scheduleRender();
       return;
     }
 
     try {
-      const { deleteReferencePoint } = await import('./lib/db.js');
-      await deleteReferencePoint(editingPoint.id);
-      
-      editingPoint = null;
+      const { restoreReferencePoint } = await import('./lib/db.js');
+      await restoreReferencePoint(point);
       await loadMapData();
       scheduleRender();
     } catch (error) {
-      console.error('Error deleting point:', error);
-      alert('Failed to delete point');
+      console.error('Error restoring point:', error);
+      alert('Failed to undo');
     }
-  }
-
-  function cancelEdit() {
-    editingPoint = null;
-    scheduleRender();
   }
 
   function toggleDebug() {
@@ -892,33 +1031,32 @@
   function resetCoordinateSelection() {
     selectedLat = null;
     selectedLon = null;
-    selectedAccuracy = null;
     manualInput = '';
   }
 
-  async function openAddPointSheet() {
-    if (!pendingReferencePoint) return;
+  async function openPointSheet() {
+    if (!activePoint) return;
     hideToast();
-    addPointError = '';
+    pointSheetError = '';
     manualInput = '';
-    showingAddPointSheet = true;
+    pointSheetOpen = true;
     scheduleRender();
 
-    // The sheet covers the bottom of the map; if the tapped spot is under it,
-    // shift the map up so the pending flag stays visible.
+    // The sheet covers the bottom of the map; if the point is under it, shift
+    // the map up so its flag stays visible.
     await tick();
     nudgeMapForSheet();
   }
 
   function nudgeMapForSheet() {
-    if (!pendingReferencePoint || !imageWidth || !imageHeight) return;
-    const sheet = document.querySelector('.add-point-sheet');
+    if (!activePoint || !imageWidth || !imageHeight) return;
+    const sheet = document.querySelector('.point-sheet');
     if (!sheet) return;
 
     const divisor = imageDivisor(imageWidth, imageHeight);
     const screen = imageToScreen(
-      pendingReferencePoint.u * divisor,
-      pendingReferencePoint.v * divisor,
+      activePoint.u * divisor,
+      activePoint.v * divisor,
       transform,
       imageWidth,
       imageHeight,
@@ -931,38 +1069,49 @@
     }
   }
 
-  function closeAddPointSheet() {
-    showingAddPointSheet = false;
-    pendingReferencePoint = null;
-    addPointError = '';
+  function closePointSheet() {
+    pointSheetOpen = false;
+    activePoint = null;
+    pointSheetError = '';
+    coordinateError = '';
     scheduleRender();
   }
 
   function hideCoordinateSelection() {
     showingCoordinateSelection = false;
-    showingAddPointSheet = false;
+    pointSheetOpen = false;
     coordinateMethod = null;
-    pendingReferencePoint = null;
-    addPointError = '';
+    activePoint = null;
+    pointSheetError = '';
+    coordinateError = '';
     resetCoordinateSelection();
     scheduleRender();
   }
 
-  function backToAddSheet() {
+  function backToPointSheet() {
     showingCoordinateSelection = false;
     coordinateMethod = null;
+    coordinateError = '';
     resetCoordinateSelection();
-    openAddPointSheet();
+    openPointSheet();
   }
 
   function selectCoordinateMethod(method) {
-    showingAddPointSheet = false;
+    pointSheetOpen = false;
     coordinateMethod = method;
+    coordinateError = '';
     resetCoordinateSelection();
+
     if (method === 'manual') {
       // Capture the fix once, when the form opens: a live hint would jitter,
-      // and manual entry is often for a point away from the current fix.
-      manualExamples = formatCoordinateExamples(userPosition?.latitude, userPosition?.longitude);
+      // and manual entry is often for a point away from the current fix. When
+      // editing, the form starts from the point's own coordinates instead.
+      const editing = activePoint?.mode === 'edit';
+      manualExamples = formatCoordinateExamples(
+        editing ? activePoint.lat : userPosition?.latitude,
+        editing ? activePoint.lon : userPosition?.longitude,
+      );
+      if (editing) manualInput = formatCoordinatePair(activePoint.lat, activePoint.lon);
     }
     showingCoordinateSelection = true;
 
@@ -972,79 +1121,68 @@
     scheduleRender();
   }
 
-  async function addPointHere() {
-    if (!pendingReferencePoint || !userPosition) return;
+  /**
+   * Use the live fix for the point being added or edited: adding appends the
+   * point at the tapped image position, editing replaces its ground position.
+   */
+  async function applyCurrentFix() {
+    if (!activePoint || !userPosition) return;
 
     // Capture the fix at the moment of the tap; the watch may deliver another
     // one while the save is in flight.
     const lon = userPosition.longitude;
     const lat = userPosition.latitude;
     const accuracy = userPosition.accuracy;
-    const u = pendingReferencePoint.u;
-    const v = pendingReferencePoint.v;
+    const point = activePoint;
     const previousCount = referencePoints.length;
 
-    const candidate = [...referencePoints, { u, v, lon, lat }];
+    if (point.mode === 'add') {
+      try {
+        const { id } = await addPointAt(point, { lon, lat, accuracy });
+        closePointSheet();
+        announceAddedPoint(id, previousCount, accuracy);
+      } catch (error) {
+        pointSheetError = error.message;
+      }
+      return;
+    }
+
+    const candidate = pointsWithGroundPosition(point, { lon, lat, accuracy });
     const transformError = transformErrorFor(candidate);
     if (transformError) {
-      addPointError = `Cannot add this point: ${transformError}`;
+      pointSheetError = `Cannot save this point: ${transformError}`;
       return;
     }
 
-    addPointError = '';
-
-    if (demo) {
-      showingAddPointSheet = false;
-      pendingReferencePoint = null;
-      if (!demoPlaced) {
-        applyDemoFit(lat, lon, accuracy);
-      } else {
-        referencePoints = [
-          ...referencePoints,
-          { id: `demo-added-${++demoPointSeq}`, u, v, lon, lat, accuracy },
-        ];
-        updateGeoTransform();
-        scheduleRender();
-      }
-      return;
-    }
-
+    pointSheetError = '';
     try {
-      const { addReferencePoint } = await import('./lib/db.js');
-      const id = await addReferencePoint({
-        mapId: parseInt(mapId),
-        u,
-        v,
-        lon,
-        lat,
-        accuracy,
-      });
-
-      showingAddPointSheet = false;
-      pendingReferencePoint = null;
-      await loadMapData();
-      scheduleRender();
-
-      const pointNumber = previousCount + 1;
-      const accuracyText = Number.isFinite(accuracy) && accuracy > 0
-        ? `±${Math.round(accuracy)} m`
-        : null;
-      let message;
-      if (previousCount === 0) {
-        message = 'Point 1 added — add one more to calibrate.';
-      } else if (previousCount === 1) {
-        message = 'Point 2 added — map calibrated.';
-      } else if (accuracyText && accuracy > 30) {
-        message = `Point ${pointNumber} added with poor accuracy (${accuracyText}).`;
-      } else {
-        message = `Point ${pointNumber} added${accuracyText ? ` · ${accuracyText}` : ''}.`;
-      }
-
-      showToast(message, { actionLabel: 'Undo', onAction: () => undoAddedPoint(id) });
+      await commitPointEdit(point, { lon, lat, accuracy }, `Point ${point.index + 1} updated`);
+      closePointSheet();
     } catch (error) {
-      console.error('Error saving reference point:', error);
-      addPointError = 'Failed to save reference point.';
+      pointSheetError = error.message;
     }
+  }
+
+  /** The add confirmation, worded for the point count it leaves behind. */
+  function announceAddedPoint(id, previousCount, accuracy) {
+    if (id == null) return;
+
+    const pointNumber = previousCount + 1;
+    const accuracyText = Number.isFinite(accuracy) && accuracy > 0
+      ? `±${Math.round(accuracy)} m`
+      : null;
+    let message;
+    if (previousCount === 0) {
+      message = 'Point 1 added — add one more to calibrate.';
+    } else if (previousCount === 1) {
+      message = 'Point 2 added — map calibrated.';
+    } else if (accuracyText && accuracy > 30) {
+      message = `Point ${pointNumber} added with poor accuracy (${accuracyText}).`;
+    } else {
+      message = `Point ${pointNumber} added${accuracyText ? ` · ${accuracyText}` : ''}.`;
+    }
+
+    showToast(message, { actionLabel: 'Undo', onAction: () => undoAddedPoint(id) });
   }
 
   async function undoAddedPoint(id) {
@@ -1057,6 +1195,80 @@
     } catch (error) {
       console.error('Error undoing point:', error);
       alert('Failed to undo');
+    }
+  }
+
+  /**
+   * Edit the image position by tapping: the sheet closes, the ghost follows
+   * each tap, and Done commits the staged u/v with an Undo toast.
+   */
+  function moveOnImage() {
+    if (!activePoint || activePoint.mode !== 'edit') return;
+    hideToast();
+    pointSheetOpen = false;
+    pointSheetError = '';
+    moveError = '';
+    moveDraft = { u: activePoint.u, v: activePoint.v };
+    moveMode = true;
+    hoverPointIndex = -1;
+    scheduleRender();
+  }
+
+  function placeMovingPoint(screenX, screenY) {
+    const imageCoords = screenToImage(screenX, screenY, transform, imageWidth, imageHeight);
+    if (!imageCoords) {
+      moveError = 'Tap on the map image.';
+      scheduleRender();
+      return;
+    }
+
+    // A tap is pixel-resolution, so round to the pixel grid. Dropping a flag
+    // onto another then lands exactly on its coordinates, which the fitter's
+    // distinctness check can catch instead of fitting a near-zero baseline.
+    const divisor = imageDivisor(imageWidth, imageHeight);
+    const u = Math.round(imageCoords.x) / divisor;
+    const v = Math.round(imageCoords.y) / divisor;
+    moveDraft = { u, v };
+    moveError = '';
+    scheduleRender();
+  }
+
+  function exitMoveMode() {
+    moveMode = false;
+    moveDraft = null;
+    moveError = '';
+    scheduleRender();
+  }
+
+  /** Cancel keeps the draft, so the edit sheet reopens where it left off. */
+  function cancelMove() {
+    if (!moveMode) return;
+    exitMoveMode();
+    openPointSheet();
+  }
+
+  async function commitMove() {
+    if (!moveMode || !moveDraft || !activePoint) return;
+    const point = activePoint;
+    const { u, v } = moveDraft;
+
+    // A set that is already invalid is in recovery: moving a flag cannot make
+    // it worse, and blocking here would leave that state unfixable.
+    if (!geoTransformError) {
+      const transformError = transformErrorFor(pointsWithImagePosition(point, { u, v }));
+      if (transformError) {
+        moveError = `Cannot move this point: ${transformError}`;
+        return;
+      }
+    }
+
+    moveError = '';
+    try {
+      await commitPointEdit(point, { u, v }, `Point ${point.index + 1} moved`);
+      exitMoveMode();
+      closePointSheet();
+    } catch (error) {
+      moveError = error.message;
     }
   }
 
@@ -1180,7 +1392,11 @@
     let initialCenter = [0, 0];
     let initialZoom = 2;
 
-    if (referencePoints.length > 0) {
+    if (activePoint?.mode === 'edit') {
+      // Editing starts where the point is, not at the middle of every point.
+      initialCenter = [activePoint.lon, activePoint.lat];
+      initialZoom = 15;
+    } else if (referencePoints.length > 0) {
       // Calculate bounds of existing reference points
       let minLat = Infinity, maxLat = -Infinity;
       let minLon = Infinity, maxLon = -Infinity;
@@ -1254,7 +1470,6 @@
       const { lng, lat } = e.lngLat;
       selectedLon = lng;
       selectedLat = lat;
-      selectedAccuracy = null;
 
       // Add/update marker
       if (osmMapMarker) {
@@ -1281,7 +1496,7 @@
   }
 
   async function saveReferencePoint() {
-    if (!pendingReferencePoint) return;
+    if (!activePoint) return;
 
     // Capture the coordinates shown when Save was tapped: the GPS watch or the
     // map picker may change while the async save is in flight.
@@ -1298,64 +1513,43 @@
       if (selectedLon === null || selectedLat === null) return;
       lat = selectedLat;
       lon = selectedLon;
-      accuracy = selectedAccuracy;
+      accuracy = null;
     }
 
-    const u = pendingReferencePoint.u;
-    const v = pendingReferencePoint.v;
+    const point = activePoint;
+    const previousCount = referencePoints.length;
 
-    // Refuse a point that would leave the map without a valid georeference,
-    // rather than persisting a set that renders the map unusable.
-    const candidate = [
-      ...referencePoints,
-      { u, v, lon, lat },
-    ];
-    const transformError = transformErrorFor(candidate);
-    if (transformError) {
-      alert(`Cannot add this point: ${transformError}`);
-      return;
-    }
-
-    if (demo) {
-      hideCoordinateSelection();
-      if (!demoPlaced) {
-        // The demo's first point rebuilds both points from the confirmed fix.
-        applyDemoFit(lat, lon, accuracy);
-      } else {
-        // After the fit the demo keeps the viewer's normal add behaviour, just
-        // in memory: append the point and refit.
-        referencePoints = [
-          ...referencePoints,
-          { id: `demo-added-${++demoPointSeq}`, u, v, lon, lat, accuracy },
-        ];
-        updateGeoTransform();
-        scheduleRender();
+    if (point.mode === 'add') {
+      try {
+        const { id } = await addPointAt(point, { lon, lat, accuracy });
+        hideCoordinateSelection();
+        announceAddedPoint(id, previousCount, accuracy);
+      } catch (error) {
+        coordinateError = error.message;
       }
       return;
     }
 
-    try {
-      const { addReferencePoint } = await import('./lib/db.js');
-      await addReferencePoint({
-        mapId: parseInt(mapId),
-        u: pendingReferencePoint.u,
-        v: pendingReferencePoint.v,
-        lon,
-        lat,
-        accuracy,
-      });
+    // Refuse a change that would leave the map without a valid georeference,
+    // rather than persisting a set that renders the map unusable.
+    const candidate = pointsWithGroundPosition(point, { lon, lat, accuracy });
+    const transformError = transformErrorFor(candidate);
+    if (transformError) {
+      coordinateError = `Cannot save this point: ${transformError}`;
+      return;
+    }
 
+    coordinateError = '';
+    try {
+      await commitPointEdit(point, { lon, lat, accuracy }, `Point ${point.index + 1} updated`);
       hideCoordinateSelection();
-      await loadMapData();
-      scheduleRender();
     } catch (error) {
-      console.error('Error saving reference point:', error);
-      alert('Failed to save reference point');
+      coordinateError = error.message;
     }
   }
 
   let canSavePoint = $derived(
-    pendingReferencePoint &&
+    activePoint &&
     (coordinateMethod === 'manual'
       ? manualParse.ok
       : selectedLon !== null && selectedLat !== null),
@@ -1403,7 +1597,7 @@
   // Where the demo's ring sits on screen, for its tap target. Null until the
   // intro ends and a fix exists, and after the point is placed.
   let demoRingScreen = $derived.by(() => {
-    if (!demo || !demoPointsVisible || demoPlaced || showingAddPointSheet || showingCoordinateSelection || !imageWidth || !imageHeight) return null;
+    if (!demo || !demoPointsVisible || demoPlaced || pointSheetOpen || showingCoordinateSelection || !imageWidth || !imageHeight) return null;
     const divisor = imageDivisor(imageWidth, imageHeight);
     return imageToScreen(
       DEMO_RING_FRACTION.u * divisor,
@@ -1677,7 +1871,7 @@
     </svg>
   </button>
 
-  {#if !demo && pointsMode}
+  {#if !demo && pointsMode && !moveMode}
     <div class="points-info">
       {#if referencePoints.length > 0}
         <div class="points-hint">
@@ -1720,19 +1914,33 @@
     {/if}
   {/if}
 
-  {#if showingAddPointSheet}
-    <AddPointSheet
+  {#if pointSheetOpen && activePoint}
+    <PointSheet
+      mode={activePoint.mode}
+      point={activePoint}
       position={userPosition}
       gpsState={gpsState}
       error={userPositionError}
-      pointNumber={referencePoints.length + 1}
+      pointNumber={activePoint.index + 1}
       showMethods={!demo || demoPlaced}
-      actionError={addPointError}
-      onhere={addPointHere}
+      actionError={pointSheetError}
+      onhere={applyCurrentFix}
+      onmove={moveOnImage}
       onmap={() => selectCoordinateMethod('map')}
       onmanual={() => selectCoordinateMethod('manual')}
+      ondelete={deleteActivePoint}
       onretry={startUserPositionWatch}
-      onclose={closeAddPointSheet}
+      onclose={closePointSheet}
+    />
+  {/if}
+
+  {#if moveMode && activePoint}
+    <PointMoveBar
+      pointNumber={activePoint.index + 1}
+      error={moveError}
+      canCommit={moveChanged}
+      oncancel={cancelMove}
+      oncommit={commitMove}
     />
   {/if}
 
@@ -1763,54 +1971,6 @@
       onconfirm={saveRename}
       oncancel={cancelRename}
     />
-  {/if}
-
-  {#if editingPoint}
-    <div class="modal-overlay" role="dialog" aria-modal="true" tabindex="-1" onclick={(e) => { if (e.target === e.currentTarget) cancelEdit(); }} onkeydown={(e) => { if (e.key === 'Escape') cancelEdit(); }}>
-      <div class="modal-content">
-        <h2>Edit Point #{editingPoint.index + 1}</h2>
-        
-        <div class="point-edit-info">
-          <div class="info-row">
-            <strong>Image coordinates:</strong>
-            <span>({editingPoint.u.toFixed(3)}, {editingPoint.v.toFixed(3)})</span>
-          </div>
-        </div>
-        
-        <div class="input-group">
-          <label for="edit-lat">Latitude</label>
-          <input 
-            id="edit-lat"
-            type="number" 
-            step="any"
-            bind:value={editingPoint.lat}
-          />
-        </div>
-        
-        <div class="input-group">
-          <label for="edit-lon">Longitude</label>
-          <input 
-            id="edit-lon"
-            type="number" 
-            step="any"
-            bind:value={editingPoint.lon}
-          />
-        </div>
-        
-        <div class="button-group">
-          <button class="btn btn-danger" onclick={deleteEditingPoint}>
-            <Icon name="trash" size={14} />
-            Delete
-          </button>
-          <button class="btn btn-secondary" onclick={cancelEdit}>
-            Cancel
-          </button>
-          <button class="btn btn-primary" onclick={saveEditedPoint}>
-            Save
-          </button>
-        </div>
-      </div>
-    </div>
   {/if}
 
   {#if showingDebug}
@@ -1964,12 +2124,12 @@
   {#if showingCoordinateSelection}
     <div class="modal-overlay" role="dialog" aria-modal="true" tabindex="-1" onclick={(e) => { if (e.target === e.currentTarget) hideCoordinateSelection(); }} onkeydown={(e) => { if (e.key === 'Escape') hideCoordinateSelection(); }}>
       <div class="modal-content">
-        <h2><Icon name="map-pin" size={20} className="icon-inline" /> Add Reference Point</h2>
-        
+        <h2><Icon name="map-pin" size={20} className="icon-inline" /> {activePoint?.mode === 'edit' ? 'Edit Reference Point' : 'Add Reference Point'}</h2>
+
         <div class="point-edit-info">
           <div class="info-row">
             <strong>Image coordinates:</strong>
-            <span>({pendingReferencePoint.u.toFixed(3)}, {pendingReferencePoint.v.toFixed(3)})</span>
+            <span>({activePoint.u.toFixed(3)}, {activePoint.v.toFixed(3)})</span>
           </div>
         </div>
 
@@ -2016,8 +2176,12 @@
           </div>
         {/if}
 
+        {#if coordinateError}
+          <p class="coordinate-error" role="alert">{coordinateError}</p>
+        {/if}
+
         <div class="button-group">
-          <button class="btn btn-secondary" onclick={backToAddSheet}>
+          <button class="btn btn-secondary" onclick={backToPointSheet}>
             Back
           </button>
           <button

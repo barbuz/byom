@@ -69,7 +69,7 @@ export default defineConfig({
         'src/lib/pdf.js': { lines: 100 },
         'src/lib/mapArchive.js': { lines: 100 },
         'src/lib/fileLaunch.js': { lines: 100 },
-        'src/MapViewer.svelte': { lines:  88 },
+        'src/MapViewer.svelte': { lines:  94 },
         'src/MapList.svelte': { lines:  95 },
       },
     },

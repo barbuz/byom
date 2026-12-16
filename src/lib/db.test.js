@@ -212,6 +212,23 @@ describe('IndexedDB wrapper — reference point CRUD', () => {
     const points = await db.getReferencePoints(mapId);
     expect(points).toHaveLength(0);
   });
+
+  it('restores a deleted point under its original id', async () => {
+    const mapId = await db.addMap({ name: 'Map', imageBlob: 'blob', thumbnail: null });
+    const first = await db.addReferencePoint({ mapId, u: 0.1, v: 0.2, lon: 1, lat:  2 });
+    const second = await db.addReferencePoint({ mapId, u: 0.3, v: 0.4, lon: 3, lat:  4 });
+    const removed = (await db.getReferencePoints(mapId)).find((p) => p.id === first);
+
+    await db.deleteReferencePoint(first);
+    await db.restoreReferencePoint(removed);
+
+    const points = await db.getReferencePoints(mapId);
+    // Restoring the original key puts the point back in its old slot rather
+    // than after the point that is still there.
+    expect(points.map((p) => p.id)).toEqual([first, second]);
+    expect(points[0].u).toBe(0.1);
+    expect(points[0].accuracy).toBeNull();
+  });
 });
 
 describe('IndexedDB wrapper — cascade delete', () => {

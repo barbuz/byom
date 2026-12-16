@@ -1,0 +1,80 @@
+/* Move-on-image bar: the sheet closes so the map is tappable, and this compact
+   bottom bar owns the instruction plus Cancel/Done. */
+.point-move-bar {
+  position: fixed;
+  left: 50%;
+  bottom: calc(1rem + env(safe-area-inset-bottom));
+  z-index: 2000;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  width: calc(100% - 2rem);
+  max-width: 640px;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  transform: translateX(-50%);
+}
+
+.point-move-bar:focus {
+  outline: none;
+}
+
+.point-move-text {
+  display: flex;
+  flex: 1 1 10rem;
+  flex-direction: column;
+  min-width: 0;
+  gap: 0.1rem;
+}
+
+.point-move-title {
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+
+.point-move-hint {
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+
+.point-move-error {
+  flex: 1 1 100%;
+  margin: 0;
+  color: var(--danger);
+  font-size: 0.78rem;
+}
+
+.point-move-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 0.5rem;
+}
+
+.point-move-actions button {
+  padding: 0.5rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.point-move-cancel {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.point-move-done {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.point-move-done:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
