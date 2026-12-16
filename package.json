@@ -1,6 +1,6 @@
 {
   "name": "byom",
-  "version": "2026.12.30",
+  "version": "2026.12.31",
   "license": "MIT",
   "type": "module",
   "description": "BYOM - Bring Your Own Map: Georeference map photos and view GPS location offline",
@@ -15,6 +15,7 @@
     "icons": "node scripts/gen-icons.mjs"
   },
   "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
     "@sveltejs/vite-plugin-svelte": "^4.0.4",
     "@testing-library/jest-dom": "^7.0.1",
     "@testing-library/svelte": "^5.4.2",

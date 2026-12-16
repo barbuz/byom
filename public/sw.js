@@ -39,7 +39,9 @@ const SHELL_ASSETS = [
   '/byom/manifest.json',
   '/byom/favicon.svg',
   '/byom/icon-192.png',
+  '/byom/icon-192-maskable.png',
   '/byom/icon-512.png',
+  '/byom/icon-512-maskable.png',
 ];
 
 // Public files keep fixed URLs, so they belong in the versioned shell cache: a
@@ -52,9 +54,9 @@ const SHELL_PATHS = new Set([
   '/byom/manifest.json',
   '/byom/favicon.svg',
   '/byom/icon-192.png',
-  '/byom/icon-192.svg',
+  '/byom/icon-192-maskable.png',
   '/byom/icon-512.png',
-  '/byom/icon-512.svg',
+  '/byom/icon-512-maskable.png',
 ]);
 
 // PDF.js runs its parser in a worker, which the browser fetches with
