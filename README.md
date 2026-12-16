@@ -7,7 +7,7 @@ A Progressive Web App for georeferencing map photos and viewing your GPS locatio
 - 📷 **Load map images or PDFs** from camera or files
 - 📍 **Set reference points** to georeference maps
 - 🧭 **See your GPS location** on the map image in real-time
-- 📱 **Mobile-first design** with pinch-zoom, pan, and rotate gestures
+- 📱 **Mobile-first design** with pinch-zoom, double-tap zoom, pan, and rotate gestures
 - 🔄 **Works offline** with IndexedDB storage
 - 🗺️ **Uses OpenStreetMap** for coordinate selection
 - ⚡ **No server required** - completely serverless PWA
