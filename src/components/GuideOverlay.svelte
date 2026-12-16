@@ -57,6 +57,16 @@
       </p>
 
       <section>
+        <h3>Points mode and view mode</h3>
+        <p>
+          The flag button in the top-left switches modes. In points mode a tap adds a
+          reference point or edits one you tap. In view mode the map is only panned and
+          zoomed, so a tap cannot change it. A calibrated map opens in view mode; switch
+          to points mode when you want to adjust it.
+        </p>
+      </section>
+
+      <section>
         <h3>Two points: place, scale and rotate</h3>
         <p>
           Two reference points fit a similarity. BYOM uses them to position, scale and

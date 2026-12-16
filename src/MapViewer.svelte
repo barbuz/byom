@@ -839,9 +839,11 @@
   }
 
   function togglePointsMode() {
-    if (demo) return;
+    // The demo needs points mode until its fit is complete, then it uses the
+    // toggle like the real viewer. Nothing is persisted: the demo is in memory.
+    if (demo && !demoPlaced) return;
     pointsMode = !pointsMode;
-    if (map?.id != null) {
+    if (!demo && map?.id != null) {
       writePointsMode(map.id, pointsMode ? 'points' : 'view');
     }
     if (!pointsMode) {
@@ -880,6 +882,13 @@
 
     if (!map || next === colorBeforeEdit) {
       overlayColor = colorBeforeEdit;
+      scheduleRender();
+      return;
+    }
+
+    // The demo has no stored map, so the colour stays in memory for the route.
+    if (demo) {
+      overlayColor = next;
       scheduleRender();
       return;
     }
@@ -1797,6 +1806,21 @@
             </p>
           {/if}
           <div class="demo-actions">
+            <button class="demo-btn demo-btn-primary" onclick={() => (demoStep = 'modes')}>
+              Next
+            </button>
+          </div>
+        {:else if demoStep === 'modes'}
+          <p class="demo-title">Points mode and view mode</p>
+          <p class="demo-text">
+            The flag button in the top-left switches between the two. In points mode a
+            tap adds or edits a reference point. In view mode the map is only panned and
+            zoomed, so a tap cannot change it by accident.
+          </p>
+          <p class="demo-text">
+            You are in {pointsMode ? 'points mode' : 'view mode'}. Try the flag button.
+          </p>
+          <div class="demo-actions">
             <button class="demo-btn demo-btn-primary" onclick={() => (demoStep = 'done')}>
               Next
             </button>
@@ -1804,8 +1828,12 @@
         {:else if demoStep === 'done'}
           <p class="demo-title">That's all you need</p>
           <p class="demo-text">
-            If the position looks off, you can always add another point or fix a
-            previous one by tapping on it.
+            If the position looks off, you can add another point or fix a previous one.
+            {#if pointsMode}
+              Tap the map to add a point, or tap a flag to edit it.
+            {:else}
+              Switch back to points mode with the flag button to do that.
+            {/if}
           </p>
           <div class="demo-actions">
             <button class="demo-btn demo-btn-primary" onclick={() => (demoStep = 'info')}>
@@ -1859,15 +1887,19 @@
 
   <div class="points-mode-container">
     <button
-      class="points-mode-btn {pointsMode ? 'active' : ''}"
+      class="points-mode-btn {pointsMode ? 'active' : ''} {demo && demoStep === 'modes' ? 'demo-attention' : ''}"
       onclick={togglePointsMode}
       aria-label={referencePoints.length > 0
         ? `Reference points (${referencePoints.length})`
         : 'Reference points'}
       aria-pressed={pointsMode}
-      disabled={demo}
+      disabled={demo && !demoPlaced}
       title={demo
-        ? 'Reference points (demo)'
+        ? demoPlaced
+          ? pointsMode
+            ? 'Switch to view mode'
+            : 'Switch to points mode'
+          : 'Reference points (demo)'
         : pointsMode
           ? 'Hide reference points'
           : 'Show reference points'}
@@ -1901,13 +1933,13 @@
             <Icon name="tag" size={16} />
             <span>Rename</span>
           </button>
-
-          <button class="menu-item" onclick={() => runMenuAction(startColorChange)}>
-            <Icon name="palette" size={16} />
-            <span>Color</span>
-            <span class="menu-swatch" style="background: {overlayColor}" aria-hidden="true"></span>
-          </button>
         {/if}
+
+        <button class="menu-item" onclick={() => runMenuAction(startColorChange)}>
+          <Icon name="palette" size={16} />
+          <span>Color</span>
+          <span class="menu-swatch" style="background: {overlayColor}" aria-hidden="true"></span>
+        </button>
 
         <button
           class="menu-item {showingGrid ? 'active' : ''}"
