@@ -574,7 +574,7 @@ describe("MapViewer menu", () => {
     assert.equal(screen.queryByRole("button", { name: /Report a bug/ }), null);
   });
 
-  it("reports a bug with a log that leaves coordinates out", async () => {
+  it("reports a bug with a log that carries the coordinates", async () => {
     await mountViewer();
     const id = firstWatchId();
     globalThis.__geolocationTestUtil.emitWatchPosition(id, {
@@ -593,8 +593,8 @@ describe("MapViewer menu", () => {
     });
     assert.equal(stored.app, "byom");
     assert.match(stored.text, /Build: v\d/);
-    assert.match(stored.text, /GPS fix: ±20 m/);
-    assert.doesNotMatch(stored.text, /40\.5|-73\.5/);
+    assert.match(stored.text, /GPS fix: 40\.500000, -73\.500000 \(±20 m\)/);
+    assert.match(stored.text, /Drop the log on the feedback page/);
   });
 });
 

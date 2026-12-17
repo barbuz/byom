@@ -6,18 +6,24 @@ const ATTACHMENT_KEY = 'barbuz_feedback_attachment';
 
 const uv = (point) => `(${point.u.toFixed(3)}, ${point.v.toFixed(3)})`;
 
-function fixAccuracy(position) {
+const hasGPS = (point) => Number.isFinite(point?.lat) && Number.isFinite(point?.lon);
+
+const gps = (point) => `${point.lat.toFixed(6)}, ${point.lon.toFixed(6)}`;
+
+function fixLine(position) {
   if (!position) return 'none';
-  return position.accuracy == null ? 'accuracy unknown' : `±${Math.round(position.accuracy)} m`;
+  const accuracy = position.accuracy == null ? 'accuracy unknown' : `±${Math.round(position.accuracy)} m`;
+  const place = `${position.latitude.toFixed(6)}, ${position.longitude.toFixed(6)}`;
+  return `${place} (${accuracy})`;
 }
 
 /**
- * The log a report carries: what the debug screen showed, minus the coordinates.
+ * The log a report carries: the whole debug screen, coordinates included.
  *
- * Latitude and longitude are the one thing left out, on purpose. They say where
- * the person reporting is standing, and a report is an email. Everything the
- * transform needs is still here: the model, its flags, the affine coefficients,
- * each reference point's place on the image and its accuracy, and the view.
+ * Latitude and longitude say where the person reporting is standing, so they
+ * are the reader's call rather than ours: the feedback page shows this log in
+ * full, previews it, and drops it in one click. A log that cannot say where a
+ * pin landed cannot diagnose a pin that landed wrong.
  */
 export function formatDiagnosticLog(snapshot) {
   const s = snapshot;
@@ -28,7 +34,7 @@ export function formatDiagnosticLog(snapshot) {
     `Installed: ${s.standalone ? 'yes' : 'no'}`,
     `Geolocation permission: ${s.permission ?? 'unknown'}`,
     '',
-    `GPS fix: ${fixAccuracy(s.position)}`,
+    `GPS fix: ${fixLine(s.position)}`,
   ];
 
   if (s.positionUV) {
@@ -42,15 +48,19 @@ export function formatDiagnosticLog(snapshot) {
     lines.push(
       `  layout margin: ${s.groundMarginSigma == null ? 'n/a' : `${s.groundMarginSigma.toFixed(1)}σ`}`,
     );
-    if (s.coefficients) {
-      lines.push(`  coefficients: ${s.coefficients}`);
+    if (s.matrix) {
+      lines.push(`  matrix: ${s.matrix.map((n) => Number(n).toExponential(3)).join(', ')}`);
+    }
+    if (Number.isFinite(s.originLat) && Number.isFinite(s.originLon)) {
+      lines.push(`  origin: lat ${s.originLat.toFixed(6)}, lon ${s.originLon.toFixed(6)}`);
     }
   }
 
   lines.push('', `Reference points: ${s.referencePoints.length}`);
   s.referencePoints.forEach((point, index) => {
     const accuracy = point.accuracy ? `, ±${Math.round(point.accuracy)} m` : '';
-    lines.push(`  ${index + 1}. image ${uv(point)}${accuracy}`);
+    const place = hasGPS(point) ? `GPS ${gps(point)} · ` : '';
+    lines.push(`  ${index + 1}. ${place}image ${uv(point)}${accuracy}`);
   });
 
   lines.push(
@@ -59,7 +69,8 @@ export function formatDiagnosticLog(snapshot) {
     `Canvas: ${s.canvasWidth}×${s.canvasHeight}`,
     `View: scale ${s.scale.toFixed(3)}, translation (${s.translateX.toFixed(1)}, ${s.translateY.toFixed(1)}), rotation ${s.rotationDeg.toFixed(1)}°`,
     '',
-    'Latitude and longitude are left out: they are where the person reporting is.',
+    'Coordinates are in here. Drop the log on the feedback page if that is more',
+    'than you want to send.',
     '',
   );
 
