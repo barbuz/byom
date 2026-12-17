@@ -28,7 +28,7 @@ describe('applyImageTransform', () => {
 });
 
 describe('drawPendingPoint', () => {
-  it('sketches a dashed flag at the pending point and rings the ground beneath it', () => {
+  it('sketches a dashed outline at the pending point and rings the ground beneath it', () => {
     const ctx = fakeCtx();
     drawPendingPoint(ctx, { u: 0.5, v: 0.6 }, { scale: 1, rotation: 0.3, translateX: 0, translateY: 0 }, 100, 80);
 
@@ -41,23 +41,35 @@ describe('drawPendingPoint', () => {
 
     expect(ctx.calls.some((c) => c[0] === 'quadraticCurveTo')).toBe(true);
 
-    // A dashed outline and a translucent fill, not the solid committed flag,
-    // but in the same default overlay colour as the committed flags.
+    // A dashed outline, not the solid committed flag, in the same default
+    // overlay colour as the committed flags.
     expect(ctx.calls.some((c) => c[0] === 'setLineDash' && c[1][0].join() === '4,3')).toBe(true);
-    expect(ctx.calls.some((c) => c[0] === 'fillStyle' && c[1] === 'rgba(29, 78, 216, 0.16)')).toBe(true);
     expect(ctx.calls.some((c) => c[0] === 'strokeStyle' && c[1] === '#1d4ed8')).toBe(true);
+    // Every edge is an outline: nothing is filled, mast included.
+    expect(ctx.calls.some((c) => c[0] === 'fill')).toBe(false);
 
-    // One dashed ring on the ground the new point will be planted in; the
-    // pole's own round cap marks the foot.
-    const arcs = ctx.calls.filter((c) => c[0] === 'arc');
-    expect(arcs).toHaveLength(1);
-    expect(arcs[0][1].slice(0, 2)).toEqual([0, 0]);
-    expect(arcs[0][1][2]).toBeGreaterThan(0);
+    // The whole silhouette is one outline: only the foot's cap is an arc, and
+    // there is no top cap or interior mast line. Each path is stroked once for
+    // the white halo and once for the colour.
+    const poleRadius = POINT_FLAG.poleWidth / 2;
+    const caps = ctx.calls.filter(
+      (c) => c[0] === 'arc' && c[1][0] === 0 && c[1][2] === poleRadius,
+    );
+    expect(caps).toHaveLength(2);
+    expect(caps.every((c) => c[1][1] < 0)).toBe(true);
+    expect(ctx.calls.filter((c) => c[0] === 'moveTo')).toHaveLength(2);
+    expect(ctx.calls.filter((c) => c[0] === 'closePath')).toHaveLength(2);
+
+    // A dashed ring on the ground the new point will be planted in.
+    const ring = ctx.calls.find(
+      (c) => c[0] === 'arc' && c[1][0] === 0 && c[1][1] === 0,
+    );
+    expect(ring[1][2]).toBeGreaterThan(0);
     expect(ctx.calls.some((c) => c[0] === 'setLineDash' && c[1][0].join() === '3,3')).toBe(true);
     expect(ctx.lw).toBe(2);
   });
 
-  it('puts the prospective number on a solid chip above the pennant', () => {
+  it('puts the prospective number on a chip inside the pennant', () => {
     const ctx = fakeCtx();
     drawPendingPoint(
       ctx,
@@ -69,10 +81,17 @@ describe('drawPendingPoint', () => {
     );
 
     const arcs = ctx.calls.filter((c) => c[0] === 'arc');
-    expect(arcs).toHaveLength(3);
-    // The chip sits above the pennant, not on the point.
-    expect(arcs[1][1][0]).toBe(0);
-    expect(arcs[1][1][1]).toBeLessThan(0);
+    // The last two arcs are the chip's white rim and coloured face.
+    const [rim, face] = arcs.slice(-2);
+    expect(rim[1].slice(0, 2)).toEqual(face[1].slice(0, 2));
+    expect(rim[1][2]).toBeGreaterThan(face[1][2]);
+
+    const [x, y] = rim[1];
+    const { pennant } = POINT_FLAG;
+    expect(x).toBeGreaterThan(pennant.left);
+    expect(x).toBeLessThan(pennant.left + pennant.width);
+    expect(y).toBeGreaterThan(pennant.top);
+    expect(y).toBeLessThan(pennant.top + pennant.height);
     expect(ctx.calls.some((c) => c[0] === 'fillText' && c[1][0] === '3')).toBe(true);
   });
 
@@ -87,7 +106,7 @@ describe('drawPendingPoint', () => {
       { label: 2, color: '#c026d3' },
     );
 
-    expect(ctx.calls.some((c) => c[0] === 'fillStyle' && c[1] === 'rgba(192, 38, 211, 0.16)')).toBe(true);
+    expect(ctx.calls.some((c) => c[0] === 'fillStyle' && c[1] === 'rgba(192, 38, 211, 0.16)')).toBe(false);
     expect(ctx.calls.some((c) => c[0] === 'strokeStyle' && c[1] === '#c026d3')).toBe(true);
     expect(ctx.calls.some((c) => c[0] === 'strokeStyle' && c[1] === 'rgba(192, 38, 211, 0.65)')).toBe(true);
     // The number chip is filled with the same colour, not warning orange.
@@ -168,17 +187,32 @@ describe('drawReferencePoints', () => {
     expect(fontFor(100)).toBeLessThan(fontFor(10));
   });
 
-  it('uses the editing color when editingPointId matches', () => {
-    const normal = fakeCtx();
-    drawPoints(normal, [{ id: 1, u: 0.1, v: 0.2 }]);
+  it('draws the editing flag as a dashed outline in the map overlay colour', () => {
+    const ctx = fakeCtx();
+    drawPoints(ctx, [{ id: 1, u: 0.1, v: 0.2 }], { editingPointId: 1, color: '#c026d3' });
 
-    const editing = fakeCtx();
-    drawPoints(editing, [{ id: 1, u: 0.1, v: 0.2 }], { editingPointId: 1 });
+    expect(ctx.calls.some((c) => c[0] === 'setLineDash' && c[1][0].join() === '4,3')).toBe(true);
+    expect(ctx.calls.some((c) => c[0] === 'strokeStyle' && c[1] === '#c026d3')).toBe(true);
+    // The old warning orange is gone; editing uses the map's own colour.
+    expect(ctx.calls.some((c) => c[0] === 'strokeStyle' && c[1] === '#ff9800')).toBe(false);
 
-    // Compare the pennant's fill, since the number is painted last.
-    expect(fillStyleBefore(editing, 'fill')).not.toBe(fillStyleBefore(normal, 'fill'));
-    // Details stay white whatever the flag colour.
-    expect(editing.fs).toBe('white');
+    // The number sits on a chip inside the flag, scaled with it.
+    const labels = ctx.calls.filter((c) => c[0] === 'fillText');
+    expect(labels).toHaveLength(1);
+    const [, labelX, labelY] = labels[0][1];
+    const { pennant, hoverScale } = POINT_FLAG;
+    expect(labelX).toBeGreaterThan(pennant.left * hoverScale);
+    expect(labelX).toBeLessThan((pennant.left + pennant.width) * hoverScale);
+    expect(labelY).toBeGreaterThan(pennant.top * hoverScale);
+    expect(labelY).toBeLessThan((pennant.top + pennant.height) * hoverScale);
+  });
+
+  it('leaves committed flags solid', () => {
+    const ctx = fakeCtx();
+    drawPoints(ctx, [{ id: 1, u: 0.1, v: 0.2 }]);
+
+    expect(ctx.calls.some((c) => c[0] === 'setLineDash')).toBe(false);
+    expect(fillStyleBefore(ctx, 'fill')).toBe('#1d4ed8');
   });
 
   it('keeps the flag number and border white on a light overlay colour', () => {

@@ -1,6 +1,6 @@
 import { geoToUV, geoDistanceToUV, imageDivisor } from './transforms.js';
 import { pickGridStepForScale, visibleLines } from './grid.js';
-import { MARK, MARK_BOUNDS, POINT_FLAG } from './flagMark.js';
+import { MARK, MARK_BOUNDS, PENNANT_JOIN, POINT_FLAG } from './flagMark.js';
 import { imageToScreen, projectToImageBorder } from './viewport.js';
 import {
   DEFAULT_OVERLAY_COLOR,
@@ -46,10 +46,15 @@ const GRID_LABEL_EDGES = {
   lon: ['bottom', 'top', 'left', 'right'],
 };
 
-// Reference-point flags use the map's overlay colour. Warning orange marks the
-// point currently being edited; the dashed pending flag keeps the map's own
-// colour and signals its provisional state with the dash instead.
-const POINT_COLOR_EDITING = '#ff9800';
+// Dashed flags (a pending point and the point being edited) keep the map's
+// overlay colour and signal their provisional state with the dash instead.
+const FLAG_DASH = [4, 3];
+const FLAG_OUTLINE_WIDTH = 1.5;
+// The number sits on a solid chip inside the pennant of a dashed flag, where
+// white text over a translucent outline would not be readable. Sizes are
+// fractions of the pennant's height.
+const FLAG_LABEL_RADIUS = 0.3;
+const FLAG_LABEL_BORDER = 1.5;
 
 // Scale the current transform about a fixed point, so a marker drawn afterwards
 // stays centered while its radius changes in screen space. Expressed as one
@@ -114,14 +119,45 @@ function pennantPath(ctx, scale) {
   ctx.closePath();
 }
 
-/**
- * The pole, from the foot up to where its round cap hides under the bowl. The
- * stroke's bottom cap reaches exactly the origin, so the foot is the point.
- */
+/** The pole, from the foot up to where its round cap hides under the bowl. The
+ * stroke's bottom cap reaches exactly the origin, so the foot is the point. */
 function polePath(ctx, scale) {
   ctx.beginPath();
   ctx.moveTo(0, markerY(MARK.pole.base, scale));
   ctx.lineTo(0, markerY(MARK.pole.end, scale));
+}
+
+/**
+ * The whole flag silhouette — the pennant plus the exposed part of the mast —
+ * as one closed path, so a dashed outline has no lines inside the shape. The
+ * pennant's lower edge stops where the mast's right side leaves it.
+ */
+function flagOutlinePath(ctx, scale) {
+  const { pennant } = MARK;
+  const spanX = pennant.tipX - pennant.left;
+  const controlX = pennant.left + pennant.control.x * spanX;
+  const controlTopY = pennant.top + (pennant.tipY - pennant.top) * pennant.control.y;
+  const poleRadius = (MARK.pole.width / 2) * scale;
+  const poleBottomY = markerY(MARK.pole.base, scale);
+
+  ctx.beginPath();
+  ctx.moveTo(pennant.left * scale, markerY(pennant.top, scale));
+  ctx.quadraticCurveTo(
+    controlX * scale,
+    markerY(controlTopY, scale),
+    pennant.tipX * scale,
+    markerY(pennant.tipY, scale),
+  );
+  ctx.quadraticCurveTo(
+    PENNANT_JOIN.controlX * scale,
+    markerY(PENNANT_JOIN.controlY, scale),
+    PENNANT_JOIN.x * scale,
+    markerY(PENNANT_JOIN.y, scale),
+  );
+  ctx.lineTo(poleRadius, poleBottomY);
+  ctx.arc(0, poleBottomY, poleRadius, 0, Math.PI);
+  ctx.lineTo(pennant.left * scale, markerY(pennant.top, scale));
+  ctx.closePath();
 }
 
 /**
@@ -136,32 +172,24 @@ function drawFlag(ctx, color, scale = 1, { ghost = false } = {}) {
 
   ctx.save();
   ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
+  ctx.lineCap = ghost ? 'butt' : 'round';
 
   if (ghost) {
-    // A pending point is drawn as an outline sketch: dashed, translucent and
-    // without the solid fill, so it reads as "not committed yet" and cannot be
-    // confused with the solid flag used while editing an existing point.
-    ctx.setLineDash([4, 3]);
+    // A dashed flag is a pure outline sketch: every edge, mast included, is a
+    // dash rather than a fill, so it reads as "not committed yet". Butt caps
+    // keep the gaps visible even under the wider white halo.
+    ctx.setLineDash(FLAG_DASH);
+
     ctx.strokeStyle = 'white';
     ctx.lineWidth = POINT_FLAG.halo * 2;
-    pennantPath(ctx, s);
+    flagOutlinePath(ctx, s);
     ctx.stroke();
-    ctx.lineWidth = MARK.pole.width * s + POINT_FLAG.halo * 2;
-    polePath(ctx, s);
-    ctx.stroke();
-
-    ctx.fillStyle = overlayColorWithAlpha(color, 0.16);
-    pennantPath(ctx, s);
-    ctx.fill();
 
     ctx.strokeStyle = color;
-    ctx.lineWidth = 1.5;
-    pennantPath(ctx, s);
+    ctx.lineWidth = FLAG_OUTLINE_WIDTH;
+    flagOutlinePath(ctx, s);
     ctx.stroke();
-    ctx.lineWidth = MARK.pole.width * s;
-    polePath(ctx, s);
-    ctx.stroke();
+    ctx.setLineDash([]);
   } else {
     // Stroke a white halo first; the fills painted over it leave only the rim,
     // which keeps the flag readable over dark map features.
@@ -191,7 +219,7 @@ function drawFlag(ctx, color, scale = 1, { ghost = false } = {}) {
   };
 }
 
-/** The point's number, set inside the pennant. */
+/** The point's number, set inside the pennant of a solid flag. */
 function drawPointLabel(ctx, label, box) {
   // Numbers past 9 are rare, so the face shrinks instead of the flag growing.
   const fit = label.length === 1 ? 0.4 : label.length === 2 ? 0.33 : 0.26;
@@ -204,6 +232,30 @@ function drawPointLabel(ctx, label, box) {
     box.left + box.width * POINT_FLAG.labelX,
     box.top + box.height * POINT_FLAG.labelY,
   );
+}
+
+/** The point's number on a solid chip, for the dashed flags. */
+function drawLabelChip(ctx, label, box, color) {
+  const radius = box.height * FLAG_LABEL_RADIUS;
+  const x = box.left + box.width * POINT_FLAG.labelX;
+  const y = box.top + box.height * POINT_FLAG.labelY;
+
+  ctx.fillStyle = 'white';
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(x, y, radius - FLAG_LABEL_BORDER, 0, Math.PI * 2);
+  ctx.fill();
+
+  const fit = label.length === 1 ? 0.68 : label.length === 2 ? 0.55 : 0.44;
+  ctx.fillStyle = 'white';
+  ctx.font = `bold ${(radius - FLAG_LABEL_BORDER) * 2 * fit}px sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, x, y);
 }
 
 /** Translate to the point and undo the map transform, leaving screen pixels. */
@@ -240,16 +292,17 @@ export function drawReferencePoints(ctx, points, transform, imageWidth, imageHei
     }
 
     const { x, y } = toPixels(point.u, point.v, imageWidth, imageHeight);
-    const pointColor = isEditing
-      ? POINT_COLOR_EDITING
-      : isHovered
-        ? lightenOverlayColor(color)
-        : color;
+    const pointColor = isHovered && !isEditing ? lightenOverlayColor(color) : color;
     const flagScale = isHovered || isEditing ? POINT_FLAG.hoverScale : 1;
 
     enterMarkerFrame(ctx, x, y, mapScale, transform.rotation);
-    const box = drawFlag(ctx, pointColor, flagScale);
-    drawPointLabel(ctx, (index + 1).toString(), box);
+    const box = drawFlag(ctx, pointColor, flagScale, { ghost: isEditing });
+    const label = (index + 1).toString();
+    if (isEditing) {
+      drawLabelChip(ctx, label, box, pointColor);
+    } else {
+      drawPointLabel(ctx, label, box);
+    }
     ctx.restore();
   });
 }
@@ -260,7 +313,7 @@ export function drawPendingPoint(ctx, pendingPoint, transform, imageWidth, image
   const rotation = Number.isFinite(transform?.rotation) ? transform.rotation : 0;
 
   enterMarkerFrame(ctx, x, y, markerScale(transform?.scale), rotation);
-  drawFlag(ctx, color, 1, { ghost: true });
+  const box = drawFlag(ctx, color, 1, { ghost: true });
 
   // Ring on the ground the new point will be planted in, dashed to match the
   // provisional flag.
@@ -272,25 +325,8 @@ export function drawPendingPoint(ctx, pendingPoint, transform, imageWidth, image
   ctx.stroke();
   ctx.setLineDash([]);
 
-  // The prospective number, on a solid chip above the pennant: white text
-  // inside a dashed, translucent flag is not readable.
   if (label != null) {
-    const chipY = POINT_FLAG.pennant.top - 12;
-    ctx.fillStyle = 'white';
-    ctx.beginPath();
-    ctx.arc(0, chipY, 9, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.arc(0, chipY, 7.5, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = 'white';
-    ctx.font = 'bold 10px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(String(label), 0, chipY + 0.5);
+    drawLabelChip(ctx, String(label), box, color);
   }
 
   ctx.restore();
