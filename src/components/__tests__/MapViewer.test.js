@@ -1174,6 +1174,37 @@ describe("MapViewer center on user", () => {
     assert.equal(centerButton().disabled, true);
   });
 
+  it("eases the pan toward the user instead of snapping", async () => {
+    getReferencePoints.mockResolvedValue(REF_POINTS);
+    await mountViewer();
+    await sleep(50);
+    const start = viewOffset();
+
+    const id = firstWatchId();
+    // Off-centre on the image, so the transition has a real distance to cover.
+    globalThis.__geolocationTestUtil.emitWatchPosition(id, {
+      latitude:  40.25,
+      longitude: -73.7,
+      accuracy:  10,
+    });
+    await flushPromises();
+
+    globalThis.__canvasTestUtil.reset();
+    fireEvent.click(centerButton());
+    await sleep(60);
+    const mid = viewOffset();
+
+    await sleep(300);
+    const end = viewOffset();
+
+    // Partway through the transition the view has left its start but has not
+    // reached the centred offset yet.
+    assert.ok(Math.abs(mid[0] - start[0]) > 1, `mid x ${mid[0]} vs start ${start[0]}`);
+    assert.ok(Math.abs(mid[1] - start[1]) > 1, `mid y ${mid[1]} vs start ${start[1]}`);
+    assert.ok(Math.abs(mid[0] - end[0]) > 1, `mid x ${mid[0]} vs end ${end[0]}`);
+    assert.ok(Math.abs(mid[1] - end[1]) > 1, `mid y ${mid[1]} vs end ${end[1]}`);
+  });
+
   it("centers the view on the user's computed image location", async () => {
     getReferencePoints.mockResolvedValue(REF_POINTS);
     await mountViewer();
@@ -1190,7 +1221,7 @@ describe("MapViewer center on user", () => {
     const button = centerButton();
     assert.equal(button.disabled, false);
     fireEvent.click(button);
-    await sleep(30);
+    await sleep(300);
 
     const { geoToUV, calculateTransform } = await import("../../lib/transforms.js");
     const geoTransform = calculateTransform(REF_POINTS);
@@ -1224,7 +1255,7 @@ describe("MapViewer center on user", () => {
     await flushPromises();
 
     fireEvent.click(centerButton());
-    await sleep(30);
+    await sleep(300);
 
     const { geoToUV, calculateTransform } = await import("../../lib/transforms.js");
     const { projectToImageBorder } = await import("../../lib/viewport.js");
