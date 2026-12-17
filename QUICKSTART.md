@@ -97,9 +97,10 @@ Open your browser to the URL shown (usually http://localhost:5173)
 
 ### 1. Icons
 
-The icon set is generated from the brand mark (`src/lib/brand-mark.svg`), so there is nothing to convert by hand:
+The icon set is generated from the brand mark, so there is nothing to convert by hand. `npm run mark` draws `src/lib/brand-mark.svg` (the sheet size lives in `scripts/gen-mark.mjs`), then `npm run icons` renders the set from it:
 
 ```bash
+npm run mark
 npm run icons
 ```
 
