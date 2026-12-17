@@ -2,13 +2,14 @@
 
 ## Icon Setup
 
-The icon set is generated from the brand mark (`src/lib/brand-mark.svg`):
+The icon set is generated from the brand mark. `npm run mark` draws `src/lib/brand-mark.svg` from `scripts/gen-mark.mjs`; `npm run icons` renders the icon set from that SVG:
 
 ```bash
+npm run mark
 npm run icons
 ```
 
-That writes the favicon, the `any` and `maskable` PNGs, the iOS touch icon and `og.png` into `public/`. Edit the SVG and re-run it rather than touching those files.
+That writes the favicon, the `any` and `maskable` PNGs, the iOS touch icon and `og.png` into `public/`. Edit the generator or the icon script and re-run them rather than touching those files.
 
 ## GitHub Pages Configuration
 
