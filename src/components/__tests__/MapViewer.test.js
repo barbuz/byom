@@ -122,6 +122,19 @@ async function mountViewer() {
   return result;
 }
 
+/**
+ * The debug overlay is behind `?debug` since the menu item became "Report a
+ * bug"; mount with the flag and put the URL back so later tests are unaffected.
+ */
+async function mountViewerWithDebug() {
+  window.history.replaceState(null, "", "/?debug");
+  try {
+    return await mountViewer();
+  } finally {
+    window.history.replaceState(null, "", "/");
+  }
+}
+
 function openMenu() {
   fireEvent.click(screen.getByRole("button", { name: /Open menu/ }));
 }
@@ -519,7 +532,7 @@ describe("MapViewer menu", () => {
     const menuButton = screen.getByRole("button", { name: /Open menu/ });
     assert.equal(menuButton.textContent.trim(), "");
     assert.ok(menuButton.querySelector("svg"), "menu button should be an icon");
-    assert.equal(screen.queryByRole("button", { name: /Debug/ }), null);
+    assert.equal(screen.queryByRole("button", { name: /Report a bug/ }), null);
     assert.equal(screen.queryByRole("button", { name: /Export/ }), null);
     // The locate control is deliberately not a menu action.
     assert.ok(screen.getByRole("button", { name: /Center on me/ }));
@@ -534,7 +547,7 @@ describe("MapViewer menu", () => {
     const items = Array.from(document.querySelectorAll(".menu-item"));
     assert.deepEqual(
       items.map((item) => item.textContent.trim()),
-      ["Rename", "Color", "Grid", "Debug", "Export map", "Exit"],
+      ["Rename", "Color", "Grid", "Report a bug", "Export map", "Exit"],
     );
 
     // Network-style share glyph, not the Apple box-with-arrow.
@@ -546,20 +559,42 @@ describe("MapViewer menu", () => {
     await mountViewer();
     openMenu();
     fireEvent.keyDown(window, { key: "Escape" });
-    assert.equal(screen.queryByRole("button", { name: /Debug/ }), null);
+    assert.equal(screen.queryByRole("button", { name: /Report a bug/ }), null);
 
     openMenu();
     fireEvent.click(document.querySelector(".menu-backdrop"));
-    assert.equal(screen.queryByRole("button", { name: /Debug/ }), null);
+    assert.equal(screen.queryByRole("button", { name: /Report a bug/ }), null);
   });
 
   it("closes after an action is chosen", async () => {
     await mountViewer();
-    clickMenuItem(/Debug/);
-    await screen.findByText("No GPS data available");
+    clickMenuItem(/Grid/);
     const menuButton = screen.getByRole("button", { name: /Open menu/ });
     assert.equal(menuButton.getAttribute("aria-expanded"), "false");
-    assert.equal(screen.queryByRole("button", { name: /Debug/ }), null);
+    assert.equal(screen.queryByRole("button", { name: /Report a bug/ }), null);
+  });
+
+  it("reports a bug with a log that leaves coordinates out", async () => {
+    await mountViewer();
+    const id = firstWatchId();
+    globalThis.__geolocationTestUtil.emitWatchPosition(id, {
+      latitude: 40.5,
+      longitude: -73.5,
+      accuracy: 20,
+    });
+    await flushPromises();
+
+    clickMenuItem(/Report a bug/);
+
+    const stored = await waitFor(() => {
+      const raw = window.localStorage.getItem("barbuz_feedback_attachment");
+      assert.ok(raw, "the log is written before the page opens");
+      return JSON.parse(raw);
+    });
+    assert.equal(stored.app, "byom");
+    assert.match(stored.text, /Build: v\d/);
+    assert.match(stored.text, /GPS fix: ±20 m/);
+    assert.doesNotMatch(stored.text, /40\.5|-73\.5/);
   });
 });
 
@@ -1056,14 +1091,13 @@ describe("MapViewer GPS flows", () => {
   });
 
   it("debug modal shows a no-GPS message without position", async () => {
-    await mountViewer();
-    clickMenuItem(/Debug/);
+    await mountViewerWithDebug();
     await screen.findByText("No GPS data available");
   });
 
   it("debug modal shows position data and computed image coordinates", async () => {
     getReferencePoints.mockResolvedValue(REF_POINTS);
-    await mountViewer();
+    await mountViewerWithDebug();
 
     const id = firstWatchId();
     globalThis.__geolocationTestUtil.emitWatchPosition(id, {
@@ -1073,7 +1107,6 @@ describe("MapViewer GPS flows", () => {
     });
     await flushPromises();
 
-    clickMenuItem(/Debug/);
     await screen.findByText(/40.500000/);
     await screen.findByText(/-73.500000/);
     await screen.findByText(/20m/);
@@ -1421,7 +1454,7 @@ describe("MapViewer near-collinear reference points", () => {
 
   it("warns about near-collinear points instead of a folded map", async () => {
     getReferencePoints.mockResolvedValue(NEAR_COLLINEAR);
-    await mountViewer();
+    await mountViewerWithDebug();
     await sleep(30);
 
     // Warnings live in the reference-points view, not the normal map view.
@@ -1434,7 +1467,6 @@ describe("MapViewer near-collinear reference points", () => {
     assert.equal(screen.queryByText(/Folded map/), null);
 
     // The debug modal still reports the raw fold state and the GPS margin.
-    clickMenuItem(/Debug/);
     await screen.findByText(/Near-collinear:/);
     await screen.findByText(/1\.0σ/);
     await screen.findByText(/Folded:/);
@@ -2302,13 +2334,15 @@ describe("MapViewer demo", () => {
     expect(demoPoints.getAttribute("aria-pressed")).toBe("true");
 
     // The viewer's own menu is reused. Color and Grid act on the drawing, so
-    // they work in the demo; Rename, Debug and Export need a saved map.
+    // they work in the demo; Rename and Export need a saved map. Report a bug
+    // is the app's own, not the map's, so it stays: the demo is where a new
+    // user meets the app.
     fireEvent.click(screen.getByRole("button", { name: /Open menu/ }));
     expect(screen.getByText("Color")).toBeTruthy();
     expect(screen.getByText("Grid")).toBeTruthy();
+    expect(screen.getByText("Report a bug")).toBeTruthy();
     expect(screen.getByText("Exit")).toBeTruthy();
     expect(screen.queryByText("Rename")).toBeNull();
-    expect(screen.queryByText("Debug")).toBeNull();
     expect(screen.queryByText("Export map")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /Close menu/ }));
 

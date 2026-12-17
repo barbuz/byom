@@ -8,6 +8,8 @@
   import { buildMapArchive, suggestedArchiveName, ARCHIVE_MIME } from './lib/mapArchive.js';
   import { createPositionWatch } from './lib/geolocation.js';
   import { DEFAULT_OVERLAY_COLOR, normalizeOverlayColor } from './lib/overlayColor.js';
+  import { isStandalone } from './lib/install.js';
+  import { writeFeedbackAttachment } from './lib/feedback.js';
   import { defaultPointsMode, readPointsMode, writePointsMode } from './lib/mapMode.js';
   import { formatCoordinateExamples, formatCoordinatePair, parseCoordinatePair } from './lib/coordinates.js';
   import {
@@ -95,7 +97,17 @@
   let pointsMode = $state(false);
   let modeInitializedFor = null;
   let hoverPointIndex = $state(-1);
-  let showingDebug = $state(false);
+  // The debug overlay is a dev tool now: `?debug` opens it, the menu does not.
+  // Its numbers are what a bug report carries, so the two stay in step.
+  let showingDebug = $state(debugRequested());
+
+  function debugRequested() {
+    try {
+      return typeof location !== 'undefined' && new URLSearchParams(location.search).has('debug');
+    } catch {
+      return false;
+    }
+  }
   let showingGrid = $state(false);
   let exporting = $state(false);
   let renaming = $state(false);
@@ -1148,6 +1160,47 @@
     showingDebug = !showingDebug;
   }
 
+  /**
+   * Hand the debug screen's own numbers to the feedback page, then go.
+   *
+   * Coordinates are left out on purpose: a report is an email, and latitude and
+   * longitude are where the person reporting is standing. The image positions
+   * and the linear part of the fit are what diagnose a misplaced pin, and
+   * neither says where anybody is.
+   */
+  async function reportBug() {
+    const fixUV = userPosition && geoTransform
+      ? geoToUV(userPosition.longitude, userPosition.latitude, geoTransform)
+      : null;
+    // The georeference wraps the model; `extentTransform` is the matrix itself.
+    const m = geoTransform?.extentTransform?.m;
+
+    const url = await writeFeedbackAttachment({
+      version: __APP_VERSION__,
+      demo,
+      standalone: isStandalone(),
+      position: userPosition,
+      positionUV: fixUV,
+      transformType: geoTransform?.type ?? null,
+      nearCollinear: geoTransformNearCollinear,
+      folded: geoTransformFolded,
+      groundMarginSigma: geoTransform?.layout?.groundMarginSigma ?? null,
+      // a, b, d, e only: the offsets would pin the map to a place.
+      coefficients: m ? [m[0], m[1], m[3], m[4]].map((n) => n.toPrecision(4)).join(', ') : null,
+      referencePoints,
+      imageWidth,
+      imageHeight,
+      canvasWidth,
+      canvasHeight,
+      scale: transform.scale,
+      translateX: transform.translateX,
+      translateY: transform.translateY,
+      rotationDeg: (transform.rotation * 180) / Math.PI,
+    });
+
+    window.location.href = url;
+  }
+
   function toggleGrid() {
     showingGrid = !showingGrid;
     scheduleRender();
@@ -1963,15 +2016,12 @@
           <span>Grid</span>
         </button>
 
-        {#if !demo}
-          <button
-            class="menu-item {showingDebug ? 'active' : ''}"
-            onclick={() => runMenuAction(toggleDebug)}
-          >
-            <Icon name="bug" size={16} />
-            <span>Debug</span>
-          </button>
+        <button class="menu-item" onclick={() => runMenuAction(reportBug)}>
+          <Icon name="bug" size={16} />
+          <span>Report a bug</span>
+        </button>
 
+        {#if !demo}
           <button
             class="menu-item"
             onclick={() => runMenuAction(exportMap)}
