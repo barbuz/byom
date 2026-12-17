@@ -23,8 +23,8 @@ A complete Progressive Web App for georeferencing map photos! Here's what's been
 ### PWA Files
 - ✅ `public/manifest.json` - PWA manifest
 - ✅ `public/sw.js` - Service worker for offline support
-- ✅ `public/icon-192.svg` - App icon (192x192, needs PNG conversion)
-- ✅ `public/icon-512.svg` - App icon (512x512, needs PNG conversion)
+- ✅ `public/icon-192.png` / `public/icon-512.png` - App icons
+- ✅ `public/icon-192-maskable.png` / `public/icon-512-maskable.png` - Maskable app icons
 
 ### Deployment
 - ✅ `.github/workflows/deploy.yml` - Automated GitHub Pages deployment
@@ -95,21 +95,15 @@ Open your browser to the URL shown (usually http://localhost:5173)
 
 ## Before Deploying to GitHub Pages
 
-### 1. Create PNG Icons
+### 1. Icons
 
-You need to convert the SVG icons to PNG. Choose one method:
+The icon set is generated from the brand mark (`src/lib/brand-mark.svg`), so there is nothing to convert by hand:
 
-**Online (Easiest):**
-1. Visit https://cloudconvert.com/svg-to-png
-2. Upload `public/icon-192.svg`, convert to 192x192 PNG
-3. Upload `public/icon-512.svg`, convert to 512x512 PNG
-4. Save as `public/icon-192.png` and `public/icon-512.png`
-
-**Command Line (if you have ImageMagick):**
-```powershell
-magick convert -background none -size 192x192 public/icon-192.svg public/icon-192.png
-magick convert -background none -size 512x512 public/icon-512.svg public/icon-512.png
+```bash
+npm run icons
 ```
+
+That writes the favicon, the `any` and `maskable` PNGs, the iOS touch icon and `og.png` into `public/`.
 
 ### 2. Update Repository Name
 

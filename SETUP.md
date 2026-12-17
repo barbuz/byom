@@ -2,28 +2,13 @@
 
 ## Icon Setup
 
-The project includes SVG placeholders for icons. To create proper PNG icons:
+The icon set is generated from the brand mark (`src/lib/brand-mark.svg`):
 
-### Option 1: Online Converter
-1. Go to https://cloudconvert.com/svg-to-png
-2. Upload `public/icon-192.svg` and convert to PNG (192x192)
-3. Upload `public/icon-512.svg` and convert to PNG (512x512)
-4. Save the PNGs as `public/icon-192.png` and `public/icon-512.png`
-
-### Option 2: Using Inkscape (if installed)
 ```bash
-inkscape public/icon-192.svg -w 192 -h 192 -o public/icon-192.png
-inkscape public/icon-512.svg -w 512 -h 512 -o public/icon-512.png
+npm run icons
 ```
 
-### Option 3: Using ImageMagick (if installed)
-```bash
-magick convert -background none -size 192x192 public/icon-192.svg public/icon-192.png
-magick convert -background none -size 512x512 public/icon-512.svg public/icon-512.png
-```
-
-### Option 4: Design Your Own
-Create custom PNG icons at 192x192 and 512x512 pixels using any graphics editor.
+That writes the favicon, the `any` and `maskable` PNGs, the iOS touch icon and `og.png` into `public/`. Edit the SVG and re-run it rather than touching those files.
 
 ## GitHub Pages Configuration
 

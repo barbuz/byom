@@ -3,8 +3,8 @@
  * with its bowl as a pennant. The bowl's own curve forms the pennant's top
  * edge and is mirrored below the tip, so the flag points sideways at
  * mid-height instead of down — using the bowl as the whole sail read as a
- * scythe. The foot of the pole is the marked point, which makes the same
- * shape a reference-point marker and the app icon.
+ * scythe. The foot of the pole is the marked point, so the shape reads as a
+ * flag planted on the reference point it marks.
  *
  * Coordinates are the source mark's own; "filled" means the bowl's counter is
  * painted in, so the pennant is a solid sail rather than the b's outline.
@@ -23,7 +23,6 @@ const PENNANT = {
 const pennantSpanX = PENNANT.tipX - PENNANT.left;
 const controlX = PENNANT.left + PENNANT.control.x * pennantSpanX;
 const controlTopY = PENNANT.top + (PENNANT.tipY - PENNANT.top) * PENNANT.control.y;
-const controlBottomY = PENNANT.bottom - (PENNANT.bottom - PENNANT.tipY) * PENNANT.control.y;
 
 /** The pennant's top edge height at x, by inverting its monotonic x(t). */
 function pennantEdgeY(x) {
@@ -64,38 +63,8 @@ export const MARK_BOUNDS = {
   maxY: POLE.base + POLE.width / 2,
 };
 
-const round = (value) => Number(value.toFixed(2));
-
-export const MARK_POLE_WIDTH = POLE.width;
-export const MARK_POLE_PATH = `M${POLE.x},${round(POLE_END)} L${POLE.x},${POLE.base}`;
-
 /** The pennant's Bezier control point, normalised to the pennant's box. */
 export const PENNANT_CONTROL = PENNANT.control;
-
-export const MARK_PENNANT_PATH =
-  `M${round(PENNANT.left)},${round(PENNANT.top)}`
-  + ` Q${round(controlX)},${round(controlTopY)} ${PENNANT.tipX},${PENNANT.tipY}`
-  + ` Q${round(controlX)},${round(controlBottomY)} ${round(PENNANT.left)},${PENNANT.bottom} Z`;
-
-/**
- * Where the mark sits inside the square app icon. The content box is 44 of 64
- * units, which keeps it inside the maskable icon's safe circle (80%).
- */
-export const MARK_ICON = (() => {
-  const size = 64;
-  const box = size - 2 * 10;
-  const scale = Math.min(
-    box / (MARK_BOUNDS.maxX - MARK_BOUNDS.minX),
-    box / (MARK_BOUNDS.maxY - MARK_BOUNDS.minY),
-  );
-  return {
-    size,
-    radius: 14,
-    scale,
-    x: size / 2 - ((MARK_BOUNDS.minX + MARK_BOUNDS.maxX) / 2) * scale,
-    y: size / 2 - ((MARK_BOUNDS.minY + MARK_BOUNDS.maxY) / 2) * scale,
-  };
-})();
 
 /**
  * Screen-space marker for a reference point, in CSS pixels: the mark at a
