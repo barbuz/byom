@@ -48,14 +48,17 @@ describe('drawPendingPoint', () => {
     // Every edge is an outline: nothing is filled, mast included.
     expect(ctx.calls.some((c) => c[0] === 'fill')).toBe(false);
 
-    // The mast is a capsule outline, not a solid stroke: cap arcs at the
-    // pole's half-width above and below the foot, stroked once for the white
-    // halo and once for the colour.
+    // The whole silhouette is one outline: only the foot's cap is an arc, and
+    // there is no top cap or interior mast line. Each path is stroked once for
+    // the white halo and once for the colour.
     const poleRadius = POINT_FLAG.poleWidth / 2;
     const caps = ctx.calls.filter(
-      (c) => c[0] === 'arc' && c[1][0] === 0 && Math.abs(c[1][1]) > 0 && c[1][2] === poleRadius,
+      (c) => c[0] === 'arc' && c[1][0] === 0 && c[1][2] === poleRadius,
     );
-    expect(new Set(caps.map((c) => c[1][1])).size).toBe(2);
+    expect(caps).toHaveLength(2);
+    expect(caps.every((c) => c[1][1] < 0)).toBe(true);
+    expect(ctx.calls.filter((c) => c[0] === 'moveTo')).toHaveLength(2);
+    expect(ctx.calls.filter((c) => c[0] === 'closePath')).toHaveLength(2);
 
     // A dashed ring on the ground the new point will be planted in.
     const ring = ctx.calls.find(

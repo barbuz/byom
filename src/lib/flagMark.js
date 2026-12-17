@@ -23,13 +23,19 @@ const PENNANT = {
 const pennantSpanX = PENNANT.tipX - PENNANT.left;
 const controlX = PENNANT.left + PENNANT.control.x * pennantSpanX;
 const controlTopY = PENNANT.top + (PENNANT.tipY - PENNANT.top) * PENNANT.control.y;
+const controlBottomY = PENNANT.bottom - (PENNANT.bottom - PENNANT.tipY) * PENNANT.control.y;
 
-/** The pennant's top edge height at x, by inverting its monotonic x(t). */
-function pennantEdgeY(x) {
+/** The curve's parameter at x, where x is monotonic from left to tip. */
+function pennantCurveT(x) {
   const a = PENNANT.left - 2 * controlX + PENNANT.tipX;
   const b = 2 * (controlX - PENNANT.left);
   const c = PENNANT.left - x;
-  const t = (-b + Math.sqrt(b * b - 4 * a * c)) / (2 * a);
+  return (-b + Math.sqrt(b * b - 4 * a * c)) / (2 * a);
+}
+
+/** The pennant's top edge height at x, by inverting its monotonic x(t). */
+function pennantEdgeY(x) {
+  const t = pennantCurveT(x);
   return (1 - t) ** 2 * PENNANT.top + 2 * t * (1 - t) * controlTopY + t ** 2 * PENNANT.tipY;
 }
 
@@ -48,6 +54,23 @@ const POLE_END = (() => {
     end = Math.max(end, pennantEdgeY(x) + Math.sqrt(radius * radius - x * x));
   }
   return end;
+})();
+
+/**
+ * Where the pole's right side meets the pennant's lower curve. The union
+ * outline follows the pennant down to this point and then the exposed mast, so
+ * a dashed flag has no lines inside its silhouette. `controlX`/`controlY` are
+ * the split lower curve's control point for the segment from here to the tip.
+ */
+export const PENNANT_JOIN = (() => {
+  const x = POLE.width / 2;
+  const t = pennantCurveT(x);
+  return {
+    x,
+    y: PENNANT.bottom - pennantEdgeY(x),
+    controlX: (1 - t) * controlX + t * PENNANT.tipX,
+    controlY: (1 - t) * controlBottomY + t * PENNANT.tipY,
+  };
 })();
 
 export const MARK = {

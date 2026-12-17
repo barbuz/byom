@@ -1,6 +1,6 @@
 import { geoToUV, geoDistanceToUV, imageDivisor } from './transforms.js';
 import { pickGridStepForScale, visibleLines } from './grid.js';
-import { MARK, MARK_BOUNDS, POINT_FLAG } from './flagMark.js';
+import { MARK, MARK_BOUNDS, PENNANT_JOIN, POINT_FLAG } from './flagMark.js';
 import { imageToScreen, projectToImageBorder } from './viewport.js';
 import {
   DEFAULT_OVERLAY_COLOR,
@@ -119,27 +119,44 @@ function pennantPath(ctx, scale) {
   ctx.closePath();
 }
 
-/**
- * The pole, from the foot up to where its round cap hides under the bowl. The
- * stroke's bottom cap reaches exactly the origin, so the foot is the point.
- */
+/** The pole, from the foot up to where its round cap hides under the bowl. The
+ * stroke's bottom cap reaches exactly the origin, so the foot is the point. */
 function polePath(ctx, scale) {
   ctx.beginPath();
   ctx.moveTo(0, markerY(MARK.pole.base, scale));
   ctx.lineTo(0, markerY(MARK.pole.end, scale));
 }
 
-/** The pole as a capsule outline, so a dashed flag never fills its mast. */
-function poleOutlinePath(ctx, scale) {
-  const radius = (MARK.pole.width / 2) * scale;
-  const topY = markerY(MARK.pole.end, scale);
-  const bottomY = markerY(MARK.pole.base, scale);
+/**
+ * The whole flag silhouette — the pennant plus the exposed part of the mast —
+ * as one closed path, so a dashed outline has no lines inside the shape. The
+ * pennant's lower edge stops where the mast's right side leaves it.
+ */
+function flagOutlinePath(ctx, scale) {
+  const { pennant } = MARK;
+  const spanX = pennant.tipX - pennant.left;
+  const controlX = pennant.left + pennant.control.x * spanX;
+  const controlTopY = pennant.top + (pennant.tipY - pennant.top) * pennant.control.y;
+  const poleRadius = (MARK.pole.width / 2) * scale;
+  const poleBottomY = markerY(MARK.pole.base, scale);
+
   ctx.beginPath();
-  ctx.moveTo(-radius, bottomY);
-  ctx.lineTo(-radius, topY);
-  ctx.arc(0, topY, radius, Math.PI, Math.PI * 2);
-  ctx.lineTo(radius, bottomY);
-  ctx.arc(0, bottomY, radius, 0, Math.PI);
+  ctx.moveTo(pennant.left * scale, markerY(pennant.top, scale));
+  ctx.quadraticCurveTo(
+    controlX * scale,
+    markerY(controlTopY, scale),
+    pennant.tipX * scale,
+    markerY(pennant.tipY, scale),
+  );
+  ctx.quadraticCurveTo(
+    PENNANT_JOIN.controlX * scale,
+    markerY(PENNANT_JOIN.controlY, scale),
+    PENNANT_JOIN.x * scale,
+    markerY(PENNANT_JOIN.y, scale),
+  );
+  ctx.lineTo(poleRadius, poleBottomY);
+  ctx.arc(0, poleBottomY, poleRadius, 0, Math.PI);
+  ctx.lineTo(pennant.left * scale, markerY(pennant.top, scale));
   ctx.closePath();
 }
 
@@ -165,16 +182,12 @@ function drawFlag(ctx, color, scale = 1, { ghost = false } = {}) {
 
     ctx.strokeStyle = 'white';
     ctx.lineWidth = POINT_FLAG.halo * 2;
-    pennantPath(ctx, s);
-    ctx.stroke();
-    poleOutlinePath(ctx, s);
+    flagOutlinePath(ctx, s);
     ctx.stroke();
 
     ctx.strokeStyle = color;
     ctx.lineWidth = FLAG_OUTLINE_WIDTH;
-    pennantPath(ctx, s);
-    ctx.stroke();
-    poleOutlinePath(ctx, s);
+    flagOutlinePath(ctx, s);
     ctx.stroke();
     ctx.setLineDash([]);
   } else {
