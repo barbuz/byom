@@ -516,36 +516,43 @@
   }
 
   function zoomInAtScreenPoint(screenX, screenY) {
-    cancelZoomAnimation();
-
     const start = { ...transform };
     const targetScale = Math.min(MAX_SCALE, start.scale * DOUBLE_TAP_ZOOM);
-    if (targetScale <= start.scale) return;
+    if (targetScale <= start.scale) {
+      cancelZoomAnimation();
+      return;
+    }
 
     const center = { x: screenX, y: screenY };
-    const applyScale = (scale) => {
+    // Interpolate the scale geometrically (constant perceived zoom speed) and
+    // derive the translate from it, so the tapped point stays put throughout.
+    animateView((eased, t) => {
+      // Snap to the target on the last frame so float error cannot leave the
+      // scale a hair past the clamp.
+      const scale = t < 1 ? start.scale * Math.pow(targetScale / start.scale, eased) : targetScale;
       const zoomed = pinchZoomTransform(center, start, scale, center);
       transform.scale = zoomed.scale;
       transform.translateX = zoomed.translateX;
       transform.translateY = zoomed.translateY;
       scheduleRender();
-    };
+    });
+  }
+
+  // One eased transition for every view move the app animates (double-tap zoom,
+  // Center on me). `apply` receives the eased progress and the raw progress, so
+  // a caller can snap on the final frame.
+  function animateView(apply) {
+    cancelZoomAnimation();
 
     if (prefersReducedMotion()) {
-      applyScale(targetScale);
+      apply(1, 1);
       return;
     }
 
-    // Interpolate the scale geometrically (constant perceived zoom speed) and
-    // derive the translate from it, so the tapped point stays put throughout.
     const startedAt = performance.now();
     const step = () => {
       const t = Math.min(1, (performance.now() - startedAt) / ZOOM_ANIMATION_MS);
-      const eased = 1 - Math.pow(1 - t, 3);
-      // Snap to the target on the last frame so float error cannot leave the
-      // scale a hair past the clamp.
-      const scale = t < 1 ? start.scale * Math.pow(targetScale / start.scale, eased) : targetScale;
-      applyScale(scale);
+      apply(1 - Math.pow(1 - t, 3), t);
       zoomAnimationFrame = t < 1 ? requestAnimationFrame(step) : null;
     };
     zoomAnimationFrame = requestAnimationFrame(step);
@@ -807,7 +814,6 @@
   function centerOnUser() {
     const position = userPosition;
     if (!position || !geoTransform) return;
-    cancelZoomAnimation();
 
     let imageX;
     let imageY;
@@ -827,15 +833,23 @@
       ({ x: imageX, y: imageY } = projectToImageBorder(imageX, imageY, imageWidth, imageHeight));
     }
 
-    transform = centerOnImagePoint(
+    const start = { ...transform };
+    const target = centerOnImagePoint(
       imageX,
       imageY,
-      transform,
+      start,
       imageWidth,
       imageHeight,
       { x: canvasWidth / 2, y: canvasHeight / 2 },
     );
-    scheduleRender();
+
+    // Ease the pan like the double-tap zoom rather than snapping, so the marker
+    // stays trackable on the way to the centre.
+    animateView((eased) => {
+      transform.translateX = start.translateX + (target.translateX - start.translateX) * eased;
+      transform.translateY = start.translateY + (target.translateY - start.translateY) * eased;
+      scheduleRender();
+    });
   }
 
   function togglePointsMode() {
