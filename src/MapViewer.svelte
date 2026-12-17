@@ -1161,12 +1161,9 @@
   }
 
   /**
-   * Hand the debug screen's own numbers to the feedback page, then go.
-   *
-   * Coordinates are left out on purpose: a report is an email, and latitude and
-   * longitude are where the person reporting is standing. The image positions
-   * and the linear part of the fit are what diagnose a misplaced pin, and
-   * neither says where anybody is.
+   * Hand the debug screen's own numbers to the feedback page, then go. The log
+   * carries the coordinates too: the page shows it in full and drops it in one
+   * click, so what to send is the reader's call.
    */
   async function reportBug() {
     const fixUV = userPosition && geoTransform
@@ -1185,8 +1182,9 @@
       nearCollinear: geoTransformNearCollinear,
       folded: geoTransformFolded,
       groundMarginSigma: geoTransform?.layout?.groundMarginSigma ?? null,
-      // a, b, d, e only: the offsets would pin the map to a place.
-      coefficients: m ? [m[0], m[1], m[3], m[4]].map((n) => n.toPrecision(4)).join(', ') : null,
+      matrix: m ? [m[0], m[1], m[2], m[3], m[4], m[5]] : null,
+      originLat: geoTransform?.extentTransform?.lat0 ?? null,
+      originLon: geoTransform?.extentTransform?.lon0 ?? null,
       referencePoints,
       imageWidth,
       imageHeight,

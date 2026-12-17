@@ -12,7 +12,9 @@ const snapshot = {
   nearCollinear: false,
   folded: true,
   groundMarginSigma: 4.2,
-  coefficients: '0.0012, 0.0000, 0.0000, -0.0011',
+  matrix: [0.0012, 0, 0.5, 0, -0.0011, 0.25],
+  originLat: 51.5074,
+  originLon: -0.1278,
   referencePoints: [
     { lat: 51.5, lon: -0.12, u: 0.1, v: 0.2, accuracy: 8 },
     { lat: 51.6, lon: -0.13, u: 0.9, v: 0.8 },
@@ -35,24 +37,34 @@ describe('formatDiagnosticLog', () => {
     expect(log).toContain('Geolocation permission: granted');
   });
 
-  it('never carries a coordinate', () => {
+  it('carries the coordinates, and says how to drop them', () => {
     const log = formatDiagnosticLog(snapshot);
-    expect(log).not.toContain('51.507351');
-    expect(log).not.toContain('-0.127758');
-    expect(log).not.toContain('51.6');
-    expect(log).toContain('Latitude and longitude are left out');
+    expect(log).toContain('GPS fix: 51.507351, -0.127758 (±12 m)');
+    expect(log).toContain('1. GPS 51.500000, -0.120000 · image (0.100, 0.200), ±8 m');
+    expect(log).toContain('origin: lat 51.507400, lon -0.127800');
+    expect(log).toContain('matrix: 1.200e-3, 0.000e+0, 5.000e-1, 0.000e+0, -1.100e-3, 2.500e-1');
+    expect(log).toContain('Drop the log on the feedback page');
   });
 
   it('keeps what diagnoses a misplaced pin', () => {
     const log = formatDiagnosticLog(snapshot);
-    expect(log).toContain('GPS fix: ±12 m');
+    expect(log).toContain('GPS fix on the image');
     expect(log).toContain('GPS fix on the image: (0.421, 0.638)');
     expect(log).toContain('Transform: affine');
     expect(log).toContain('folded: yes');
     expect(log).toContain('layout margin: 4.2σ');
     expect(log).toContain('Reference points: 2');
-    expect(log).toContain('2. image (0.900, 0.800)');
+    expect(log).toContain('2. GPS 51.600000, -0.130000 · image (0.900, 0.800)');
     expect(log).toContain('Image: 3024×4032');
+  });
+
+  it('writes a point without coordinates as an image position alone', () => {
+    const log = formatDiagnosticLog({
+      ...snapshot,
+      referencePoints: [{ u: 0.25, v: 0.75 }],
+    });
+    expect(log).toContain('1. image (0.250, 0.750)');
+    expect(log).not.toContain('GPS 51');
   });
 
   it('says so when there is no fit and no fix', () => {
@@ -61,7 +73,7 @@ describe('formatDiagnosticLog', () => {
       position: null,
       positionUV: null,
       transformType: null,
-      coefficients: null,
+      matrix: null,
       referencePoints: [],
     });
     expect(log).toContain('GPS fix: none');
