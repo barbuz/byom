@@ -29,9 +29,13 @@ const side = Math.max(vw, vh);
 
 const round = (value) => Number(value.toFixed(4));
 
-// `scale` is the mark's width as a fraction of the tile: 0.86 is the "fit"
-// framing, which leaves the shadow room on every side; 0.66 keeps the mark
-// inside the maskable safe circle, whose diameter is 0.8 of the tile.
+// `scale` is the mark's width as a fraction of the tile. 0.86 is the "fit"
+// framing, which leaves the shadow room on every side. The maskable icons use
+// 0.82: measured on the rendered tile the parchment's furthest pixel sits at
+// 321 x scale from the centre, against 232 for a full-tile circle mask and
+// about 262 for a squircle edge — so 0.82 fills a squircle ("rolls almost touch
+// the sides") and clips only on a round-mask launcher. The 0.66 it shipped with
+// was framed for the 80% safe circle, which left it looking small on Android.
 function iconSvg(px, { scale, background, radius = 0 }) {
   const rx = radius ? ` rx="${round(side * radius)}"` : '';
   return [
@@ -56,12 +60,12 @@ console.log('wrote', 'favicon.svg');
 
 // "any" icons are shown as-is (desktop install, taskbar), so they carry the
 // rounded tile and the mark at 0.86. "maskable" icons are cropped to whatever
-// shape the launcher uses, so they are full-bleed and the mark sits inside the
-// safe circle instead.
+// shape the launcher uses, so they are full-bleed and the mark is sized to fill
+// the mask rather than the safe circle.
 for (const size of [192, 512]) {
   for (const [suffix, opts] of [
     ['', { scale: 0.86, background: TILE, radius: 0.22 }],
-    ['-maskable', { scale: 0.66, background: TILE }],
+    ['-maskable', { scale: 0.82, background: TILE }],
   ]) {
     const file = `icon-${size}${suffix}.png`;
     writeFileSync(resolve(outDir, file), png(iconSvg(size, opts), size));
