@@ -18,6 +18,8 @@ vi.mock("./lib/db.js", () => dbMocks);
 afterEach(() => {
   vi.resetModules();
   window.location.hash = "";
+  document.body.innerHTML = "";
+  delete navigator.serviceWorker;
 });
 
 describe("main bootstrap", () => {
@@ -29,5 +31,21 @@ describe("main bootstrap", () => {
     await import("./main.js");
 
     expect(target.textContent).toContain("bring your own map");
+  });
+
+  it("registers the worker past the HTTP cache so deploys are noticed promptly", async () => {
+    const register = vi.fn(async () => ({}));
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      value: { register },
+    });
+    const target = document.createElement("div");
+    target.id = "app";
+    document.body.appendChild(target);
+
+    await import("./main.js");
+    window.dispatchEvent(new Event("load"));
+
+    expect(register).toHaveBeenCalledWith("/byom/sw.js", { updateViaCache: "none" });
   });
 });

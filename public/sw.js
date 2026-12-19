@@ -5,6 +5,11 @@
 const APP_VERSION = '__APP_VERSION__';
 const BUILD_ID = '__BUILD_ID__';
 
+// The hashed entry bundle (JS + CSS) that the built index.html loads, injected
+// by vite.config.js. Content-hashed, so precaching it is always safe; without
+// it the precached HTML would still have to fetch the app from the network.
+const BUNDLE_ASSETS = __BUNDLE_ASSETS__;
+
 // The app shell is versioned per deployment. Changing this name is what makes
 // the browser install a new worker and drop the previous shell: without it,
 // index.html would be served from the cache forever (see TROUBLESHOOTING.md).
@@ -38,6 +43,7 @@ const SHELL_ASSETS = [
   OFFLINE_URL,
   '/byom/manifest.json',
   '/byom/favicon.svg',
+  '/byom/apple-touch-icon.png',
   '/byom/icon-192.png',
   '/byom/icon-192-maskable.png',
   '/byom/icon-512.png',
@@ -53,6 +59,7 @@ const SHELL_PATHS = new Set([
   '/byom/index.html',
   '/byom/manifest.json',
   '/byom/favicon.svg',
+  '/byom/apple-touch-icon.png',
   '/byom/icon-192.png',
   '/byom/icon-192-maskable.png',
   '/byom/icon-512.png',
@@ -66,9 +73,22 @@ const CACHEABLE_DESTINATIONS = ['script', 'style', 'image', 'font', 'worker'];
 // Install event - cache essential assets
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(SHELL_CACHE).then((cache) => {
-      return cache.addAll(SHELL_ASSETS);
-    })
+    (async () => {
+      const shell = await caches.open(SHELL_CACHE);
+      await shell.addAll(SHELL_ASSETS);
+
+      // The shell HTML alone is not the app: without the hashed JS/CSS it
+      // references, the launch would still wait on the network. Cache the entry
+      // bundle the build declared. Its URL is content-hashed, so an entry that
+      // is already in the shared asset cache is left untouched.
+      const assets = await caches.open(ASSET_CACHE);
+      await Promise.all(
+        BUNDLE_ASSETS.map(async (url) => {
+          if (await assets.match(url)) return;
+          await assets.add(url);
+        })
+      );
+    })()
   );
   self.skipWaiting();
 });
@@ -92,9 +112,9 @@ function isCacheable(response) {
 }
 
 // Cache-first: the app is offline-first, so a cached response always wins.
-async function cacheFirst(request, cacheName) {
+async function cacheFirst(request, cacheName, matchOptions = {}) {
   const cache = await caches.open(cacheName);
-  const cached = await cache.match(request);
+  const cached = await cache.match(request, matchOptions);
   if (cached) return cached;
 
   const response = await fetch(request);
@@ -105,16 +125,20 @@ async function cacheFirst(request, cacheName) {
   return response;
 }
 
+// A launch must never wait for the network. The shell is answered from the
+// precached copy alone: an installed PWA opened on a poor connection would
+// otherwise sit on a fetch that hangs or fails before falling back. Any
+// same-origin navigation resolves to the shell because routing is hash-based;
+// the query is ignored so `?share-target=1` and launcher-added parameters
+// still hit the cache. Only a missing shell (evicted storage, a first load
+// before install finished) falls through to the network.
 async function serveShell(request) {
-  try {
-    return await cacheFirst(request, SHELL_CACHE);
-  } catch (error) {
-    // Offline navigation to a path that was never cached: fall back to the
-    // precached shell so the client-side router can handle the route.
-    const offline = await caches.match(OFFLINE_URL, { cacheName: SHELL_CACHE });
-    if (offline) return offline;
-    throw error;
-  }
+  const cached =
+    (await caches.match(request, { cacheName: SHELL_CACHE, ignoreSearch: true })) ||
+    (await caches.match(OFFLINE_URL, { cacheName: SHELL_CACHE }));
+  if (cached) return cached;
+
+  return fetch(request);
 }
 
 function shareRedirect(status) {
@@ -187,7 +211,9 @@ self.addEventListener('fetch', (event) => {
   }
 
   if (SHELL_PATHS.has(new URL(request.url).pathname)) {
-    event.respondWith(cacheFirst(request, SHELL_CACHE));
+    // Public files keep fixed pathnames and are precached without the release
+    // query that the build stamps onto them, so match on the pathname alone.
+    event.respondWith(cacheFirst(request, SHELL_CACHE, { ignoreSearch: true }));
     return;
   }
 

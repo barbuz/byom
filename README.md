@@ -228,16 +228,27 @@ SHA is unique per deploy by construction, so there is no counter to forget;
 local builds fall back to a timestamp, and each dev server run gets its own id
 so development never serves a stale shell.
 
+The registration in `src/main.js` passes `updateViaCache: 'none'`, so the
+browser's update check fetches `sw.js` past its HTTP cache. GitHub Pages serves
+`sw.js` with `max-age=600`; without the option a deploy can go unnoticed for up
+to ten minutes. The check runs in the background on every launch, and if it
+fails (for example offline) the current worker keeps serving the app.
+
 The app uses **two** caches, and the distinction matters:
 
-- `byom-shell-*` — `index.html` and the manifest. Versioned per deployment and
-  purged on activate, otherwise `index.html` would be served from the cache
-  forever and new deploys would be invisible.
+- `byom-shell-*` — `index.html`, the manifest and the fixed-URL icons.
+  Versioned per deployment and purged on activate, otherwise `index.html`
+  would be served from the cache forever and new deploys would be invisible.
+  A launch is answered from this cache alone, never from the network, so an
+  installed app opens instantly even on a poor connection.
 - `byom-assets` — content-hashed bundles, styles and images (e.g.
   `assets/index-CTeZ7-mB.js`). Deliberately **not** versioned: a content-hashed
   URL can never be stale, and retaining it means a tab left open across a
   deployment can still resolve the filenames it was built against. Cleanup is
-  scoped to the `byom-shell-` prefix so this cache survives updates.
+  scoped to the `byom-shell-` prefix so this cache survives updates. The
+  entry JS/CSS that `index.html` loads is precached here at install time
+  (`BUNDLE_ASSETS`, injected by the build), so the first offline launch does
+  not need the network for the app itself either.
 
 **`DB_VERSION` is unrelated to releases.** It tracks the shape of the IndexedDB
 schema, not the app's version, and it is never purged by a service worker
@@ -283,9 +294,10 @@ jsdom alone cannot exercise the browser APIs the app uses, so the suite relies o
 - **MapLibre mock** - `MapViewer`'s "Select on Map" flow dynamically imports `maplibre-gl`; the component tests mock that module with fake `Map`/`Marker` classes (captured in `maplibreState`) so OSM coordinate selection can be driven headless.
 - **fake-indexeddb** - the `db` layer is tested against a real-ish IndexedDB via `fake-indexeddb/auto` (installed in `tests/setup.js`.). `MapViewer` and `MapList` flows mock `src/lib/db.js` directly for speed.
 - **`URL.createObjectURL`** - jsdom lacks it;the setup installs a stable fake for blob URLs.
+- **Fake service-worker scope** - `src/sw.test.js` reads `public/sw.js` and evaluates it with fake `self`, `caches` and `fetch` objects, so the worker's cache routing (shell-only navigation, precached entry bundle) is tested without a browser.
 
 
-Covered-but-unreachable,browser-only/build-infrastructure files (`src/main.js` - app bootstrap plus service-worker registration,, `public/sw.js` - service worker,, `svelte.config.js` - build config) are excluded from coverage via `coverage.exclude` in `vitest.config.js`,and each is also marked with inline `/* v8 ignore start/stop */` comments documenting why it is not unit-tested.
+Covered-but-unreachable,browser-only/build-infrastructure files (`src/main.js` - app bootstrap plus service-worker registration,, `public/sw.js` - service worker,, `svelte.config.js` - build config) are excluded from coverage via `coverage.exclude` in `vitest.config.js`,and each is also marked with inline `/* v8 ignore start/stop */` comments documenting why it carries no coverage. `public/sw.js` is exercised by `src/sw.test.js` through that fake scope.
 
 
 ## 🤝 Contributing

@@ -14,6 +14,25 @@ export const PREVIEW_DIMENSION = 1400;
 
 let pdfjsPromise = null;
 
+/**
+ * Raised when PDF.js or its worker cannot be fetched. Both are large chunks
+ * that are cached after the first PDF import, so this means the device has
+ * never downloaded them and cannot reach the network now.
+ */
+export class PdfReaderUnavailableError extends Error {
+  constructor(cause) {
+    super('The PDF reader could not be loaded');
+    this.name = 'PdfReaderUnavailableError';
+    this.cause = cause;
+  }
+}
+
+// PDF.js falls back to loading its worker on the main thread when the Worker
+// cannot be created; both failures surface through this message. With the PDF
+// bytes passed as `data`, the worker script is the only thing getDocument
+// fetches over the network.
+const WORKER_LOAD_FAILURE = /Setting up fake worker failed|Cannot load script at/i;
+
 export function isPdfFile(file) {
   const name = file?.name?.toLowerCase() ?? '';
   return file?.type === 'application/pdf' || name.endsWith('.pdf');
@@ -26,13 +45,20 @@ export function isPdfFile(file) {
  */
 export function getPdfjs() {
   if (!pdfjsPromise) {
-    pdfjsPromise = import('pdfjs-dist').then((pdfjs) => {
-      pdfjs.GlobalWorkerOptions.workerSrc = new URL(
-        'pdfjs-dist/build/pdf.worker.min.mjs',
-        import.meta.url,
-      ).toString();
-      return pdfjs;
-    });
+    pdfjsPromise = import('pdfjs-dist')
+      .then((pdfjs) => {
+        pdfjs.GlobalWorkerOptions.workerSrc = new URL(
+          'pdfjs-dist/build/pdf.worker.min.mjs',
+          import.meta.url,
+        ).toString();
+        return pdfjs;
+      })
+      .catch((error) => {
+        // A rejected import must not be cached: after reconnecting, the next
+        // PDF import has to be able to fetch the chunk again.
+        pdfjsPromise = null;
+        throw new PdfReaderUnavailableError(error);
+      });
   }
   return pdfjsPromise;
 }
@@ -40,7 +66,14 @@ export function getPdfjs() {
 export async function loadPdf(file) {
   const pdfjs = await getPdfjs();
   const data = new Uint8Array(await file.arrayBuffer());
-  return pdfjs.getDocument({ data }).promise;
+  try {
+    return await pdfjs.getDocument({ data }).promise;
+  } catch (error) {
+    if (WORKER_LOAD_FAILURE.test(error?.message ?? '')) {
+      throw new PdfReaderUnavailableError(error);
+    }
+    throw error;
+  }
 }
 
 // Scale that keeps the page's long edge within `maxEdge`. Pages already smaller
