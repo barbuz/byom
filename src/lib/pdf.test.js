@@ -1,11 +1,14 @@
 import { describe, it, expect, vi } from 'vitest';
+import { getDocument } from 'pdfjs-dist';
 import { stubCanvasToBlob } from '../../tests/setup.js';
 import {
   MAX_RENDER_DIMENSION,
   PREVIEW_DIMENSION,
   isPdfFile,
+  getPdfjs,
   loadPdf,
   pageRenderScale,
+  PdfReaderUnavailableError,
   renderPdfPageToBlob,
   renderPdfPageToCanvas,
 } from './pdf.js';
@@ -140,5 +143,48 @@ describe('loadPdf', () => {
   it('returns the resolved document', async () => {
     const doc = await loadPdf({ arrayBuffer: async () => new ArrayBuffer(4) });
     expect(doc.numPages).toBe(3);
+  });
+
+  it('reports an unavailable reader when the worker cannot be fetched', async () => {
+    getDocument.mockImplementationOnce(() => ({
+      promise: Promise.reject(
+        new Error('Setting up fake worker failed: "Failed to fetch dynamically imported module".'),
+      ),
+    }));
+
+    await expect(loadPdf({ arrayBuffer: async () => new ArrayBuffer(4) })).rejects.toBeInstanceOf(
+      PdfReaderUnavailableError,
+    );
+  });
+
+  it('passes other document errors through unchanged', async () => {
+    getDocument.mockImplementationOnce(() => ({
+      promise: Promise.reject(new Error('Invalid PDF structure')),
+    }));
+
+    await expect(loadPdf({ arrayBuffer: async () => new ArrayBuffer(4) })).rejects.toThrow(
+      'Invalid PDF structure',
+    );
+  });
+});
+
+describe('getPdfjs', () => {
+  it('reports an unavailable reader when the library cannot be fetched, and retries', async () => {
+    vi.resetModules();
+    vi.doMock('pdfjs-dist', () => {
+      throw new Error('offline');
+    });
+    const fresh = await import('./pdf.js');
+
+    const first = fresh.getPdfjs();
+    await expect(first).rejects.toBeInstanceOf(fresh.PdfReaderUnavailableError);
+
+    // The rejected import is not cached, so the next attempt starts a new one.
+    const second = fresh.getPdfjs();
+    expect(second).not.toBe(first);
+    await expect(second).rejects.toBeInstanceOf(fresh.PdfReaderUnavailableError);
+
+    vi.doUnmock('pdfjs-dist');
+    vi.resetModules();
   });
 });

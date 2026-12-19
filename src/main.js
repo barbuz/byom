@@ -13,10 +13,14 @@ const app = mount(App, {
 
 export default app;
 
-// Register service worker for PWA
+// Register service worker for PWA. `updateViaCache: 'none'` makes the update
+// check fetch sw.js past the HTTP cache: GitHub Pages serves it with a
+// 10-minute max-age, so without this a fresh deploy can go unnoticed for that
+// long. The check is background, and a failed one leaves the current worker in
+// place.
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/byom/sw.js')
+    navigator.serviceWorker.register('/byom/sw.js', { updateViaCache: 'none' })
       .then(registration => {
         console.log('ServiceWorker registered:', registration);
       })

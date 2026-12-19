@@ -25,14 +25,18 @@ const dbMocks = vi.hoisted(() => ({
 
 vi.mock('./lib/db.js', () => dbMocks);
 
-const pdfMocks = vi.hoisted(() => ({
-  isPdfFile: vi.fn(() => false),
-  loadPdf: vi.fn(),
-  renderPdfPageToBlob: vi.fn(async () => new Blob(['png'], { type: 'image/png' })),
-  // The real PdfPagePicker is rendered here, so the preview API must exist.
-  renderPdfPageToCanvas: vi.fn(async () => ({ promise: Promise.resolve(), cancel: () => {} })),
-  PREVIEW_DIMENSION: 1400,
-}));
+const pdfMocks = vi.hoisted(() => {
+  class PdfReaderUnavailableError extends Error {}
+  return {
+    isPdfFile: vi.fn(() => false),
+    loadPdf: vi.fn(),
+    renderPdfPageToBlob: vi.fn(async () => new Blob(['png'], { type: 'image/png' })),
+    // The real PdfPagePicker is rendered here, so the preview API must exist.
+    renderPdfPageToCanvas: vi.fn(async () => ({ promise: Promise.resolve(), cancel: () => {} })),
+    PREVIEW_DIMENSION: 1400,
+    PdfReaderUnavailableError,
+  };
+});
 
 vi.mock('./lib/pdf.js', () => pdfMocks);
 
@@ -576,6 +580,24 @@ describe('MapList PDF uploads', () => {
     await fireEvent.click(screen.getByRole('button', { name: /cancel/i }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(dbMocks.addMap).not.toHaveBeenCalled();
+  });
+
+  it('explains that the PDF reader needs a connection the first time', async () => {
+    dbMocks.getAllMaps.mockResolvedValue([]);
+    dbMocks.getAllReferencePoints.mockResolvedValue([]);
+    render(MapList);
+    await screen.findByText(/no maps yet/i);
+
+    const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
+    pdfMocks.isPdfFile.mockReturnValue(true);
+    pdfMocks.loadPdf.mockRejectedValue(new pdfMocks.PdfReaderUnavailableError('offline'));
+
+    selectFiles([new File(['pdf'], 'plans.pdf', { type: 'application/pdf' })]);
+
+    await waitFor(() => expect(alertSpy).toHaveBeenCalled());
+    expect(alertSpy).toHaveBeenCalledWith(expect.stringMatching(/PDF reader/i));
+    expect(alertSpy).toHaveBeenCalledWith(expect.stringMatching(/screenshot/i));
     expect(dbMocks.addMap).not.toHaveBeenCalled();
   });
 });

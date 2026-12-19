@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { getAllMaps, getAllReferencePoints, addMap, importMap, deleteMap, renameMap } from './lib/db.js';
   import { createPositionWatch } from './lib/geolocation.js';
-  import { isPdfFile, loadPdf, renderPdfPageToBlob } from './lib/pdf.js';
+  import { isPdfFile, loadPdf, renderPdfPageToBlob, PdfReaderUnavailableError } from './lib/pdf.js';
   import { isByomFile, readMapArchive, NotByomError } from './lib/mapArchive.js';
   import { consumeLaunchedFiles } from './lib/fileLaunch.js';
   import { consumeSharedFiles, clearShareTargetParam } from './lib/shareTarget.js';
@@ -291,6 +291,10 @@
       // a specific message; a genuine bug in the import path stays generic.
       if (error instanceof NotByomError) {
         alert(`${file.name} is not a BYOM map file. Choose a map image, a PDF, or a .byom file.`);
+      } else if (error instanceof PdfReaderUnavailableError) {
+        alert(
+          "BYOM couldn't load the PDF reader. It is downloaded once and then cached, so it needs a connection the first time. Reconnect and try again, or add a screenshot of the page instead.",
+        );
       } else if (isQuotaExceededError(error)) {
         alert('Not enough storage to add this map. Delete a map you no longer need and try again.');
       } else {

@@ -8,6 +8,15 @@ const pkg = JSON.parse(readFileSync(resolve(__dirname, 'package.json'), 'utf8'))
 const BASE = '/byom/'; // Update this to match your GitHub repo name
 const SW_SOURCE = resolve(__dirname, 'public/sw.js');
 
+const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// The entry JS/CSS the built index.html loads. Derived from BASE so renaming
+// the repo cannot silently leave the offline bundle unprecached.
+const ENTRY_ASSET_PATTERN = new RegExp(
+  `(?:src|href)="(${escapeRegExp(BASE)}assets/[^"?]+)"`,
+  'g',
+);
+
 // A new cache name per deployment is what makes the browser install the new
 // service worker and drop the previous app shell. The commit SHA is unique by
 // construction, so no number is bumped by hand; local builds fall back to a
@@ -15,10 +24,11 @@ const SW_SOURCE = resolve(__dirname, 'public/sw.js');
 // stale shell.
 const BUILD_ID = process.env.GITHUB_SHA?.slice(0, 7) ?? Date.now().toString(36);
 
-const renderServiceWorker = (code) =>
+const renderServiceWorker = (code, bundleAssets = []) =>
   code
     .replaceAll('__APP_VERSION__', pkg.version)
-    .replaceAll('__BUILD_ID__', BUILD_ID);
+    .replaceAll('__BUILD_ID__', BUILD_ID)
+    .replaceAll('__BUNDLE_ASSETS__', JSON.stringify(bundleAssets));
 
 /**
  * Vite copies public/ verbatim, so the placeholders in public/sw.js survive
@@ -55,7 +65,17 @@ function serviceWorkerVersioning() {
         this.warn(`sw.js not found at ${output}; version placeholders left as-is`);
         return;
       }
-      writeFileSync(output, renderServiceWorker(readFileSync(output, 'utf8')));
+
+      // Precaching the shell is not enough for an offline launch: the HTML
+      // still has to fetch the hashed JS/CSS. Take exactly the entry bundle the
+      // built index.html loads, so the worker can cache it at install time.
+      const indexPath = resolve(__dirname, 'dist/index.html');
+      const html = existsSync(indexPath) ? readFileSync(indexPath, 'utf8') : '';
+      const bundleAssets = [
+        ...new Set([...html.matchAll(ENTRY_ASSET_PATTERN)].map((match) => match[1])),
+      ];
+
+      writeFileSync(output, renderServiceWorker(readFileSync(output, 'utf8'), bundleAssets));
     },
   };
 }

@@ -141,6 +141,22 @@ npm run dev -- --port 3000
 3. **Check console**: Look for network errors
 4. **Fallback**: Use GPS or manual coordinate entry
 
+### PDF import fails offline
+
+**Problem**: Adding a PDF shows "BYOM couldn't load the PDF reader".
+
+**Why**: PDF.js and its worker are large files that are downloaded on the first
+PDF import and cached afterwards. A device that has never imported a PDF while
+online cannot download them offline.
+
+**Solutions**:
+
+1. **Reconnect and try again.** The failed download is not remembered, so the
+   retry works as soon as there is a connection — no reload needed.
+2. **Use a screenshot** of the page as an image instead. Exporting the page from
+   the PDF app as a PNG/JPEG is even better, since it keeps the full resolution.
+3. **Import one PDF while online** so the reader is cached for later offline use.
+
 ### Touch gestures not working
 
 **Problem**: Can't zoom/pan/rotate on mobile
@@ -214,6 +230,32 @@ npm run build
 4. **Check workflow**: 
    - Actions tab → Check for failed builds
    - View workflow logs
+
+### PWA opens slowly or shows a connection error
+
+**Problem**: Launching the installed app on a poor connection sits on a blank or
+splash screen, or fails with a browser connectivity error.
+
+**Why**: A launch is a navigation, and the service worker answers it from the
+precached shell without touching the network. The shell and the entry JS/CSS are
+precached during the worker's install, so this should be instant. If it is not,
+the cache is missing or the worker is not controlling the launch.
+
+**Solutions**:
+
+1. **Open the app once while online.** A new deployment installs a new worker
+   and precaches its shell; on a poor connection that install can take a while
+   or fail, so the previous worker keeps serving the previous shell until it
+   succeeds.
+2. **Check the caches**: DevTools → Application → Cache Storage should list
+   `byom-shell-<APP_VERSION>-<BUILD_ID>` (the HTML and icons) and `byom-assets`
+   (the hashed JS/CSS). If the shell cache is empty, storage was evicted.
+3. **Check the worker**: DevTools → Application → Service Workers should show
+   the worker as *activated* and the page as *controlled*. If it is not, reload
+   once while online.
+4. **Keep the install**: a home-screen launch relies on the installed app's
+   worker registration. Clearing site data removes it; opening the app once
+   online restores it.
 
 ### Service Worker not updating
 

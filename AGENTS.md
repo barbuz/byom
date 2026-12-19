@@ -67,6 +67,7 @@ Run tests: `npm test` or `npm run test:coverage`. Test glob: `src/**/*.test.js` 
 - `window.confirm`/`window.alert` are auto-mocked in tests/setup.js.
 - Coverage: per-file line thresholds in `vitest.config.js` (e.g., `src/lib/transforms.js` 100%, `src/MapViewer.svelte` 93%). `reportOnFailure` prints a report on failure. If you improve coverage, raise thresholds; never lower them.
 - Excluded from coverage: `src/main.js`, `public/sw.js`, `svelte.config.js` (browser-only/build-infra). Keep their inline `/* v8 ignore */` markers in sync with the exclude list.
+- `src/sw.test.js` reads `public/sw.js` and evaluates it in a fake worker scope (fake `self`, `caches`, `fetch`) so the worker's cache routing is tested without a browser. Keep it in step with any change to `sw.js`; the file itself stays excluded from coverage.
 - README coverage numbers may lag; trust `npm run test:coverage`.
 
 ## Conventions
@@ -103,7 +104,7 @@ Run tests: `npm test` or `npm run test:coverage`. Test glob: `src/**/*.test.js` 
 - "Add Map" opens the file input directly (`accept="image/*,application/pdf,.byom"`, no `capture` attribute) with no in-app pre-menu. Android browsers (Firefox included) treat `capture="environment"` as a *preference*, not a routing decision, so the old Take Photo / Choose File menu duplicated the platform's own Camera/Files sheet. One `accept` input already surfaces exactly one native chooser, so do not reintroduce a second chooser or a `capture` hint in front of it. The non-image `application/pdf` type is deliberate: on Android/Chromium an image-only `accept` routes straight to the system Photo Picker, which has no Camera entry, whereas any non-image type makes Chromium show its Camera + Files sheet again (see the Android 14+ Chromium bug). Generic zip MIME types (`application/zip`) are deliberately *not* in `accept`: that would offer every `.zip` on the device, and `.byom` is enough for the dialog. A `.byom` whose extension was stripped still imports, because `isByomFile` also matches a zip MIME with ZIP magic bytes.
 - **Install prompt** (`src/lib/install.js`, `src/components/InstallPrompt.svelte`): `main.js` calls `initInstallPrompt()` before mounting so an early `beforeinstallprompt` is not missed; `InstallPrompt` reads the singleton state, subscribes for changes, and renders a dismissible banner on the landing page. Chromium shows **Install** when the deferred event exists; iOS Safari (including iPadOS's `MacIntel` UA, detected by touch points) shows Share → Add to Home Screen instructions instead. The banner is hidden when the app is standalone or the user dismissed it (`localStorage['byom:install-dismissed']`). Firefox Android has no prompt event and no banner. Installing is the prerequisite for the Android share target and desktop File Handling routes.
 - **Map names**: a map's stored `name` starts as the picked filename, which for photos is a camera code or timestamp. `src/lib/mapName.js` (`deriveMapName(filename, { fallbackDate })`) turns that into a readable default: it strips a known extension, turns `_`/`.`/`-` into spaces, recognises camera codes (`IMG_20231114_123456`), separated/compact dates, screenshot/WhatsApp names and PDF `(page N/M)` suffixes, and falls back to `Map · <date>` (from `file.lastModified`) or `Untitled map`. It is a pure function with a 100% line threshold. Each image/PDF import opens `MapNameDialog` prefilled with that name; **Import** is the only action, and confirming without editing keeps the suggestion, so a multi-file import costs one confirmation per file. The dialog's cancel action is hidden for imports (`cancelLabel: null`), and backdrop/Escape do nothing in that mode; rename still shows **Cancel**. `.byom` imports keep their archive name and never prompt. Rename is offered on the landing card (pencil) and in the viewer menu (`Rename`), both through `db.renameMap(mapId, name)` (get + `put`, trims, rejects empty/missing). `name` is already a stored, indexed field, so no `DB_VERSION` bump is needed, and the export path picks up the new name for free. The viewer deliberately does not show the map name over the map; rename is available from the viewer menu and the landing card. Keep the dialog's `role="dialog"` backdrop, Escape handler and focus-on-open if it is restructured.
-- PDFs are supported by rasterising a page at import time (`src/lib/pdf.js`), not by teaching the rest of the app about PDFs. `renderPdfPageToBlob` draws the chosen page to a canvas and returns a PNG blob, which then flows through the unchanged image path (thumbnail, `imageBlob`, georeference, viewer). PDF.js is loaded by dynamic import and the worker is resolved with `new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url)` so Vite emits and base-prefixes it (`/byom/assets/...`); it stays out of the initial shell. A multi-page PDF opens `PdfPagePicker`; a single-page one skips that picker (both then pass through the name prompt). Page render is capped at `MAX_RENDER_DIMENSION` (3000 px long edge) so a full-sheet map cannot exhaust canvas memory on a phone. Imports are processed sequentially so several PDFs each get their own page prompt.
+- PDFs are supported by rasterising a page at import time (`src/lib/pdf.js`), not by teaching the rest of the app about PDFs. `renderPdfPageToBlob` draws the chosen page to a canvas and returns a PNG blob, which then flows through the unchanged image path (thumbnail, `imageBlob`, georeference, viewer). PDF.js is loaded by dynamic import and the worker is resolved with `new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url)` so Vite emits and base-prefixes it (`/byom/assets/...`); it stays out of the initial shell. A multi-page PDF opens `PdfPagePicker`; a single-page one skips that picker (both then pass through the name prompt). Page render is capped at `MAX_RENDER_DIMENSION` (3000 px long edge) so a full-sheet map cannot exhaust canvas memory on a phone. Imports are processed sequentially so several PDFs each get their own page prompt. PDF.js and its worker are large chunks cached only after the first PDF import, so an import on a device that never downloaded them while offline fails with `PdfReaderUnavailableError` (thrown for a failed `import('pdfjs-dist')` and for PDF.js's "Setting up fake worker failed" rejection, which is the worker script). `MapList` turns it into a specific "needs a connection the first time / add a screenshot of the page" alert rather than the generic "Failed to process X". A failed library import is not cached, so a retry after reconnecting works without a reload; other `getDocument` failures (corrupt or encrypted PDFs) pass through unchanged.
 - `PdfPagePicker` is the modal chrome (title, slider, page field, Import/Cancel) and delegates the preview to `PdfPagePreview.svelte`. `PdfPagePicker` is the only caller passing `doc` in; `MapList` supplies the already-loaded document so the picker never re-parses the PDF. The backdrop is the `role="dialog"` root and follows the `MapViewer` modal pattern (`tabindex="-1"`, click-outside and Escape both `oncancel`, `.modal-backdrop:focus { outline: none }`), so keep those handlers if you restructure it.
 - `PdfPagePreview` owns the rasterising and is the only consumer of `renderPdfPageToCanvas`, which returns PDF.js's render task rather than awaiting it so the effect can `cancel()` a render a newer page has superseded. It imports `PREVIEW_DIMENSION` itself (1400 px; the page picker does not pass a cap) and renders a single `.pdf-preview-stage` root — the canvas host plus the `{#if failed}` error underneath it — so the component is one flex item in the parent's preview frame and the error cannot be pushed out of the frame beside the canvas. Keep the single root: two sibling roots from this component land as competing flex items of the frame.
 - `PdfPagePreview` uses **one** `$effect` for the whole render lifecycle: it reads `page`, debounces by `DEBOUNCE_MS` (120 ms), creates a fresh `<canvas>` into a `bind:this` host, starts the render, and on cleanup clears the timer and cancels in-flight work. Debouncing in the effect's own cleanup means a fast slider drag restarts the timer and exactly one render starts — the page the user settles on (measured: 20 renders → 1 over a fast 20-page drag). It is deliberately not split into a "debounce writes state / canvas-keyed effect reads it" pair: that needs `{#key}` plus `untrack` to keep the two from re-triggering each other, and a single effect owns the whole lifecycle with no cross-effect coupling. Rasterising a canvas is an imperative side effect, which is the legitimate use of `$effect` — do not try to move it into the template; it is not derived state.
@@ -138,6 +139,11 @@ Three independent identifiers — do not conflate them:
 - **Build id**: commit SHA (`GITHUB_SHA`), injected into `public/sw.js` by the
   `byom:service-worker-versioning` Vite plugin. Never hand-edited; local builds
   fall back to a timestamp. This is what makes the browser pick up a new shell.
+  `src/main.js` registers the worker with `updateViaCache: 'none'`, so the
+  update check fetches `sw.js` past the browser's HTTP cache: GitHub Pages
+  serves it with `max-age=600`, and a fresh deploy would otherwise go unnoticed
+  for up to ten minutes. The check is background, and a failed one leaves the
+  current worker in place.
 - **`DB_VERSION`** (`src/lib/db.js`): IndexedDB schema only. Unrelated to
   releases; bump it just for schema migrations, with a migration in
   `onupgradeneeded`.
@@ -148,6 +154,28 @@ URLs cannot go stale, and retaining them keeps open tabs working). Cleanup is
 prefix-scoped to `byom-shell-`, so never widen it to all `byom-*` caches or the
 asset cache gets wiped on every deploy. Both caches are orthogonal to user data,
 which lives in IndexedDB and survives all updates.
+
+Navigation is answered from the precached shell alone: `serveShell` never
+touches the network while a shell exists, so an installed PWA opened on a poor
+connection cannot hang on a fetch before falling back. It matches with
+`ignoreSearch` (a launch can carry `?share-target=1` or launcher parameters) and
+falls back to `index.html` for any same-origin path, because routing is
+hash-based. `SHELL_PATHS` uses `ignoreSearch` for the same reason — the build
+stamps `?v=<app version>` onto the fixed-URL icons, favicon and manifest, and a
+query-sensitive match missed the precached copy every launch. Precaching the
+HTML alone is not enough for an offline launch: `byom:service-worker-versioning`
+reads the built `dist/index.html` in `closeBundle` and injects its
+`/byom/assets/...` entry JS/CSS into `public/sw.js` as `BUNDLE_ASSETS`, which
+`install` adds to `byom-assets` (skipping entries already present, since the
+URLs are content-hashed). The dev server serves `sw.js` through middleware with
+an empty list. `src/sw.test.js` evaluates the real `public/sw.js` in a fake
+worker scope with a fake Cache API to pin these routing decisions; `public/sw.js`
+itself stays excluded from coverage.
+
+`index.html` loads the Google Fonts stylesheet non-blockingly (`media="print"`
+plus `onload`). It is cross-origin, so the worker cannot cache it, and a
+render-blocking stylesheet made an offline-first launch wait on the network
+before first paint; the fallback faces in `App.css` cover the swap.
 
 ## Build / Deployment Notes
 
