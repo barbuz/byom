@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { FEEDBACK_NOTE_URL, FEEDBACK_URL, formatDiagnosticLog } from './feedback.js';
+import {
+  FEEDBACK_NOTE_URL,
+  FEEDBACK_URL,
+  formatDiagnosticLog,
+  formatLibraryLog,
+} from './feedback.js';
 
 const snapshot = {
   version: '1.4.2',
@@ -80,6 +85,75 @@ describe('formatDiagnosticLog', () => {
     expect(log).toContain('Transform: none');
     expect(log).toContain('Reference points: 0');
     expect(log).not.toContain('layout margin');
+  });
+});
+
+const library = {
+  version: '1.4.2',
+  standalone: false,
+  permission: 'granted',
+  position: { latitude: 51.507351, longitude: -0.127758, accuracy: 12.4 },
+  maps: [
+    {
+      name: 'Ridge trail',
+      pointCount: 3,
+      imageWidth: 3024,
+      imageHeight: 4032,
+      areaMeters: 1_250_000,
+      changedAt: Date.UTC(2026, 11, 10, 9, 30),
+    },
+    {
+      name: 'Old scan',
+      pointCount: 1,
+      imageWidth: 800,
+      imageHeight: 600,
+      areaMeters: Infinity,
+      changedAt: Date.UTC(2026, 11, 9),
+    },
+    { name: 'Broken image', pointCount: 0, imageWidth: null, imageHeight: null },
+  ],
+  lists: { near: 1, incomplete: 1, other: 1 },
+  storage: { usage: 12_900_000, quota: 2_147_483_648, persisted: false },
+};
+
+describe('formatLibraryLog', () => {
+  it('names the library rather than a map', () => {
+    const log = formatLibraryLog(library);
+    expect(log).toContain('byom — library log');
+    expect(log).toContain('Build: v1.4.2');
+    expect(log).toContain('Installed: no');
+    expect(log).not.toContain('Transform');
+    expect(log).not.toContain('Reference points');
+  });
+
+  it('lists every map with what the list classifies it by', () => {
+    const log = formatLibraryLog(library);
+    expect(log).toContain('Maps: 3');
+    expect(log).toContain('1. Ridge trail · 3024×4032 · 3 points · 1.25 km² · last changed 2026-12-10');
+    expect(log).toContain('2. Old scan · 800×600 · 1 point · last changed 2026-12-09');
+    expect(log).toContain('3. Broken image · no image size · 0 points');
+  });
+
+  it('counts the three sections and the storage the maps live in', () => {
+    const log = formatLibraryLog(library);
+    expect(log).toContain('Sections: here 1 · incomplete 1 · other 1');
+    expect(log).toContain('Storage: 12.3 MB used of 2.0 GB · persisted: no');
+  });
+
+  it('carries the fix, because an empty "Maps here" is the report', () => {
+    const log = formatLibraryLog(library);
+    expect(log).toContain('GPS fix: 51.507351, -0.127758 (±12 m)');
+    expect(log).toContain('Drop the log on the feedback page');
+  });
+
+  it('omits the storage line when the browser cannot estimate it', () => {
+    const log = formatLibraryLog({ ...library, storage: null });
+    expect(log).not.toContain('Storage:');
+  });
+
+  it('says so when there is no fix at all', () => {
+    const log = formatLibraryLog({ ...library, position: null });
+    expect(log).toContain('GPS fix: none');
   });
 });
 
