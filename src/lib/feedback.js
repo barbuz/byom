@@ -2,6 +2,9 @@
 export const FEEDBACK_APP = 'byom';
 export const FEEDBACK_URL = `https://barbuz.github.io/feedback/?app=${FEEDBACK_APP}`;
 
+/** The same page asking for something rather than reporting a fault: no log. */
+export const FEEDBACK_NOTE_URL = `${FEEDBACK_URL}&kind=note`;
+
 const ATTACHMENT_KEY = 'barbuz_feedback_attachment';
 
 const uv = (point) => `(${point.u.toFixed(3)}, ${point.v.toFixed(3)})`;

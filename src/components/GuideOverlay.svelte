@@ -1,6 +1,7 @@
 <script>
   import { onMount } from 'svelte';
   import Icon from '../lib/Icon.svelte';
+  import { FEEDBACK_NOTE_URL } from '../lib/feedback.js';
 
   let { onclose, showTutorial = false } = $props();
   let dialogEl = $state(null);
@@ -129,6 +130,15 @@
         <h3>Your data stays on your device</h3>
         <p>
           Maps and reference points are stored in your browser. Nothing is uploaded.
+        </p>
+      </section>
+
+      <section class="guide-note">
+        <h3>Something to tell me?</h3>
+        <p>
+          The map's menu has <strong>Report a bug</strong> when the app misbehaves, and it
+          sends the debug numbers with it. For anything else — a missing feature, a step
+          that made no sense — <a href={FEEDBACK_NOTE_URL}>send feedback</a>.
         </p>
       </section>
 
@@ -274,6 +284,11 @@
 
   .guide-note p {
     margin: 0;
+  }
+
+  .guide-note a {
+    color: var(--accent);
+    font-weight: 600;
   }
 
   .guide-actions {

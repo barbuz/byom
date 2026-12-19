@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FEEDBACK_URL, formatDiagnosticLog } from './feedback.js';
+import { FEEDBACK_NOTE_URL, FEEDBACK_URL, formatDiagnosticLog } from './feedback.js';
 
 const snapshot = {
   version: '1.4.2',
@@ -86,5 +86,9 @@ describe('formatDiagnosticLog', () => {
 describe('FEEDBACK_URL', () => {
   it('names the app the page asks about', () => {
     expect(FEEDBACK_URL).toBe('https://barbuz.github.io/feedback/?app=byom');
+  });
+
+  it('asks for a note in the guide, and a report in the menu', () => {
+    expect(FEEDBACK_NOTE_URL).toBe('https://barbuz.github.io/feedback/?app=byom&kind=note');
   });
 });
