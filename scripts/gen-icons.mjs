@@ -16,6 +16,10 @@ const mark = readFileSync(resolve(root, 'src/lib/brand-mark.svg'), 'utf8');
 // tile. Ink also keeps the pin's blue as the only saturated thing in the icon.
 const TILE = '#0a0e17';
 
+// 0.82 x 1.1: the "crop 1.1" framing, the largest the parchment can be before
+// a squircle mask starts cutting it rather than the shadow.
+const MASKED = 0.902;
+
 const body = mark
   .slice(mark.indexOf('>', mark.indexOf('<svg')) + 1, mark.lastIndexOf('</svg>'))
   .trim();
@@ -30,12 +34,17 @@ const side = Math.max(vw, vh);
 const round = (value) => Number(value.toFixed(4));
 
 // `scale` is the mark's width as a fraction of the tile. 0.86 is the "fit"
-// framing, which leaves the shadow room on every side. The maskable icons use
-// 0.82: measured on the rendered tile the parchment's furthest pixel sits at
-// 321 x scale from the centre, against 232 for a full-tile circle mask and
-// about 262 for a squircle edge — so 0.82 fills a squircle ("rolls almost touch
-// the sides") and clips only on a round-mask launcher. The 0.66 it shipped with
-// was framed for the 80% safe circle, which left it looking small on Android.
+// framing: the whole scroll with its shadow, which is what the unmasked icons
+// need (a rounded tile cuts its own corners, so nothing may sit in them).
+//
+// The masked icons — Android maskable, iOS touch — take the "crop 1.1" framing
+// at 0.902 instead, because there the launcher's mask is what cuts and the
+// parchment should reach it. Measured on the rendered tile, the parchment's
+// furthest pixel sits at 321 x scale from the centre, against 232 for a
+// full-tile circle mask and about 262 for a squircle edge: 0.902 fills a
+// squircle (the rolls almost touch its sides) and a round-mask launcher clips
+// only their tops. The 0.66 it shipped with was framed for the 80% safe circle,
+// which no launcher uses as its mask — that is why the Android icon looked small.
 function iconSvg(px, { scale, background, radius = 0 }) {
   const rx = radius ? ` rx="${round(side * radius)}"` : '';
   return [
@@ -65,7 +74,7 @@ console.log('wrote', 'favicon.svg');
 for (const size of [192, 512]) {
   for (const [suffix, opts] of [
     ['', { scale: 0.86, background: TILE, radius: 0.22 }],
-    ['-maskable', { scale: 0.82, background: TILE }],
+    ['-maskable', { scale: MASKED, background: TILE }],
   ]) {
     const file = `icon-${size}${suffix}.png`;
     writeFileSync(resolve(outDir, file), png(iconSvg(size, opts), size));
@@ -76,9 +85,9 @@ for (const size of [192, 512]) {
 // iOS ignores manifest icons for the home screen and falls back to a page
 // screenshot, so it needs its own link and asset. It masks the corners itself,
 // so the tile is full-bleed and the mark can sit larger than a maskable icon allows.
-writeFileSync(resolve(outDir, 'apple-touch-icon.png'), png(iconSvg(180, { scale: 0.8, background: TILE }), 180));
+writeFileSync(resolve(outDir, 'apple-touch-icon.png'), png(iconSvg(180, { scale: MASKED, background: TILE }), 180));
 console.log('wrote', 'apple-touch-icon.png');
 
 // The link preview reuses the icon at the size index.html declares.
-writeFileSync(resolve(outDir, 'og.png'), png(iconSvg(512, { scale: 0.82, background: TILE, radius: 0.22 }), 512));
+writeFileSync(resolve(outDir, 'og.png'), png(iconSvg(512, { scale: 0.86, background: TILE, radius: 0.22 }), 512));
 console.log('wrote', 'og.png');
