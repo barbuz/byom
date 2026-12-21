@@ -8,6 +8,8 @@
   import { consumeSharedFiles, clearShareTargetParam } from './lib/shareTarget.js';
   import { deriveMapName } from './lib/mapName.js';
   import { clearPointsMode } from './lib/mapMode.js';
+  import { isStandalone } from './lib/install.js';
+  import { formatLibraryLog, writeFeedbackAttachment } from './lib/feedback.js';
   import InstallPrompt from './components/InstallPrompt.svelte';
   import PdfPagePicker from './components/PdfPagePicker.svelte';
   import MapNameDialog from './components/MapNameDialog.svelte';
@@ -236,6 +238,52 @@
     } finally {
       loading = false;
     }
+  }
+
+  async function readStorage() {
+    try {
+      const estimate = await navigator.storage?.estimate?.();
+      if (!estimate) return null;
+      const persisted = await navigator.storage?.persisted?.();
+      return { usage: estimate.usage, quota: estimate.quota, persisted };
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Hand the list's own view of the library to the feedback page, then go.
+   *
+   * No map is open here, so there is no transform to report: the log is the
+   * library and the storage it lives in. The fix is in it because "Maps here"
+   * is the section that goes wrong, and a report without a fix cannot say
+   * whether the section was empty or the map was in the wrong one.
+   */
+  async function reportBug() {
+    const lists = classified;
+    const url = await writeFeedbackAttachment(
+      {
+        version: APP_VERSION,
+        standalone: isStandalone(),
+        position: userPosition,
+        maps: summaries.map((map) => ({
+          name: map.name,
+          pointCount: map.pointCount,
+          imageWidth: map.imageWidth,
+          imageHeight: map.imageHeight,
+          areaMeters: map.sizeMeters,
+          changedAt: map.lastModified,
+        })),
+        lists: {
+          near: lists.near.length,
+          incomplete: lists.incomplete.length,
+          other: lists.other.length,
+        },
+        storage: await readStorage(),
+      },
+      { label: 'library log', format: formatLibraryLog },
+    );
+    window.location.href = url;
   }
 
   async function handleFileSelect(event) {
@@ -609,7 +657,7 @@
 
   </main>
 
-  <AppFooter version={APP_VERSION} />
+  <AppFooter version={APP_VERSION} onReport={reportBug} />
 
   <button class="help-btn" onclick={() => (helpOpen = true)} aria-label="How it works">?</button>
 </div>

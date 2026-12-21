@@ -1,7 +1,7 @@
 <script>
   import BARBUZ_LOCKUP from './barbuz-lockup.svg?raw';
 
-  let { version = '' } = $props();
+  let { version = '', onReport = null } = $props();
 </script>
 
 <footer class="app-footer">
@@ -14,6 +14,12 @@
     <a href="https://github.com/barbuz/byom">source <span aria-hidden="true">↗</span></a>
     <span class="app-footer__dot" aria-hidden="true">·</span>
     <a href="https://donate.stripe.com/9B6eVd1madcF8Dt8yp1gs00">leave a tip <span aria-hidden="true">↗</span></a>
+    {#if onReport}
+      <span class="app-footer__dot" aria-hidden="true">·</span>
+      <button type="button" class="app-footer__report" onclick={onReport}>
+        report a bug <span aria-hidden="true">↗</span>
+      </button>
+    {/if}
   </p>
   {#if version}
     <p class="app-footer__version">v{version}</p>
@@ -45,8 +51,19 @@
     transition: color var(--dur-fast) var(--ease);
   }
 
-  .app-footer a:hover {
+  .app-footer a:hover,
+  .app-footer__report:hover {
     color: var(--accent);
+  }
+
+  .app-footer__report {
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: var(--muted);
+    cursor: pointer;
+    transition: color var(--dur-fast) var(--ease);
   }
 
   .app-footer__brand {

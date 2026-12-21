@@ -923,3 +923,34 @@ describe('MapList .byom imports', () => {
     await waitFor(() => expect(shareTargetMocks.clearShareTargetParam).toHaveBeenCalled());
   });
 });
+
+describe('MapList feedback', () => {
+  it('reports a bug from the footer with the library log, not a map log', async () => {
+    window.localStorage.clear();
+    renderList();
+    await screen.findByText('Downtown');
+
+    fireEvent.click(screen.getByRole('button', { name: /report a bug/i }));
+
+    const stored = await waitFor(() => {
+      const raw = window.localStorage.getItem('barbuz_feedback_attachment');
+      expect(raw).toBeTruthy();
+      return JSON.parse(raw);
+    });
+    expect(stored.app).toBe('byom');
+    expect(stored.label).toBe('library log');
+    expect(stored.text).toContain('byom — library log');
+    expect(stored.text).toContain('Maps: 3');
+    expect(stored.text).toContain('Sections: here 1 · incomplete 1 · other 1');
+    expect(stored.text).toContain('Downtown');
+    expect(stored.text).not.toContain('Transform:');
+    window.localStorage.clear();
+  });
+
+  it('leaves no log on the page until the link is used', async () => {
+    window.localStorage.clear();
+    renderList();
+    await screen.findByText('Downtown');
+    expect(window.localStorage.getItem('barbuz_feedback_attachment')).toBe(null);
+  });
+});
