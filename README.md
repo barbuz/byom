@@ -52,7 +52,7 @@ Each import offers a name prefilled with a readable version of the filename, so 
 ### 2. Add Reference Points
 Open **Reference points** (the flag button, top-left), then tap the map image where a point is. A bottom sheet asks for its real-world position, with the live fix and its accuracy shown above the actions:
 - 📍 **I'm here** uses your current GPS location
-- 🗺️ **Use online map** picks a position on OpenStreetMap (requires internet)
+- 🗺️ **Use online map** shows the photo and OpenStreetMap side by side to ground a point (map tiles need internet)
 - ⌨️ **Enter coordinates** accepts a typed latitude/longitude pair
 
 Tap outside the sheet to cancel. Two points fit a scale-and-rotate map, three fit a full affine fit, and four or more fit a smooth local warp.

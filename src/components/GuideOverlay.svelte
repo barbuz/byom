@@ -117,6 +117,18 @@
       </section>
 
       <section>
+        <h3>Grounding a point on the online map</h3>
+        <p>
+          When you add or edit a point on a real map, <strong>Use online map</strong> shows
+          the photo and OpenStreetMap side by side. Tap the feature on the photo, then the
+          same feature on the map, and <strong>Save point</strong> records both. You can
+          try the flow on the demo drawing, but it is not a real place, so it is most
+          useful on a real map. The online map needs a connection for its tiles; the rest
+          of the app works offline.
+        </p>
+      </section>
+
+      <section>
         <h3>If the position looks off</h3>
         <p>
           Tap a reference point to edit it. Add another point if the map is large or
