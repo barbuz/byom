@@ -149,6 +149,19 @@ describe("GroundingPanel", () => {
     unmount();
   });
 
+  it("uses the brand mark's location pin", async () => {
+    const { unmount } = await renderPanel();
+    const chosen = maplibreState.markers.find((marker) =>
+      marker.options.element?.classList.contains("grounding-chosen-marker"));
+
+    expect(chosen.options.element.innerHTML).toContain(
+      "M0,0C-7,-26 -40,-46 -40,-72A40,40 0 1 1 40,-72C40,-46 7,-26 0,0Z",
+    );
+    expect(chosen.options.element.innerHTML).toContain('r="13"');
+
+    unmount();
+  });
+
   it("resets the map to the bounds it opened with", async () => {
     const { unmount } = await renderPanel();
     const map = maplibreState.maps[0];
