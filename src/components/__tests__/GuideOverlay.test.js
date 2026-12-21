@@ -12,6 +12,7 @@ describe("GuideOverlay", () => {
     ).toBeTruthy();
     expect(screen.getByText(/Two points: place, scale and rotate/)).toBeTruthy();
     expect(screen.getByText(/Points mode and view mode/)).toBeTruthy();
+    expect(screen.getByText(/Grounding a point on the online map/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: /Close guide/ }));
     expect(onclose).toHaveBeenCalledTimes(1);

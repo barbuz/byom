@@ -2016,6 +2016,11 @@
               Switch back to points mode with the flag button to do that.
             {/if}
           </p>
+          <p class="demo-text">
+            On a real map, <strong>Use online map</strong> opens the photo and OpenStreetMap
+            side by side, so you can place a point against the real world. You can try it on
+            this drawing too, though it is not a real place.
+          </p>
           <div class="demo-actions">
             <button class="demo-btn demo-btn-primary" onclick={() => (demoStep = 'info')}>
               Next

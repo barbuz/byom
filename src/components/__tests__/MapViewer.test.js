@@ -2767,6 +2767,7 @@ describe("MapViewer demo", () => {
 
     fireEvent.click(demoButton(/Next/));
     await screen.findByText(/That's all you need/);
+    expect(screen.getByText(/opens the photo and OpenStreetMap side by side/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Add a real map/ })).toBeNull();
 
     fireEvent.click(demoButton(/Next/));
