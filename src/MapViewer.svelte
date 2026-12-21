@@ -1386,6 +1386,10 @@
     groundingStatus = '';
     groundingSaveError = '';
     groundingSaving = false;
+    // Saving commits the point, so the edit/add state must not outlive the
+    // panel: a leftover activePoint would draw its dashed flag forever.
+    activePoint = null;
+    pointSheetOpen = false;
     fitImageToCanvas();
     scheduleRender();
   }

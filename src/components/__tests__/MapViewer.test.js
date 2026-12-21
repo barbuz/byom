@@ -2255,6 +2255,28 @@ describe("MapViewer grounding panel", () => {
     assert.equal(`${changes.u.toFixed(3)}, ${changes.v.toFixed(3)}`, imageHalf);
   });
 
+  it("clears the dashed edit ghost after saving", async () => {
+    await openEditSheetForGrounding();
+    await openGroundingPanel();
+
+    // The edit ghost is dashed while the panel is open.
+    const dashedCalls = () => globalThis.__canvasTestUtil
+      .getCtxCalls()
+      .filter(([method, args]) => method === "setLineDash" && Array.isArray(args[0]) && args[0].length > 0);
+    assert.ok(dashedCalls().length > 0);
+
+    maplibreState.maps[0].handlers.click({ lngLat: { lng: -73.25, lat: 40.25 } });
+    await flushPromises();
+    fireEvent.click(screen.getByRole("button", { name: "Save point" }));
+    await flushPromises();
+
+    globalThis.__canvasTestUtil.reset();
+    window.dispatchEvent(new Event("resize"));
+    await sleep(30);
+
+    assert.equal(dashedCalls().length, 0);
+  });
+
   it("shows the fitter's message when the edit would duplicate a point", async () => {
     await openEditSheetForGrounding();
     await openGroundingPanel();
