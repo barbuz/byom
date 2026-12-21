@@ -130,6 +130,18 @@ describe("GroundingPanel", () => {
     unmount();
   });
 
+  it("plants the chosen pin's tip on the tapped ground", async () => {
+    const { unmount } = await renderPanel();
+    const chosen = maplibreState.markers.find((marker) =>
+      marker.options.element?.classList.contains("grounding-chosen-marker"));
+
+    expect(chosen).toBeTruthy();
+    expect(chosen.options.anchor).toBe("bottom");
+    expect(chosen.lngLat).toEqual([DRAFT.lon, DRAFT.lat]);
+
+    unmount();
+  });
+
   it("reports a map tap as the ground observation", async () => {
     const { onpick } = await renderPanel();
     maplibreState.maps[0].handlers.click({ lngLat: { lng: -72.5, lat: 42.25 } });

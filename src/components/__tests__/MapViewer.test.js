@@ -225,6 +225,7 @@ async function openManualEntry() {
 async function openGroundingPanel() {
   fireEvent.click(await screen.findByRole("button", { name: /Use online map/ }));
   await screen.findByLabelText("Ground reference point");
+  await waitFor(() => expect(maplibreState.maps.length).toBeGreaterThan(0));
   await flushPromises();
   await sleep(20);
 }

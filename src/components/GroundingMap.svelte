@@ -51,6 +51,18 @@
   let pendingMarker = null;
   let chosenMarker = null;
 
+  // A custom pin, not MapLibre's default marker: the default SVG's pin tip
+  // sits above the bottom of its 41px element, so `anchor: 'bottom'` leaves
+  // the tip a few pixels above the tapped coordinate. This path ends at the
+  // viewBox's bottom edge, so the tip is exactly on the ground point.
+  function chosenPin(color) {
+    const element = document.createElement('div');
+    element.className = 'grounding-chosen-marker';
+    element.style.color = color;
+    element.innerHTML = '<svg viewBox="0 0 22 30" width="22" height="30" aria-hidden="true"><path d="M11 1C5.5 1 1 5.5 1 11c0 7.5 10 18 10 18s10-10.5 10-18c0-5.5-4.5-10-10-10Z" fill="currentColor" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>';
+    return element;
+  }
+
   onMount(() => {
     let resizeObserver = null;
 
@@ -172,7 +184,7 @@
     }
 
     if (chosen && Number.isFinite(chosen.lat) && Number.isFinite(chosen.lon)) {
-      chosenMarker = new maplibregl.Marker({ color, anchor: 'bottom' })
+      chosenMarker = new maplibregl.Marker({ element: chosenPin(color), anchor: 'bottom' })
         .setLngLat([chosen.lon, chosen.lat])
         .addTo(map);
     }

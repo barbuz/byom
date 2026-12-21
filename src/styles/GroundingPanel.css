@@ -220,6 +220,18 @@
   box-shadow: 0 1px 5px rgba(0, 0, 0, 0.45);
 }
 
+/* The chosen ground marker is a custom pin so its tip — not the default
+   MapLibre marker's shadow — sits on the tapped coordinate. */
+.grounding-chosen-marker {
+  width: 22px;
+  height: 30px;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.45));
+}
+
+.grounding-chosen-marker svg {
+  display: block;
+}
+
 /* The current fit's prediction, deliberately low emphasis: a small dashed
    ring, not a pin, and never an input to the point being saved. */
 .grounding-pending-marker {
