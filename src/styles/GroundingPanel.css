@@ -86,6 +86,36 @@
   height: 100%;
 }
 
+/* The map's own zoom control sits top-right, so the reset gets the top-left
+   corner and stays reachable after the user has panned away. */
+.grounding-map-reset {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+}
+
+.grounding-map-reset:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+
+.grounding-map-reset:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .grounding-map-error {
   position: absolute;
   inset: 0;

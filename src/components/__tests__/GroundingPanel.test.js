@@ -39,7 +39,14 @@ vi.mock("maplibre-gl", () => {
       }
       setCenter() { return this; }
       setZoom() { return this; }
-      fitBounds() { return this; }
+      fitBounds(bounds, options) {
+        this.fitBoundsCalls = [...(this.fitBoundsCalls || []), { bounds, options }];
+        return this;
+      }
+      easeTo(options) {
+        this.easeToCalls = [...(this.easeToCalls || []), options];
+        return this;
+      }
       resize() { return this; }
       remove() { this.removed = true; }
       project() { return { x: 0, y: 0 }; }
@@ -138,6 +145,37 @@ describe("GroundingPanel", () => {
     expect(chosen).toBeTruthy();
     expect(chosen.options.anchor).toBe("bottom");
     expect(chosen.lngLat).toEqual([DRAFT.lon, DRAFT.lat]);
+
+    unmount();
+  });
+
+  it("resets the map to the bounds it opened with", async () => {
+    const { unmount } = await renderPanel();
+    const map = maplibreState.maps[0];
+
+    fireEvent.click(screen.getByRole("button", { name: "Reset map view" }));
+
+    expect(map.fitBoundsCalls).toHaveLength(1);
+    expect(map.fitBoundsCalls[0].bounds).toEqual(map.options.bounds);
+    expect(map.fitBoundsCalls[0].options).toMatchObject({ bearing: 0, pitch: 0 });
+
+    unmount();
+  });
+
+  it("resets an edit's map to the point", async () => {
+    const editPoint = { mode: "edit", id: 1, u: 0.125, v: 0.125, lon: -74, lat: 40 };
+    const { unmount } = await renderPanel({ activePoint: editPoint });
+    const map = maplibreState.maps[0];
+
+    fireEvent.click(screen.getByRole("button", { name: "Reset map view" }));
+
+    expect(map.easeToCalls).toHaveLength(1);
+    expect(map.easeToCalls[0]).toMatchObject({
+      center: [-74, 40],
+      zoom: 16,
+      bearing: 0,
+      pitch: 0,
+    });
 
     unmount();
   });

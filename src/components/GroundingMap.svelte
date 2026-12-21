@@ -3,6 +3,7 @@
   import { groundingInitialView } from '../lib/grounding.js';
   import { imageCornersToGeo } from '../lib/mapMatch.js';
   import { DEFAULT_OVERLAY_COLOR } from '../lib/overlayColor.js';
+  import Icon from '../lib/Icon.svelte';
 
   let {
     referencePoints = [],
@@ -47,9 +48,11 @@
   let disposed = false;
   let styleReady = false;
   let mapFailed = $state(false);
+  let mapReady = $state(false);
   let pointMarkers = [];
   let pendingMarker = null;
   let chosenMarker = null;
+  let initialView = null;
 
   // A custom pin, not MapLibre's default marker: the default SVG's pin tip
   // sits above the bottom of its 41px element, so `anchor: 'bottom'` leaves
@@ -106,6 +109,7 @@
       imageWidth,
       imageHeight,
     });
+    initialView = view;
 
     map = new maplibregl.Map({
       container: target,
@@ -114,6 +118,7 @@
         ? { bounds: view.bounds, fitBoundsOptions: { padding: 48, maxZoom: 17 } }
         : { center: view.center, zoom: view.zoom }),
     });
+    mapReady = true;
 
     if (maplibregl.NavigationControl) {
       map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
@@ -138,6 +143,26 @@
     });
 
     updateMarkers();
+  }
+
+  /** Put the camera back where the panel opened it, including north-up. */
+  function resetView() {
+    if (!map || !initialView) return;
+    if (initialView.bounds) {
+      map.fitBounds(initialView.bounds, {
+        padding: 48,
+        maxZoom: 17,
+        bearing: 0,
+        pitch: 0,
+      });
+    } else {
+      map.easeTo({
+        center: initialView.center,
+        zoom: initialView.zoom,
+        bearing: 0,
+        pitch: 0,
+      });
+    }
   }
 
   function clearMarkers() {
@@ -270,6 +295,18 @@
 
 <div class="grounding-map-canvas" bind:this={container}>
   <div class="grounding-map-target" bind:this={target}></div>
+  {#if !mapFailed}
+    <button
+      type="button"
+      class="grounding-map-reset"
+      aria-label="Reset map view"
+      title="Reset map view"
+      onclick={resetView}
+      disabled={!mapReady}
+    >
+      <Icon name="reset" size={18} />
+    </button>
+  {/if}
   {#if mapFailed}
     <p class="grounding-map-error">
       The online map needs a connection the first time. Go back to use your location or enter
