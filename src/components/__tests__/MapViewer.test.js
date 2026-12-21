@@ -44,17 +44,52 @@ const mockMapClasses = () => ({
     constructor(options) {
       this.options = options;
       this.handlers = {};
+      this.sources = {};
+      this.layers = {};
+      this.controls = [];
+      this.removed = false;
       maplibreState.maps.push(this);
     }
     on(event, cb) {
-      this.handlers[event] = cb;
+      this.handlers[event] =
+        event === 'click' ? (e = {}) => cb({ point: { x: 100, y: 100 }, ...e }) : cb;
+      return this;
+    }
+    addControl(control) {
+      this.controls.push(control);
+      return this;
+    }
+    addSource(id, source) {
+      this.sources[id] = {
+        ...source,
+        data: source.data,
+        setData: (data) => {
+          this.sources[id].data = data;
+        },
+      };
+      return this;
+    }
+    getSource(id) { return this.sources[id]; }
+    removeSource(id) { delete this.sources[id]; }
+    addLayer(layer) { this.layers[layer.id] = layer; return this; }
+    removeLayer(id) { delete this.layers[id]; }
+    getLayer(id) { return this.layers[id]; }
+    setPaintProperty(id, prop, value) {
+      if (this.layers[id]) this.layers[id].paint[prop] = value;
       return this;
     }
     setCenter() { return this; }
     setZoom() { return this; }
+    fitBounds() { return this; }
+    resize() { return this; }
+    remove() { this.removed = true; }
+    project() { return { x: 0, y: 0 }; }
+    unproject() { return { lng: 0, lat: 0 }; }
   },
   Marker: class {
-    constructor() {
+    constructor(options = {}) {
+      this.options = options;
+      this.removed = false;
       maplibreState.markers.push(this);
     }
     setLngLat(lngLat) {
@@ -62,6 +97,13 @@ const mockMapClasses = () => ({
       return this;
     }
     addTo() { return this; }
+    remove() { this.removed = true; }
+    getElement() { return this.options.element; }
+  },
+  NavigationControl: class {
+    constructor(options) {
+      this.options = options;
+    }
   },
 });
 
@@ -180,10 +222,23 @@ async function openManualEntry() {
   await screen.findByLabelText("Coordinates");
 }
 
+async function openGroundingPanel() {
+  fireEvent.click(await screen.findByRole("button", { name: /Use online map/ }));
+  await screen.findByLabelText("Ground reference point");
+  await waitFor(() => expect(maplibreState.maps.length).toBeGreaterThan(0));
+  await flushPromises();
+  await sleep(20);
+}
+
 async function openMapPicker() {
   await openAddPointSheet();
-  fireEvent.click(await screen.findByRole("button", { name: /Use online map/ }));
-  await sleep(180);
+  await openGroundingPanel();
+}
+
+/** The panel's Image and Ground readout values, in order. */
+function groundingReadout() {
+  return [...document.querySelectorAll(".grounding-readout-value")]
+    .map((element) => element.textContent.trim());
 }
 
 async function addPointHere() {
@@ -194,6 +249,8 @@ async function addPointHere() {
 
 beforeEach(() => {
   localStorage.clear();
+  maplibreState.maps.length = 0;
+  maplibreState.markers.length = 0;
   getMap.mockReset();
   getReferencePoints.mockReset();
   addReferencePoint.mockReset();
@@ -763,30 +820,41 @@ describe("MapViewer map color", () => {
 });
 
 describe("MapViewer GPS flows", () => {
-  it("selects coordinates on the OSM map using the maplibre mock", async () => {
+  it("sets the image half on the photo and the ground half on the map", async () => {
     maplibreState.maps.length = 0;
     maplibreState.markers.length = 0;
 
     await mountViewer();
     await openMapPicker();
 
-    await screen.findByText("Click on the map to select coordinates");
     assert.equal(maplibreState.maps.length, 1);
-
     const map = maplibreState.maps[0];
+
+    const imageBefore = groundingReadout()[0];
+    assert.equal(groundingReadout()[1], "Tap the map");
+
+    // A photo tap moves only the image half.
+    clickCanvasAt(220, 220);
+    await flushPromises();
+    const imageAfter = groundingReadout()[0];
+    assert.notEqual(imageAfter, imageBefore);
+    assert.equal(groundingReadout()[1], "Tap the map");
+
+    // A map tap moves only the ground half and adds the chosen pin.
     map.handlers.click({ lngLat: { lng: -74.006, lat: 40.7128 } });
     await flushPromises();
+    assert.equal(groundingReadout()[1], "40.712800, -74.006000");
+    assert.equal(groundingReadout()[0], imageAfter);
+    assert.ok(maplibreState.markers.some((marker) => marker.lngLat?.[0] === -74.006));
 
-    await screen.findByText(/Selected: 40.712800, -74.006000/);
-    assert.equal(maplibreState.markers.length, 1);
-
+    // A second map tap moves the pin without touching the image half.
     map.handlers.click({ lngLat: { lng: -73.99, lat: 40.71 } });
     await flushPromises();
-    await screen.findByText(/Selected: 40.710000, -73.990000/);
-    assert.equal(maplibreState.markers.length, 1);
+    assert.equal(groundingReadout()[1], "40.710000, -73.990000");
+    assert.equal(groundingReadout()[0], imageAfter);
   });
 
-  it("centers the OSM map on reference points when selecting on map", async () => {
+  it("opens the online map on the fitted footprint", async () => {
     maplibreState.maps.length = 0;
     maplibreState.markers.length = 0;
     getReferencePoints.mockResolvedValue(REF_POINTS);
@@ -795,10 +863,15 @@ describe("MapViewer GPS flows", () => {
     await openMapPicker();
 
     const map = maplibreState.maps[0];
-    assert.ok(map.options.center.length === 2);
-    assert.ok(Math.abs(map.options.center[0] + 73.5) < 0.001);
-    assert.ok(Math.abs(map.options.center[1] - 40.5) < 0.001);
-    assert.equal(map.options.zoom, 10);
+    assert.ok(Array.isArray(map.options.bounds), "expected a fitted footprint");
+    const [[minLon, minLat], [maxLon, maxLat]] = map.options.bounds;
+    assert.ok(minLon <= -74 && maxLon >= -73);
+    assert.ok(minLat <= 40 && maxLat >= 41);
+    assert.equal(map.options.fitBoundsOptions.maxZoom, 17);
+    // The footprint outline is added once the map reports its style is ready.
+    map.handlers.load();
+    assert.ok(map.getSource("grounding-footprint"));
+    assert.ok(map.getLayer("grounding-footprint-line"));
   });
 
   it("shows the live watch and enables I'm here with the current fix", async () => {
@@ -1612,16 +1685,15 @@ describe("MapViewer point editing", () => {
     assert.equal(changes.accuracy, null);
   });
 
-  it("starts the map picker at the point being edited", async () => {
+  it("starts the online map at the point being edited", async () => {
     maplibreState.maps.length = 0;
     await openEditSheet();
 
-    fireEvent.click(screen.getByRole("button", { name: /Use online map/ }));
-    await sleep(180);
+    await openGroundingPanel();
 
     assert.equal(maplibreState.maps.length, 1);
     assert.deepEqual(maplibreState.maps[0].options.center, [-74.0, 40.0]);
-    assert.equal(maplibreState.maps[0].options.zoom, 15);
+    assert.equal(maplibreState.maps[0].options.zoom, 16);
   });
 
   it("saves a position picked on the online map", async () => {
@@ -1629,12 +1701,11 @@ describe("MapViewer point editing", () => {
     maplibreState.markers.length = 0;
     await openEditSheet();
 
-    fireEvent.click(screen.getByRole("button", { name: /Use online map/ }));
-    await sleep(180);
+    await openGroundingPanel();
 
     maplibreState.maps[0].handlers.click({ lngLat: { lng: -73.5, lat: 40.5 } });
     await flushPromises();
-    fireEvent.click(screen.getByText("Save Point"));
+    fireEvent.click(screen.getByRole("button", { name: "Save point" }));
     await flushPromises();
 
     assert.equal(updateReferencePoint.mock.calls.length, 1);
@@ -1642,6 +1713,7 @@ describe("MapViewer point editing", () => {
     assert.equal(id, 1);
     assert.equal(changes.lat, 40.5);
     assert.equal(changes.lon, -73.5);
+    assert.equal(changes.accuracy, null);
   });
 
   it("uses the live fix for the point's ground position", async () => {
@@ -2073,7 +2145,7 @@ describe("MapViewer add here", () => {
     assert.equal(screen.queryByLabelText("Coordinates"), null);
   });
 
-  it("returns from the map picker to the add-point sheet", async () => {
+  it("returns from the grounding panel to the add-point sheet", async () => {
     await mountViewer();
     await openMapPicker();
 
@@ -2081,7 +2153,175 @@ describe("MapViewer add here", () => {
     await flushPromises();
 
     await screen.findByRole("button", { name: /I'm here/ });
-    assert.equal(screen.queryByText("Click on the map to select coordinates"), null);
+    assert.equal(screen.queryByLabelText("Ground reference point"), null);
+  });
+});
+
+describe("MapViewer grounding panel", () => {
+  async function openEditSheetForGrounding() {
+    getReferencePoints.mockResolvedValue(REF_POINTS);
+    await mountViewer();
+    await enablePointsMode();
+    await flushPromises();
+
+    const scale = Math.min(window.innerWidth / 800, window.innerHeight / 600) * 0.9;
+    const pixels = pointPixels(REF_POINTS[0]);
+    clickCanvasAt(
+      window.innerWidth / 2 + (pixels.x - 400) * scale,
+      window.innerHeight / 2 + (pixels.y - 300) * scale,
+    );
+    await flushPromises();
+    await screen.findByText(/Edit reference point/);
+  }
+
+  it("adds a point from the photo and the map", async () => {
+    addReferencePoint.mockResolvedValue(10);
+    await mountViewer();
+    await openMapPicker();
+
+    clickCanvasAt(300, 300);
+    await flushPromises();
+    const imageHalf = groundingReadout()[0];
+
+    maplibreState.maps[0].handlers.click({ lngLat: { lng: -74.25, lat: 40.25 } });
+    await flushPromises();
+    assert.equal(groundingReadout()[1], "40.250000, -74.250000");
+
+    fireEvent.click(screen.getByRole("button", { name: "Save point" }));
+    await flushPromises();
+
+    assert.equal(addReferencePoint.mock.calls.length, 1);
+    const args = addReferencePoint.mock.calls[0][0];
+    assert.equal(args.lat, 40.25);
+    assert.equal(args.lon, -74.25);
+    assert.equal(args.accuracy, null);
+    assert.equal(`${args.u.toFixed(3)}, ${args.v.toFixed(3)}`, imageHalf);
+    assert.equal(screen.queryByLabelText("Ground reference point"), null);
+  });
+
+  it("Save and next keeps the panel open for the next point", async () => {
+    addReferencePoint.mockResolvedValue(10);
+    await mountViewer();
+    await openMapPicker();
+
+    maplibreState.maps[0].handlers.click({ lngLat: { lng: -74.25, lat: 40.25 } });
+    await flushPromises();
+    fireEvent.click(screen.getByRole("button", { name: "Save and next" }));
+    await flushPromises();
+
+    assert.equal(addReferencePoint.mock.calls.length, 1);
+    assert.ok(screen.getByLabelText("Ground reference point"));
+    assert.match(
+      screen.getByText(/Tap the next point on the photo/).textContent,
+      /Point 1 added/,
+    );
+
+    // The map half cannot be set before the photo half.
+    maplibreState.maps[0].handlers.click({ lngLat: { lng: -74.5, lat: 40.5 } });
+    await flushPromises();
+    assert.ok(screen.getByText("Tap the point on the photo first."));
+
+    clickCanvasAt(300, 300);
+    await flushPromises();
+    assert.notEqual(groundingReadout()[0], "—");
+    assert.equal(groundingReadout()[1], "Tap the map");
+
+    maplibreState.maps[0].handlers.click({ lngLat: { lng: -73.75, lat: 40.75 } });
+    await flushPromises();
+    fireEvent.click(screen.getByRole("button", { name: "Save point" }));
+    await flushPromises();
+
+    assert.equal(addReferencePoint.mock.calls.length, 2);
+    assert.equal(addReferencePoint.mock.calls[1][0].lat, 40.75);
+  });
+
+  it("edits a point's image and ground halves together", async () => {
+    await openEditSheetForGrounding();
+    await openGroundingPanel();
+
+    clickCanvasAt(260, 240);
+    await flushPromises();
+    const imageHalf = groundingReadout()[0];
+
+    maplibreState.maps[0].handlers.click({ lngLat: { lng: -73.25, lat: 40.25 } });
+    await flushPromises();
+    fireEvent.click(screen.getByRole("button", { name: "Save point" }));
+    await flushPromises();
+
+    assert.equal(updateReferencePoint.mock.calls.length, 1);
+    const [id, changes] = updateReferencePoint.mock.calls[0];
+    assert.equal(id, 1);
+    assert.equal(changes.lat, 40.25);
+    assert.equal(changes.lon, -73.25);
+    assert.equal(`${changes.u.toFixed(3)}, ${changes.v.toFixed(3)}`, imageHalf);
+  });
+
+  it("clears the dashed edit ghost after saving", async () => {
+    await openEditSheetForGrounding();
+    await openGroundingPanel();
+
+    // The edit ghost is dashed while the panel is open.
+    const dashedCalls = () => globalThis.__canvasTestUtil
+      .getCtxCalls()
+      .filter(([method, args]) => method === "setLineDash" && Array.isArray(args[0]) && args[0].length > 0);
+    assert.ok(dashedCalls().length > 0);
+
+    maplibreState.maps[0].handlers.click({ lngLat: { lng: -73.25, lat: 40.25 } });
+    await flushPromises();
+    fireEvent.click(screen.getByRole("button", { name: "Save point" }));
+    await flushPromises();
+
+    globalThis.__canvasTestUtil.reset();
+    window.dispatchEvent(new Event("resize"));
+    await sleep(30);
+
+    assert.equal(dashedCalls().length, 0);
+  });
+
+  it("shows the fitter's message when the edit would duplicate a point", async () => {
+    await openEditSheetForGrounding();
+    await openGroundingPanel();
+
+    // Move the point onto the other point's ground position.
+    maplibreState.maps[0].handlers.click({ lngLat: { lng: -73.0, lat: 41.0 } });
+    await flushPromises();
+    fireEvent.click(screen.getByRole("button", { name: "Save point" }));
+    await flushPromises();
+
+    assert.equal(updateReferencePoint.mock.calls.length, 0);
+    assert.ok(screen.getByText(/Reference points must be distinct/));
+    assert.ok(screen.getByLabelText("Ground reference point"));
+  });
+
+  it("uses the live fix for the ground half", async () => {
+    await mountViewer();
+    await openMapPicker();
+
+    globalThis.__geolocationTestUtil.emitWatchPosition(lastWatchId(), {
+      latitude: 41.5,
+      longitude: -72.5,
+      accuracy: 8,
+    });
+    await flushPromises();
+
+    fireEvent.click(screen.getByRole("button", { name: "Use my location" }));
+    await flushPromises();
+
+    assert.equal(groundingReadout()[1], "41.500000, -72.500000");
+  });
+
+  it("shows a failed write without closing the panel", async () => {
+    addReferencePoint.mockRejectedValue(new Error("nope"));
+    await mountViewer();
+    await openMapPicker();
+
+    maplibreState.maps[0].handlers.click({ lngLat: { lng: -74.25, lat: 40.25 } });
+    await flushPromises();
+    fireEvent.click(screen.getByRole("button", { name: "Save point" }));
+    await flushPromises();
+
+    assert.ok(screen.getByText("Failed to save reference point."));
+    assert.ok(screen.getByLabelText("Ground reference point"));
   });
 });
 

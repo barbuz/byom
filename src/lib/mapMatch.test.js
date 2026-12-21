@@ -8,6 +8,7 @@ import {
   classifyMaps,
   geoPointInImage,
   imageCornersToGeoBounds,
+  imageCornersToGeo,
   imageCornersToMetricBounds,
   lastModified,
   mapCenter,
@@ -85,6 +86,28 @@ describe('mapMatch footprint bounds', () => {
     expect(imageCornersToGeoBounds(null, W, H)).toBeNull();
     expect(imageCornersToMetricBounds({ m: [1, 0, 0, 0, 1, 0, 0, 0, 1] }, 0, H)).toBeNull();
     expect(imageCornersToGeoBounds({ m: [1, 0, 0, 0, 1, 0, 0, 0, 1] }, W, 0)).toBeNull();
+  });
+
+  it('returns the four projected corners in MapLibre order', () => {
+    const transform = calculateTransform(POINTS);
+    const corners = imageCornersToGeo(transform, W, H);
+
+    // Top-left, top-right, bottom-right, bottom-left in the y-down image frame.
+    expect(corners).toHaveLength(4);
+    expect(corners[0][0]).toBeCloseTo(8.0, 9);
+    expect(corners[0][1]).toBeCloseTo(47.0, 9);
+    expect(corners[1][0]).toBeCloseTo(8.01, 9);
+    expect(corners[1][1]).toBeCloseTo(47.0, 9);
+    expect(corners[2][0]).toBeCloseTo(8.01, 9);
+    expect(corners[2][1]).toBeCloseTo(46.99, 9);
+    expect(corners[3][0]).toBeCloseTo(8.0, 9);
+    expect(corners[3][1]).toBeCloseTo(46.99, 9);
+  });
+
+  it('returns null corners without a transform or dimensions', () => {
+    expect(imageCornersToGeo(null, W, H)).toBeNull();
+    expect(imageCornersToGeo({ m: [1, 0, 0, 0, 1, 0, 0, 0, 1] }, 0, H)).toBeNull();
+    expect(imageCornersToGeo({ m: [1, 0, 0, 0, 1, 0, 0, 0, 1] }, W, 0)).toBeNull();
   });
 });
 

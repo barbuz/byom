@@ -101,6 +101,9 @@
     <path d="M12 8h.01" />
   {:else if name === 'loader'}
     <path d="M21 12a9 9 0 1 1-6.219-8.56" />
+  {:else if name === 'reset'}
+    <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+    <path d="M3 3v5h5" />
   {/if}
 </svg>
 
