@@ -25,8 +25,15 @@
   import MapColorDialog from './components/MapColorDialog.svelte';
   import PointSheet from './components/PointSheet.svelte';
   import PointMoveBar from './components/PointMoveBar.svelte';
+  import GroundingPanel from './components/GroundingPanel.svelte';
   import GuideOverlay from './components/GuideOverlay.svelte';
   import Icon from './lib/Icon.svelte';
+  import {
+    GROUNDING_STACK_BREAKPOINT,
+    draftCandidatePoints,
+    groundingViewport,
+    predictedGround,
+  } from './lib/grounding.js';
   import './styles/MapViewer.css';
 
   const MIN_SCALE = 0.1;
@@ -135,6 +142,16 @@
   let manualInput = $state('');
   let manualParse = $derived(parseCoordinatePair(manualInput));
   let manualExamples = $state(formatCoordinateExamples());
+  // The grounding panel keeps the photo and the online map on screen together.
+  // Its draft holds the two independent observations: u/v from the photo and
+  // lat/lon from the map. A prediction from the current fit is shown on the
+  // map but is never written into the draft.
+  let groundingOpen = $state(false);
+  let groundingBatch = $state(false);
+  let groundDraft = $state(null);
+  let groundingStatus = $state('');
+  let groundingSaveError = $state('');
+  let groundingSaving = $state(false);
   let userPosition = $state(null);
   let userPositionError = $state(null);
   let userPositionWatch = null;
@@ -158,11 +175,6 @@
   let demoIntroDone = $state(false);
   let demoPointSeq = 0;
   let guideOpen = $state(false);
-  let selectedLon = $state(null);
-  let selectedLat = $state(null);
-  let mapContainer = $state(null);
-  let osmMap = $state(null);
-  let osmMapMarker = $state(null);
 
   // Rendering state
   let animationFrameId = $state(null);
@@ -280,7 +292,11 @@
       imageWidth = imageElement.width;
       imageHeight = imageElement.height;
       imageReady = true;
-      fitImageToCanvas();
+      if (groundingOpen) {
+        fitImageToGroundingView();
+      } else {
+        fitImageToCanvas();
+      }
       scheduleRender();
     };
     imageElement.onerror = () => {
@@ -299,16 +315,34 @@
     canvas.height = canvasHeight;
 
     if (imageWidth > 0) {
+      if (groundingOpen) fitImageToGroundingView();
       scheduleRender();
     }
   }
 
-  function fitImageToCanvas() {
-    const scaleX = canvasWidth / imageWidth;
-    const scaleY = canvasHeight / imageHeight;
+  function fitImageToViewport({ x, y, width, height }) {
+    if (!(imageWidth > 0) || !(imageHeight > 0)) return;
+    const scaleX = width / imageWidth;
+    const scaleY = height / imageHeight;
     transform.scale = Math.min(scaleX, scaleY) * 0.9;
-    transform.translateX = canvasWidth / 2;
-    transform.translateY = canvasHeight / 2;
+    transform.translateX = x + width / 2;
+    transform.translateY = y + height / 2;
+  }
+
+  function fitImageToCanvas() {
+    fitImageToViewport({ x: 0, y: 0, width: canvasWidth, height: canvasHeight });
+  }
+
+  function groundingLayout() {
+    return canvasWidth > 0 && canvasWidth < GROUNDING_STACK_BREAKPOINT ? 'stacked' : 'side';
+  }
+
+  function fitImageToGroundingView() {
+    fitImageToViewport(groundingViewport({
+      canvasWidth,
+      canvasHeight,
+      layout: groundingLayout(),
+    }));
   }
 
   /** Pixels -> [0,1] fractions using the single divisor D = max(width, height). */
@@ -363,17 +397,30 @@
     ctx.scale(transform.scale, transform.scale);
     ctx.translate(-imageWidth / 2, -imageHeight / 2);
 
-    drawReferencePoints(ctx, referencePoints, transform, imageWidth, imageHeight, {
+    // While grounding an edit, the draft ghost is the point's flag; hide the
+    // stored flag so the old and new image positions are not both on screen.
+    const groundingEditing = groundingOpen && activePoint?.mode === 'edit';
+    const pointsForDraw = groundingEditing
+      ? referencePoints.filter((point) => point.id !== activePoint.id)
+      : referencePoints;
+
+    drawReferencePoints(ctx, pointsForDraw, transform, imageWidth, imageHeight, {
       showingPoints: (pointsMode || editingColor) && demoPointsVisible,
-      editingPointId: activePoint?.mode === 'edit' ? activePoint.id : null,
+      editingPointId: activePoint?.mode === 'edit' && !groundingOpen ? activePoint.id : null,
       hoverPointIndex,
       geoTransform,
       color: overlayColor,
     });
 
     // The dashed ghost previews where a point will land: the tapped spot for a
-    // new point, or the staged spot while an existing point is being moved.
-    if (activePoint?.mode === 'add') {
+    // new point, the draft while the grounding panel is open, or the staged
+    // spot while an existing point is being moved.
+    if (groundingOpen && groundDraft) {
+      drawPendingPoint(ctx, { u: groundDraft.u, v: groundDraft.v }, transform, imageWidth, imageHeight, {
+        label: activePoint ? activePoint.index + 1 : referencePoints.length + 1,
+        color: overlayColor,
+      });
+    } else if (activePoint?.mode === 'add') {
       drawPendingPoint(ctx, activePoint, transform, imageWidth, imageHeight, {
         label: referencePoints.length + 1,
         color: overlayColor,
@@ -524,7 +571,7 @@
   // points the first tap opens the point sheet, so there is no second tap on
   // the canvas to complete the gesture (the demo stays in points mode too).
   function canDoubleTapZoom() {
-    return !moveMode && !pointsMode;
+    return !moveMode && !pointsMode && !groundingOpen;
   }
 
   function zoomInAtScreenPoint(screenX, screenY) {
@@ -609,7 +656,7 @@
    * two-point fit always has the intended scale.
    */
   function startDemoPoint() {
-    if (!demoIntroDone || !userPosition || demoPlaced || pointSheetOpen || showingCoordinateSelection) return;
+    if (!demoIntroDone || !userPosition || demoPlaced || pointSheetOpen || showingCoordinateSelection || groundingOpen) return;
 
     activePoint = {
       mode: 'add',
@@ -626,7 +673,7 @@
   }
 
   function handleDemoTap(screenX, screenY) {
-    if (!demoIntroDone || !userPosition || demoPlaced || pointSheetOpen || showingCoordinateSelection) return;
+    if (!demoIntroDone || !userPosition || demoPlaced || pointSheetOpen || showingCoordinateSelection || groundingOpen) return;
 
     const imageCoords = screenToImage(screenX, screenY, transform, imageWidth, imageHeight);
     if (!imageCoords) return;
@@ -668,11 +715,18 @@
     const rect = canvas.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
-    
+
     // A mouse drag to pan still emits a trailing click; ignore it so panning
     // never adds a point. Touch drags emit no click at all.
     if (mouseDragged) {
       mouseDragged = false;
+      return;
+    }
+
+    // While grounding, a photo tap moves the image half of the draft and never
+    // opens the point sheet. The map half is set on the online map.
+    if (groundingOpen) {
+      handleGroundingPhotoTap(x, y);
       return;
     }
 
@@ -708,7 +762,13 @@
     
     // Handle hover effects for points. Before the demo's fit is complete the
     // flags are fixed, so they must not look editable.
-    if (moveMode) {
+    if (groundingOpen) {
+      if (hoverPointIndex !== -1) {
+        hoverPointIndex = -1;
+        scheduleRender();
+      }
+      canvas.style.cursor = 'crosshair';
+    } else if (moveMode) {
       if (hoverPointIndex !== -1) {
         hoverPointIndex = -1;
         scheduleRender();
@@ -1205,8 +1265,6 @@
   }
 
   function resetCoordinateSelection() {
-    selectedLat = null;
-    selectedLon = null;
     manualInput = '';
   }
 
@@ -1276,25 +1334,192 @@
     pointSheetOpen = false;
     coordinateMethod = method;
     coordinateError = '';
-    resetCoordinateSelection();
+    manualInput = '';
 
-    if (method === 'manual') {
-      // Capture the fix once, when the form opens: a live hint would jitter,
-      // and manual entry is often for a point away from the current fix. When
-      // editing, the form starts from the point's own coordinates instead.
-      const editing = activePoint?.mode === 'edit';
-      manualExamples = formatCoordinateExamples(
-        editing ? activePoint.lat : userPosition?.latitude,
-        editing ? activePoint.lon : userPosition?.longitude,
-      );
-      if (editing) manualInput = formatCoordinatePair(activePoint.lat, activePoint.lon);
-    }
+    // Capture the fix once, when the form opens: a live hint would jitter,
+    // and manual entry is often for a point away from the current fix. When
+    // editing, the form starts from the point's own coordinates instead.
+    const editing = activePoint?.mode === 'edit';
+    manualExamples = formatCoordinateExamples(
+      editing ? activePoint.lat : userPosition?.latitude,
+      editing ? activePoint.lon : userPosition?.longitude,
+    );
+    if (editing) manualInput = formatCoordinatePair(activePoint.lat, activePoint.lon);
+
     showingCoordinateSelection = true;
-
-    if (method === 'map') {
-      setTimeout(() => initMap(), 100);
-    }
     scheduleRender();
+  }
+
+  /**
+   * Open the grounding panel for the active point. The draft starts with the
+   * image half from the photo and, when editing, the point's existing ground
+   * half. A new point's ground half stays empty: a value copied from the
+   * current fit would agree with it by construction and could not correct it.
+   */
+  function openGrounding() {
+    if (!activePoint) return;
+
+    hideToast();
+    pointSheetOpen = false;
+    pointSheetError = '';
+    groundingSaveError = '';
+    groundingStatus = '';
+    groundingBatch = false;
+    groundingSaving = false;
+
+    const editing = activePoint.mode === 'edit';
+    groundDraft = {
+      u: activePoint.u,
+      v: activePoint.v,
+      lat: editing ? activePoint.lat : null,
+      lon: editing ? activePoint.lon : null,
+    };
+    groundingOpen = true;
+    fitImageToGroundingView();
+    scheduleRender();
+  }
+
+  function closeGrounding() {
+    groundingOpen = false;
+    groundingBatch = false;
+    groundDraft = null;
+    groundingStatus = '';
+    groundingSaveError = '';
+    groundingSaving = false;
+    fitImageToCanvas();
+    scheduleRender();
+  }
+
+  function backFromGrounding() {
+    const point = activePoint;
+    closeGrounding();
+    if (point) {
+      activePoint = point;
+      openPointSheet();
+    }
+  }
+
+  /**
+   * A photo tap sets the image half of the draft, in the photo's own frame.
+   * In batch mode (after Save and next) the first tap starts the next point.
+   */
+  function handleGroundingPhotoTap(screenX, screenY) {
+    const imageCoords = screenToImage(screenX, screenY, transform, imageWidth, imageHeight);
+    if (!imageCoords) return;
+
+    const { u, v } = pixelsToUV(imageCoords.x, imageCoords.y);
+    groundingSaveError = '';
+
+    if (!activePoint) {
+      activePoint = {
+        mode: 'add',
+        index: referencePoints.length,
+        u,
+        v,
+        lon: null,
+        lat: null,
+        accuracy: null,
+      };
+      groundDraft = { u, v, lat: null, lon: null };
+      groundingBatch = false;
+      groundingStatus = '';
+      scheduleRender();
+      return;
+    }
+
+    activePoint = { ...activePoint, u, v };
+    groundDraft = { ...groundDraft, u, v };
+    groundingStatus = '';
+    scheduleRender();
+  }
+
+  /** The map tap is the independent ground observation. */
+  function pickGroundingGround({ lat, lon }) {
+    if (!groundDraft) {
+      groundingStatus = 'Tap the point on the photo first.';
+      return;
+    }
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+
+    groundDraft = { ...groundDraft, lat, lon };
+    groundingSaveError = '';
+    groundingStatus = '';
+    scheduleRender();
+  }
+
+  function useFixForGrounding() {
+    if (!groundDraft || !userPosition) return;
+
+    groundDraft = {
+      ...groundDraft,
+      lat: userPosition.latitude,
+      lon: userPosition.longitude,
+    };
+    groundingSaveError = '';
+    groundingStatus = '';
+    scheduleRender();
+  }
+
+  /**
+   * Save the draft's two independent observations. Save and next keeps the
+   * panel open and waits for the next photo tap, so a desktop user can work
+   * through a map without closing and reopening it for every point.
+   */
+  async function saveGrounding({ next = false } = {}) {
+    if (!activePoint || !groundDraft) return;
+    if (!Number.isFinite(groundDraft.lat) || !Number.isFinite(groundDraft.lon)) return;
+
+    const point = activePoint;
+    const draft = { ...groundDraft };
+    const previousCount = referencePoints.length;
+
+    // The add helper validates its candidate; an edit is validated here, but a
+    // set that is already invalid is in recovery, so an edit may repair it.
+    if (point.mode === 'edit' && !geoTransformError) {
+      const candidate = draftCandidatePoints(referencePoints, point, draft);
+      const transformError = transformErrorFor(candidate);
+      if (transformError) {
+        groundingSaveError = `Cannot save this point: ${transformError}`;
+        return;
+      }
+    }
+
+    groundingSaveError = '';
+    groundingSaving = true;
+
+    try {
+      if (point.mode === 'add') {
+        const { id } = await addPointAt(
+          { u: draft.u, v: draft.v },
+          { lon: draft.lon, lat: draft.lat, accuracy: null },
+        );
+
+        if (next) {
+          activePoint = null;
+          groundDraft = null;
+          groundingBatch = true;
+          groundingSaving = false;
+          groundingStatus = `Point ${previousCount + 1} added. Tap the next point on the photo.`;
+          scheduleRender();
+          announceAddedPoint(id, previousCount, null);
+          return;
+        }
+
+        closeGrounding();
+        announceAddedPoint(id, previousCount, null);
+        return;
+      }
+
+      await commitPointEdit(
+        point,
+        { u: draft.u, v: draft.v, lon: draft.lon, lat: draft.lat, accuracy: null },
+        `Point ${point.index + 1} updated`,
+      );
+      closeGrounding();
+    } catch (error) {
+      groundingSaveError = error.message;
+      groundingSaving = false;
+    }
   }
 
   /**
@@ -1558,140 +1783,16 @@
     window.location.hash = '';
   }
 
-  async function initMap() {
-    if (!mapContainer) return;
-
-    // Dynamically import MapLibre
-    const maplibregl = await import('maplibre-gl');
-
-    // Calculate initial center and zoom
-    let initialCenter = [0, 0];
-    let initialZoom = 2;
-
-    if (activePoint?.mode === 'edit') {
-      // Editing starts where the point is, not at the middle of every point.
-      initialCenter = [activePoint.lon, activePoint.lat];
-      initialZoom = 15;
-    } else if (referencePoints.length > 0) {
-      // Calculate bounds of existing reference points
-      let minLat = Infinity, maxLat = -Infinity;
-      let minLon = Infinity, maxLon = -Infinity;
-      
-      referencePoints.forEach(point => {
-        minLat = Math.min(minLat, point.lat);
-        maxLat = Math.max(maxLat, point.lat);
-        minLon = Math.min(minLon, point.lon);
-        maxLon = Math.max(maxLon, point.lon);
-      });
-      
-      // Calculate center
-      const avgLat = (minLat + maxLat) / 2;
-      const avgLon = (minLon + maxLon) / 2;
-      initialCenter = [avgLon, avgLat];
-      
-      // Calculate zoom to fit all points with padding
-      const latDiff = maxLat - minLat;
-      const lonDiff = maxLon - minLon;
-      const maxDiff = Math.max(latDiff, lonDiff);
-      
-      // Adjust zoom based on the spread of points
-      if (maxDiff > 10) {
-        initialZoom = 4; // Very large area (country/continental)
-      } else if (maxDiff > 5) {
-        initialZoom = 6; // Large area (state/province)
-      } else if (maxDiff > 1) {
-        initialZoom = 8; // Medium area (city/region)
-      } else if (maxDiff > 0.1) {
-        initialZoom = 10; // Small area (neighborhood)
-      } else if (maxDiff > 0.01) {
-        initialZoom = 12; // Very small area (street level)
-      } else {
-        initialZoom = 14; // Tiny area (building level)
-      }
-    } else if (userPosition) {
-      // Use current GPS location
-      initialCenter = [userPosition.longitude, userPosition.latitude];
-      initialZoom = 14; // Street level zoom for GPS location
-    }
-
-    osmMap = new maplibregl.Map({
-      container: mapContainer,
-      style: {
-        version: 8,
-        sources: {
-          osm: {
-            type: 'raster',
-            tiles: [
-              'https://a.tile.openstreetmap.org/{z}/{x}/{y}.png',
-              'https://b.tile.openstreetmap.org/{z}/{x}/{y}.png',
-              'https://c.tile.openstreetmap.org/{z}/{x}/{y}.png',
-            ],
-            tileSize: 256,
-            attribution: '© OpenStreetMap contributors',
-          },
-        },
-        layers: [
-          {
-            id: 'osm',
-            type: 'raster',
-            source: 'osm',
-          },
-        ],
-      },
-      center: initialCenter,
-      zoom: initialZoom,
-    });
-
-    osmMap.on('click', (e) => {
-      const { lng, lat } = e.lngLat;
-      selectedLon = lng;
-      selectedLat = lat;
-
-      // Add/update marker
-      if (osmMapMarker) {
-        osmMapMarker.setLngLat([lng, lat]);
-      } else {
-        osmMapMarker = new maplibregl.Marker({ color: '#2196F3' })
-          .setLngLat([lng, lat])
-          .addTo(osmMap);
-      }
-    });
-
-    // Fallback: try to get user's location if we still don't have a good center
-    if (referencePoints.length === 0 && !userPosition && navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        (position) => {
-          osmMap.setCenter([position.coords.longitude, position.coords.latitude]);
-          osmMap.setZoom(14); // Street level zoom
-        },
-        () => {
-          // Ignore error, keep default center
-        }
-      );
-    }
-  }
-
   async function saveReferencePoint() {
     if (!activePoint) return;
 
-    // Capture the coordinates shown when Save was tapped: the GPS watch or the
-    // map picker may change while the async save is in flight.
-    let lat;
-    let lon;
-    let accuracy;
-    if (coordinateMethod === 'manual') {
-      const parsed = parseCoordinatePair(manualInput);
-      if (!parsed.ok) return;
-      lat = parsed.lat;
-      lon = parsed.lon;
-      accuracy = null;
-    } else {
-      if (selectedLon === null || selectedLat === null) return;
-      lat = selectedLat;
-      lon = selectedLon;
-      accuracy = null;
-    }
+    const parsed = parseCoordinatePair(manualInput);
+    if (!parsed.ok) return;
 
+    // Capture the coordinates shown when Save was tapped: the GPS watch may
+    // deliver another fix while the save is in flight.
+    const { lat, lon } = parsed;
+    const accuracy = null;
     const point = activePoint;
     const previousCount = referencePoints.length;
 
@@ -1724,12 +1825,23 @@
     }
   }
 
-  let canSavePoint = $derived(
-    activePoint &&
-    (coordinateMethod === 'manual'
-      ? manualParse.ok
-      : selectedLon !== null && selectedLat !== null),
+  let canSavePoint = $derived(Boolean(activePoint && manualParse.ok));
+  let canSaveGrounding = $derived(
+    Boolean(groundDraft && Number.isFinite(groundDraft.lat) && Number.isFinite(groundDraft.lon)),
   );
+  // The current fit's prediction, shown low-emphasis on the map. Never an input.
+  let groundingPendingGround = $derived.by(() => {
+    if (!groundingOpen || !geoTransform || !groundDraft) return null;
+    if (activePoint?.mode === 'edit') return null;
+    return predictedGround(geoTransform, groundDraft.u, groundDraft.v);
+  });
+  // Advisory live validation of the candidate set; Save still reports the
+  // fitter's own message if the user tries an invalid combination.
+  let groundingValidationError = $derived.by(() => {
+    if (!groundingOpen || !activePoint || !groundDraft || geoTransformError) return '';
+    if (!Number.isFinite(groundDraft.lat) || !Number.isFinite(groundDraft.lon)) return '';
+    return transformErrorFor(draftCandidatePoints(referencePoints, activePoint, groundDraft)) ?? '';
+  });
   // Two points are enough to fit the similarity model, so the add-point hint
   // stops there rather than at the three-point affine threshold.
   let needsMorePoints = $derived(referencePoints.length < 2);
@@ -1773,7 +1885,7 @@
   // Where the demo's ring sits on screen, for its tap target. Null until the
   // intro ends and a fix exists, and after the point is placed.
   let demoRingScreen = $derived.by(() => {
-    if (!demo || !demoPointsVisible || demoPlaced || pointSheetOpen || showingCoordinateSelection || !imageWidth || !imageHeight) return null;
+    if (!demo || !demoPointsVisible || demoPlaced || pointSheetOpen || showingCoordinateSelection || groundingOpen || !imageWidth || !imageHeight) return null;
     const divisor = imageDivisor(imageWidth, imageHeight);
     return imageToScreen(
       DEMO_RING_FRACTION.u * divisor,
@@ -1811,7 +1923,7 @@
     onmouseleave={handleMouseUp}
   ></canvas>
 
-  {#if demo}
+  {#if demo && !groundingOpen}
     {#if demoRingScreen}
       <button
         class="demo-ring-target"
@@ -2040,34 +2152,36 @@
     {/if}
   </div>
 
-  <button
-    class="center-user-btn"
-    onclick={centerOnUser}
-    disabled={!canCenterOnUser}
-    aria-label="Center on me"
-    title="Center the map on your current location"
-  >
-    <!-- Crosshair: circle plus four arms. Drawn inline so the control keeps a
-         crisp look independent of emoji font support. -->
-    <svg
-      class="center-user-icon"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      aria-hidden="true"
-      focusable="false"
+  {#if !groundingOpen}
+    <button
+      class="center-user-btn"
+      onclick={centerOnUser}
+      disabled={!canCenterOnUser}
+      aria-label="Center on me"
+      title="Center the map on your current location"
     >
-      <circle cx="12" cy="12" r="7" />
-      <line x1="12" y1="1" x2="12" y2="5" />
-      <line x1="12" y1="19" x2="12" y2="23" />
-      <line x1="1" y1="12" x2="5" y2="12" />
-      <line x1="19" y1="12" x2="23" y2="12" />
-    </svg>
-  </button>
+      <!-- Crosshair: circle plus four arms. Drawn inline so the control keeps a
+           crisp look independent of emoji font support. -->
+      <svg
+        class="center-user-icon"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        aria-hidden="true"
+        focusable="false"
+      >
+        <circle cx="12" cy="12" r="7" />
+        <line x1="12" y1="1" x2="12" y2="5" />
+        <line x1="12" y1="19" x2="12" y2="23" />
+        <line x1="1" y1="12" x2="5" y2="12" />
+        <line x1="19" y1="12" x2="23" y2="12" />
+      </svg>
+    </button>
+  {/if}
 
-  {#if !demo && pointsMode && !moveMode}
+  {#if !demo && pointsMode && !moveMode && !groundingOpen}
     <div class="points-info">
       {#if referencePoints.length > 0}
         <div class="points-hint">
@@ -2094,7 +2208,7 @@
       {/if}
     </div>
 
-  {:else if !demo && !pointsMode}
+  {:else if !demo && !pointsMode && !groundingOpen}
     {#if geoTransformError || needsMorePoints}
       <div class="points-info">
         {#if geoTransformError}
@@ -2122,11 +2236,36 @@
       actionError={pointSheetError}
       onhere={applyCurrentFix}
       onmove={moveOnImage}
-      onmap={() => selectCoordinateMethod('map')}
+      onmap={openGrounding}
       onmanual={() => selectCoordinateMethod('manual')}
       ondelete={deleteActivePoint}
       onretry={startUserPositionWatch}
       onclose={closePointSheet}
+    />
+  {/if}
+
+  {#if groundingOpen}
+    <GroundingPanel
+      activePoint={activePoint}
+      referencePoints={referencePoints}
+      draft={groundDraft}
+      pendingGround={groundingPendingGround}
+      geoTransform={geoTransform}
+      imageWidth={imageWidth}
+      imageHeight={imageHeight}
+      userPosition={userPosition}
+      overlayColor={overlayColor}
+      layout={groundingLayout()}
+      batch={groundingBatch}
+      status={groundingStatus}
+      error={groundingSaveError || groundingValidationError}
+      canSave={canSaveGrounding}
+      saving={groundingSaving}
+      onpick={pickGroundingGround}
+      onlocate={useFixForGrounding}
+      onsave={() => saveGrounding({ next: false })}
+      onsavenext={() => saveGrounding({ next: true })}
+      onback={backFromGrounding}
     />
   {/if}
 
@@ -2358,16 +2497,6 @@
               </p>
             {:else}
               <p class="coordinate-error" role="alert">{manualParse.error}</p>
-            {/if}
-          </div>
-        {:else if coordinateMethod === 'map'}
-          <div class="map-input">
-            <p class="map-instruction">Click on the map to select coordinates</p>
-            <div class="map-container" bind:this={mapContainer}></div>
-            {#if selectedLon !== null && selectedLat !== null}
-              <div class="coords-display">
-                Selected: {selectedLat.toFixed(6)}, {selectedLon.toFixed(6)}
-              </div>
             {/if}
           </div>
         {/if}

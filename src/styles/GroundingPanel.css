@@ -1,0 +1,242 @@
+/* Grounding panel: the online map beside (or under) the photo. The photo is
+   the viewer's own canvas, fitted by MapViewer to the space this panel leaves,
+   so the panel only owns the map and its chrome. */
+
+.grounding-panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  width: 48%;
+  border-left: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: -10px 0 28px rgba(0, 0, 0, 0.28);
+}
+
+.grounding-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+/* The viewer's menu button is fixed at the top-right; leave it a lane. */
+.grounding-panel:not(.grounding-panel--stacked) .grounding-header {
+  padding-right: 4.25rem;
+}
+
+.grounding-heading {
+  min-width: 0;
+  flex: 1;
+}
+
+.grounding-heading h2 {
+  margin: 0;
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 1rem;
+  line-height: 1.2;
+}
+
+.grounding-hint {
+  margin: 0.2rem 0 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+
+.grounding-close {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.grounding-close:hover {
+  border-color: var(--accent);
+}
+
+.grounding-map {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  background: var(--surface-2);
+}
+
+.grounding-map-canvas {
+  position: absolute;
+  inset: 0;
+}
+
+/* MapLibre puts .maplibregl-map on its container, which forces
+   position: relative; an inner target keeps that off the sizing wrapper. */
+.grounding-map-target {
+  width: 100%;
+  height: 100%;
+}
+
+.grounding-map-error {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 1.5rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.45;
+  text-align: center;
+}
+
+.grounding-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 0.7rem 1rem calc(0.7rem + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.grounding-readout {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.grounding-readout-row {
+  display: flex;
+  gap: 0.75rem;
+  align-items: baseline;
+}
+
+.grounding-readout-label {
+  flex: 0 0 3.4rem;
+  color: var(--muted);
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.grounding-readout-value {
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+}
+
+.grounding-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+.grounding-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.grounding-btn {
+  flex: 1 1 auto;
+  min-width: 7rem;
+  padding: 0.62rem 0.75rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font-size: 0.88rem;
+  font-weight: 600;
+  line-height: 1.2;
+  transition: filter var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+}
+
+.grounding-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.grounding-btn-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.grounding-btn-primary:not(:disabled):hover {
+  filter: brightness(1.06);
+}
+
+.grounding-btn-secondary {
+  border-color: var(--line);
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.grounding-btn-secondary:not(:disabled):hover {
+  border-color: var(--accent);
+}
+
+/* Stacked layout: the map takes the lower half of the screen. The breakpoint
+   matches GROUNDING_STACK_BREAKPOINT in src/lib/grounding.js. */
+.grounding-panel--stacked {
+  top: auto;
+  left: 0;
+  width: 100%;
+  height: 52%;
+  border-top: 1px solid var(--line);
+  border-left: 0;
+  box-shadow: 0 -10px 28px rgba(0, 0, 0, 0.28);
+}
+
+.grounding-panel--stacked .grounding-header {
+  padding-top: 0.6rem;
+  padding-bottom: 0.6rem;
+}
+
+/* MapLibre appends marker elements to the map container, so these are global
+   classes rather than Svelte-scoped rules. */
+
+.grounding-point-marker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  color: #fff;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.45);
+}
+
+/* The current fit's prediction, deliberately low emphasis: a small dashed
+   ring, not a pin, and never an input to the point being saved. */
+.grounding-pending-marker {
+  width: 1rem;
+  height: 1rem;
+  border: 2px dashed currentColor;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.28);
+  opacity: 0.7;
+}
+
+@media (max-width: 759px) {
+  .grounding-panel:not(.grounding-panel--stacked) .grounding-header {
+    padding-right: 1rem;
+  }
+
+  .grounding-btn {
+    min-width: 6.5rem;
+  }
+}

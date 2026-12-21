@@ -1,0 +1,227 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent } from "@testing-library/svelte";
+import { flushPromises } from "../../../tests/setup.js";
+import GroundingPanel from "../GroundingPanel.svelte";
+import { createGeoreference } from "../../lib/transforms.js";
+
+const maplibreState = vi.hoisted(() => ({ maps: [], markers: [] }));
+
+vi.mock("maplibre-gl", () => {
+  const classes = {
+    Map: class {
+      constructor(options) {
+        this.options = options;
+        this.handlers = {};
+        this.sources = {};
+        this.layers = {};
+        this.controls = [];
+        this.removed = false;
+        maplibreState.maps.push(this);
+      }
+      on(event, cb) {
+        this.handlers[event] =
+          event === 'click' ? (e = {}) => cb({ point: { x: 100, y: 100 }, ...e }) : cb;
+        return this;
+      }
+      addControl(control) { this.controls.push(control); return this; }
+      addSource(id, source) {
+        this.sources[id] = { ...source, data: source.data, setData: (data) => { this.sources[id].data = data; } };
+        return this;
+      }
+      getSource(id) { return this.sources[id]; }
+      removeSource(id) { delete this.sources[id]; }
+      addLayer(layer) { this.layers[layer.id] = layer; return this; }
+      removeLayer(id) { delete this.layers[id]; }
+      getLayer(id) { return this.layers[id]; }
+      setPaintProperty(id, prop, value) {
+        if (this.layers[id]) this.layers[id].paint[prop] = value;
+        return this;
+      }
+      setCenter() { return this; }
+      setZoom() { return this; }
+      fitBounds() { return this; }
+      resize() { return this; }
+      remove() { this.removed = true; }
+      project() { return { x: 0, y: 0 }; }
+      unproject() { return { lng: 0, lat: 0 }; }
+    },
+    Marker: class {
+      constructor(options = {}) {
+        this.options = options;
+        this.removed = false;
+        maplibreState.markers.push(this);
+      }
+      setLngLat(lngLat) { this.lngLat = lngLat; return this; }
+      addTo() { return this; }
+      remove() { this.removed = true; }
+      getElement() { return this.options.element; }
+    },
+    NavigationControl: class {
+      constructor(options) { this.options = options; }
+    },
+  };
+  return { ...classes, default: classes };
+});
+
+const W = 800;
+const H = 600;
+const POINTS = [
+  { id: 1, u: 0.125, v: 0.125, lon: -74.0, lat: 40.0 },
+  { id: 2, u: 0.875, v: 0.625, lon: -73.0, lat: 41.0 },
+];
+const GEOREFERENCE = createGeoreference(POINTS);
+const DRAFT = { u: 0.5, v: 0.5, lat: 40.5, lon: -73.5 };
+const ACTIVE_ADD = { mode: "add", index: 2, u: 0.5, v: 0.5 };
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function renderPanel(overrides = {}) {
+  const handlers = {
+    onpick: vi.fn(),
+    onlocate: vi.fn(),
+    onsave: vi.fn(),
+    onsavenext: vi.fn(),
+    onback: vi.fn(),
+  };
+  const result = render(GroundingPanel, {
+    props: {
+      activePoint: ACTIVE_ADD,
+      referencePoints: POINTS,
+      draft: DRAFT,
+      pendingGround: { lat: 40.5, lon: -73.5 },
+      geoTransform: GEOREFERENCE,
+      imageWidth: W,
+      imageHeight: H,
+      userPosition: { latitude: 40.7, longitude: -74.0 },
+      layout: "side",
+      canSave: true,
+      ...handlers,
+      ...overrides,
+    },
+  });
+  await flushPromises();
+  await sleep(20);
+  return { ...result, ...handlers };
+}
+
+function readout() {
+  return [...document.querySelectorAll(".grounding-readout-value")]
+    .map((element) => element.textContent.trim());
+}
+
+beforeEach(() => {
+  maplibreState.maps.length = 0;
+  maplibreState.markers.length = 0;
+});
+
+describe("GroundingPanel", () => {
+  it("shows the point, both observations, and the online map", async () => {
+    const { unmount } = await renderPanel();
+
+    expect(screen.getByText("Ground point 3")).toBeTruthy();
+    expect(readout()).toEqual(["0.500, 0.500", "40.500000, -73.500000"]);
+    expect(maplibreState.maps).toHaveLength(1);
+    expect(maplibreState.maps[0].options.bounds).toBeTruthy();
+    expect(maplibreState.maps[0].controls).toHaveLength(1);
+
+    // Two stored points, the low-emphasis prediction, and the chosen pin.
+    expect(maplibreState.markers).toHaveLength(4);
+
+    unmount();
+  });
+
+  it("reports a map tap as the ground observation", async () => {
+    const { onpick } = await renderPanel();
+    maplibreState.maps[0].handlers.click({ lngLat: { lng: -72.5, lat: 42.25 } });
+    expect(onpick).toHaveBeenCalledWith({ lat: 42.25, lon: -72.5 });
+  });
+
+  it("ignores a click outside the map canvas", async () => {
+    const { onpick } = await renderPanel();
+    maplibreState.maps[0].handlers.click({
+      point: { x: -10, y: -10 },
+      lngLat: { lng: -72.5, lat: 42.25 },
+    });
+    expect(onpick).not.toHaveBeenCalled();
+  });
+
+  it("adds the footprint outline once the map style is ready", async () => {
+    const { unmount } = await renderPanel();
+    const map = maplibreState.maps[0];
+
+    map.handlers.load();
+
+    expect(map.getSource("grounding-footprint")).toBeTruthy();
+    expect(map.getLayer("grounding-footprint-fill")).toBeTruthy();
+    expect(map.getLayer("grounding-footprint-line")).toBeTruthy();
+    expect(map.getSource("grounding-footprint").data.geometry.type).toBe("Polygon");
+
+    unmount();
+  });
+
+  it("saves and saves-and-nexts the draft", async () => {
+    const { onsave, onsavenext } = await renderPanel();
+
+    fireEvent.click(screen.getByRole("button", { name: "Save point" }));
+    expect(onsave).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Save and next" }));
+    expect(onsavenext).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses the fix and goes back", async () => {
+    const { onlocate, onback } = await renderPanel();
+
+    fireEvent.click(screen.getByRole("button", { name: "Use my location" }));
+    expect(onlocate).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(onback).toHaveBeenCalledTimes(1);
+  });
+
+  it("disables saving until a ground observation exists", async () => {
+    await renderPanel({
+      draft: { u: 0.5, v: 0.5, lat: null, lon: null },
+      pendingGround: null,
+      canSave: false,
+    });
+
+    expect(screen.getByRole("button", { name: "Save point" }).disabled).toBe(true);
+    expect(screen.getByRole("button", { name: "Save and next" }).disabled).toBe(true);
+    expect(readout()[1]).toBe("Tap the map");
+  });
+
+  it("hides Save and next when editing", async () => {
+    await renderPanel({
+      activePoint: { mode: "edit", id: 1, index: 0, u: 0.125, v: 0.125, lat: 40, lon: -74 },
+    });
+
+    expect(screen.queryByRole("button", { name: "Save and next" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Save point" })).toBeTruthy();
+  });
+
+  it("prompts for the next photo tap in batch mode", async () => {
+    await renderPanel({
+      activePoint: null,
+      draft: null,
+      pendingGround: null,
+      batch: true,
+      canSave: false,
+    });
+
+    expect(screen.getByText("Tap the next point on the photo.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Use my location" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Save point" }).disabled).toBe(true);
+  });
+
+  it("removes the map and its markers on unmount", async () => {
+    const { unmount } = await renderPanel();
+    const map = maplibreState.maps[0];
+    const markers = [...maplibreState.markers];
+
+    unmount();
+
+    expect(map.removed).toBe(true);
+    expect(markers.every((marker) => marker.removed)).toBe(true);
+  });
+});

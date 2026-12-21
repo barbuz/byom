@@ -106,27 +106,44 @@ export function imageCornersToMetricBounds(transform, W, H) {
 }
 
 /**
+ * The four projected image corners as `[lon, lat]`, in the order MapLibre's
+ * image source expects: top-left, top-right, bottom-right, bottom-left. Used
+ * for the grounding panel's footprint outline. Corners are projected through
+ * the extent transform, so an MLS map's outline is its affine extent rather
+ * than the local warp.
+ * @param {Object|null} transform
+ * @param {number} W
+ * @param {number} H
+ * @returns {Array<[number, number]>|null}
+ */
+export function imageCornersToGeo(transform, W, H) {
+  if (!transform || !(W > 0) || !(H > 0)) return null;
+
+  const extent = extentTransformOf(transform);
+  if (!extent.m) return null;
+
+  return imageCornerFractions(W, H).map(({ u, v }) => {
+    const corner = uvToGeo(u, v, extent);
+    return [corner.lon, corner.lat];
+  });
+}
+
+/**
  * The four projected image corners as lon/lat, for display and as a coarse
- * fallback. Corners are projected through the extent transform. The
- * min/max below assumes the map does not straddle the antimeridian; callers
- * that only need containment should use the metric bounds and
- * `geoPointInImage` instead, which are wrap-safe.
+ * fallback. The min/max below assumes the map does not straddle the
+ * antimeridian; callers that only need containment should use the metric
+ * bounds and `geoPointInImage` instead, which are wrap-safe.
  * @param {Object|null} transform
  * @param {number} W
  * @param {number} H
  * @returns {{minLon: number, maxLon: number, minLat: number, maxLat: number}|null}
  */
 export function imageCornersToGeoBounds(transform, W, H) {
-  if (!transform || !(W > 0) || !(H > 0)) return null;
+  const corners = imageCornersToGeo(transform, W, H);
+  if (!corners) return null;
 
-  const extent = extentTransformOf(transform);
-  if (!extent.m) return null;
-
-  const corners = imageCornerFractions(W, H).map(({ u, v }) =>
-    uvToGeo(u, v, extent)
-  );
-  const lons = corners.map((corner) => corner.lon);
-  const lats = corners.map((corner) => corner.lat);
+  const lons = corners.map(([lon]) => lon);
+  const lats = corners.map(([, lat]) => lat);
   return {
     minLon: Math.min(...lons),
     maxLon: Math.max(...lons),

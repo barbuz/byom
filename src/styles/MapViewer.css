@@ -685,31 +685,6 @@ canvas {
   font-size: 1rem;
 }
 
-.coords-display {
-  margin-top: 0.5rem;
-  font-family: var(--font-mono);
-  font-size: 0.82rem;
-}
-
-.map-input {
-  margin: 1.5rem 0;
-}
-
-.map-instruction {
-  margin-bottom: 1rem;
-  text-align: center;
-  color: var(--muted);
-  font-size: 0.88rem;
-}
-
-.map-container {
-  height: 300px;
-  margin-bottom: 1rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  overflow: hidden;
-}
-
 /* Introduction demo ------------------------------------------------------ */
 /* Tap target over the ring. A real button, so it is easy to hit and works
    without pixel-perfect aiming; its screen position tracks the map. */
