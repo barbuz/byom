@@ -173,6 +173,35 @@ describe("GroundingPanel", () => {
     unmount();
   });
 
+  it("says the tiles need a connection when they fail", async () => {
+    const { unmount } = await renderPanel();
+    const map = maplibreState.maps[0];
+
+    map.handlers.error({ tile: {} });
+    await flushPromises();
+    expect(screen.queryByText(/needs a connection for its tiles/)).toBeNull();
+
+    map.handlers.error({ tile: {} });
+    await flushPromises();
+    expect(screen.getByText(/needs a connection for its tiles/)).toBeTruthy();
+
+    map.handlers.sourcedata({ sourceId: "osm", sourceDataType: "content" });
+    await flushPromises();
+    expect(screen.queryByText(/needs a connection for its tiles/)).toBeNull();
+
+    unmount();
+  });
+
+  it("says the tiles need a connection when offline", async () => {
+    const { unmount } = await renderPanel();
+
+    window.dispatchEvent(new Event("offline"));
+    await flushPromises();
+
+    expect(screen.getByText(/needs a connection for its tiles/)).toBeTruthy();
+    unmount();
+  });
+
   it("resets the map to the bounds it opened with", async () => {
     const { unmount } = await renderPanel();
     const map = maplibreState.maps[0];

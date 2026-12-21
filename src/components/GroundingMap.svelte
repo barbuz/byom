@@ -49,10 +49,13 @@
   let styleReady = false;
   let mapFailed = $state(false);
   let mapLoaded = $state(false);
+  let tilesUnavailable = $state(false);
   let pointMarkers = [];
   let pendingMarker = null;
   let chosenMarker = null;
   let initialView = null;
+  let tilesLoaded = false;
+  let tileErrors = 0;
 
   // The chosen ground marker is the brand mark's location pin (the logo's
   // silhouette and hole), not MapLibre's default marker. Its tip is the
@@ -70,6 +73,17 @@
   onMount(() => {
     let resizeObserver = null;
 
+    // The library is cached after its first download, but the OSM tiles are
+    // cross-origin and never enter the app's caches: they need a connection
+    // every time.
+    const handleOffline = () => {
+      if (!tilesLoaded) tilesUnavailable = true;
+    };
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      tilesUnavailable = true;
+    }
+    window.addEventListener('offline', handleOffline);
+
     (async () => {
       try {
         const module = await import('maplibre-gl');
@@ -80,8 +94,8 @@
         maplibregl = module.default ?? module;
         createMap();
       } catch {
-        // The online map needs a connection the first time; say so rather
-        // than leaving an unexplained blank pane.
+        // The library could not be fetched; say so rather than leaving an
+        // unexplained blank pane.
         mapFailed = true;
         return;
       }
@@ -94,6 +108,7 @@
 
     return () => {
       disposed = true;
+      window.removeEventListener('offline', handleOffline);
       resizeObserver?.disconnect();
       clearMarkers();
       map?.remove();
@@ -141,6 +156,20 @@
       map.resize();
       updateFootprint();
       updateMarkers();
+    });
+
+    // A tile error carries the failed tile; other map errors (style, controls)
+    // do not. Only conclude the tiles are unreachable when none has arrived.
+    map.on('error', (event) => {
+      if (!event?.tile) return;
+      tileErrors += 1;
+      if (tileErrors >= 2 && !tilesLoaded) tilesUnavailable = true;
+    });
+
+    map.on('sourcedata', (event) => {
+      if (event?.sourceId !== 'osm' || event?.sourceDataType !== 'content') return;
+      tilesLoaded = true;
+      tilesUnavailable = false;
     });
 
     updateMarkers();
@@ -296,7 +325,7 @@
 
 <div class="grounding-map-canvas" bind:this={container}>
   <div class="grounding-map-target" bind:this={target}></div>
-  {#if !mapFailed}
+  {#if !mapFailed && !tilesUnavailable}
     <button
       type="button"
       class="grounding-map-reset"
@@ -308,16 +337,20 @@
       <Icon name="reset" size={18} />
     </button>
   {/if}
-  {#if !mapLoaded && !mapFailed}
+  {#if mapFailed}
+    <p class="grounding-map-error">
+      Couldn't load the online map. Reconnect and try again, or go back to use your location or
+      enter coordinates instead.
+    </p>
+  {:else if tilesUnavailable}
+    <p class="grounding-map-error">
+      The online map needs a connection for its tiles. Reconnect and try again, or go back to use
+      your location or enter coordinates instead.
+    </p>
+  {:else if !mapLoaded}
     <div class="grounding-map-loading" role="status">
       <Icon name="loader" size={22} className="grounding-map-loading-icon" />
       <span>Loading online map…</span>
     </div>
-  {/if}
-  {#if mapFailed}
-    <p class="grounding-map-error">
-      The online map needs a connection the first time. Go back to use your location or enter
-      coordinates instead.
-    </p>
   {/if}
 </div>
