@@ -116,6 +116,26 @@
   cursor: default;
 }
 
+/* Cover the pane until MapLibre's first complete render, so a slow first
+   load shows progress instead of a blank rectangle. */
+.grounding-map-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.grounding-map-loading-icon {
+  color: var(--accent);
+}
+
 .grounding-map-error {
   position: absolute;
   inset: 0;

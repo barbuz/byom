@@ -162,9 +162,22 @@ describe("GroundingPanel", () => {
     unmount();
   });
 
+  it("shows a loading state until the map is ready", async () => {
+    const { unmount } = await renderPanel();
+    expect(screen.getByText("Loading online map…")).toBeTruthy();
+
+    maplibreState.maps[0].handlers.load();
+    await flushPromises();
+
+    expect(screen.queryByText("Loading online map…")).toBeNull();
+    unmount();
+  });
+
   it("resets the map to the bounds it opened with", async () => {
     const { unmount } = await renderPanel();
     const map = maplibreState.maps[0];
+    map.handlers.load();
+    await flushPromises();
 
     fireEvent.click(screen.getByRole("button", { name: "Reset map view" }));
 
@@ -179,6 +192,8 @@ describe("GroundingPanel", () => {
     const editPoint = { mode: "edit", id: 1, u: 0.125, v: 0.125, lon: -74, lat: 40 };
     const { unmount } = await renderPanel({ activePoint: editPoint });
     const map = maplibreState.maps[0];
+    map.handlers.load();
+    await flushPromises();
 
     fireEvent.click(screen.getByRole("button", { name: "Reset map view" }));
 

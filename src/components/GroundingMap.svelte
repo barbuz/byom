@@ -48,7 +48,7 @@
   let disposed = false;
   let styleReady = false;
   let mapFailed = $state(false);
-  let mapReady = $state(false);
+  let mapLoaded = $state(false);
   let pointMarkers = [];
   let pendingMarker = null;
   let chosenMarker = null;
@@ -119,7 +119,6 @@
         ? { bounds: view.bounds, fitBoundsOptions: { padding: 48, maxZoom: 17 } }
         : { center: view.center, zoom: view.zoom }),
     });
-    mapReady = true;
 
     if (maplibregl.NavigationControl) {
       map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
@@ -138,6 +137,7 @@
 
     map.on('load', () => {
       styleReady = true;
+      mapLoaded = true;
       map.resize();
       updateFootprint();
       updateMarkers();
@@ -303,10 +303,16 @@
       aria-label="Reset map view"
       title="Reset map view"
       onclick={resetView}
-      disabled={!mapReady}
+      disabled={!mapLoaded}
     >
       <Icon name="reset" size={18} />
     </button>
+  {/if}
+  {#if !mapLoaded && !mapFailed}
+    <div class="grounding-map-loading" role="status">
+      <Icon name="loader" size={22} className="grounding-map-loading-icon" />
+      <span>Loading online map…</span>
+    </div>
   {/if}
   {#if mapFailed}
     <p class="grounding-map-error">
