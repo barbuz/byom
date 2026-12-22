@@ -6,10 +6,10 @@ import { describe, expect, it } from 'vitest';
 // in a fake ServiceWorkerGlobalScope with a fake Cache API. That is enough to
 // pin the routing decisions: which requests are answered from the precached
 // shell and which may touch the network.
-const ORIGIN = 'https://byom.test';
-const SHELL_CACHE = 'byom-shell-1.2.3-abc1234';
-const ASSET_CACHE = 'byom-assets';
-const BUNDLE_ASSETS = ['/byom/assets/index-abc123.js', '/byom/assets/index-abc123.css'];
+const ORIGIN = 'https://muaps.test';
+const SHELL_CACHE = 'muaps-shell-1.2.3-abc1234';
+const ASSET_CACHE = 'muaps-assets';
+const BUNDLE_ASSETS = ['/muaps/assets/index-abc123.js', '/muaps/assets/index-abc123.css'];
 
 class FakeCache {
   constructor(fetchImpl) {
@@ -75,7 +75,7 @@ function createWorker({ bundleAssets = BUNDLE_ASSETS } = {}) {
 
   const listeners = {};
   const self = {
-    location: new URL(`${ORIGIN}/byom/sw.js`),
+    location: new URL(`${ORIGIN}/muaps/sw.js`),
     addEventListener: (type, handler) => {
       listeners[type] = handler;
     },
@@ -123,17 +123,17 @@ const request = (path, { mode = 'navigate', method = 'GET', destination = '' } =
 });
 
 async function install(worker) {
-  await worker.dispatch('install', request('/byom/sw.js', { mode: 'same-origin' }));
+  await worker.dispatch('install', request('/muaps/sw.js', { mode: 'same-origin' }));
   worker.fetchCalls.length = 0;
 }
 
 describe('service worker', () => {
   it('precaches the shell and the injected entry bundle at install', async () => {
     const worker = createWorker();
-    await worker.dispatch('install', request('/byom/sw.js', { mode: 'same-origin' }));
+    await worker.dispatch('install', request('/muaps/sw.js', { mode: 'same-origin' }));
 
-    const shell = await (await worker.caches.open(SHELL_CACHE)).match('/byom/');
-    expect(await shell.text()).toBe(`${ORIGIN}/byom/`);
+    const shell = await (await worker.caches.open(SHELL_CACHE)).match('/muaps/');
+    expect(await shell.text()).toBe(`${ORIGIN}/muaps/`);
 
     const assets = await worker.caches.open(ASSET_CACHE);
     expect(await (await assets.match(BUNDLE_ASSETS[0])).text()).toBe(`${ORIGIN}${BUNDLE_ASSETS[0]}`);
@@ -144,7 +144,7 @@ describe('service worker', () => {
     const worker = createWorker();
     await (await worker.caches.open(ASSET_CACHE)).put(BUNDLE_ASSETS[0], new Response('cached'));
 
-    await worker.dispatch('install', request('/byom/sw.js', { mode: 'same-origin' }));
+    await worker.dispatch('install', request('/muaps/sw.js', { mode: 'same-origin' }));
 
     expect(worker.fetchCalls).not.toContain(`${ORIGIN}${BUNDLE_ASSETS[0]}`);
     expect(worker.fetchCalls).toContain(`${ORIGIN}${BUNDLE_ASSETS[1]}`);
@@ -154,9 +154,9 @@ describe('service worker', () => {
     const worker = createWorker();
     await install(worker);
 
-    const response = await worker.dispatch('fetch', request('/byom/'));
+    const response = await worker.dispatch('fetch', request('/muaps/'));
 
-    expect(await response.text()).toBe(`${ORIGIN}/byom/`);
+    expect(await response.text()).toBe(`${ORIGIN}/muaps/`);
     expect(worker.fetchCalls).toEqual([]);
   });
 
@@ -177,9 +177,9 @@ describe('service worker', () => {
     const worker = createWorker();
     await install(worker);
 
-    const response = await worker.dispatch('fetch', request('/byom/?share-target=1'));
+    const response = await worker.dispatch('fetch', request('/muaps/?share-target=1'));
 
-    expect(await response.text()).toBe(`${ORIGIN}/byom/`);
+    expect(await response.text()).toBe(`${ORIGIN}/muaps/`);
     expect(worker.fetchCalls).toEqual([]);
   });
 
@@ -187,9 +187,9 @@ describe('service worker', () => {
     const worker = createWorker();
     await install(worker);
 
-    const response = await worker.dispatch('fetch', request('/byom/some/deep/path'));
+    const response = await worker.dispatch('fetch', request('/muaps/some/deep/path'));
 
-    expect(await response.text()).toBe(`${ORIGIN}/byom/index.html`);
+    expect(await response.text()).toBe(`${ORIGIN}/muaps/index.html`);
     expect(worker.fetchCalls).toEqual([]);
   });
 
@@ -199,20 +199,20 @@ describe('service worker', () => {
 
     const response = await worker.dispatch(
       'fetch',
-      request('/byom/manifest.json?v=1.2.3', { mode: 'cors', destination: 'manifest' }),
+      request('/muaps/manifest.json?v=1.2.3', { mode: 'cors', destination: 'manifest' }),
     );
 
-    expect(await response.text()).toBe(`${ORIGIN}/byom/manifest.json`);
+    expect(await response.text()).toBe(`${ORIGIN}/muaps/manifest.json`);
     expect(worker.fetchCalls).toEqual([]);
   });
 
   it('goes to the network when no shell has been precached', async () => {
     const worker = createWorker();
 
-    const response = await worker.dispatch('fetch', request('/byom/'));
+    const response = await worker.dispatch('fetch', request('/muaps/'));
 
-    expect(await response.text()).toBe(`${ORIGIN}/byom/`);
-    expect(worker.fetchCalls).toEqual([`${ORIGIN}/byom/`]);
+    expect(await response.text()).toBe(`${ORIGIN}/muaps/`);
+    expect(worker.fetchCalls).toEqual([`${ORIGIN}/muaps/`]);
   });
 
   it('leaves cross-origin and non-GET requests to the browser', async () => {
@@ -220,19 +220,25 @@ describe('service worker', () => {
     await install(worker);
 
     expect(worker.dispatch('fetch', request('https://fonts.test/font.css'))).toBeUndefined();
-    expect(worker.dispatch('fetch', request('/byom/', { method: 'POST' }))).toBeUndefined();
+    expect(worker.dispatch('fetch', request('/muaps/', { method: 'POST' }))).toBeUndefined();
   });
 
-  it('purges stale byom caches on activate but keeps the current ones', async () => {
+  it('purges stale muaps caches and the former byom caches on activate', async () => {
     const worker = createWorker();
+    await worker.caches.open('muaps-shell-0.0.1-old');
+    await worker.caches.open(ASSET_CACHE);
+    await worker.caches.open('muaps-share-target');
     await worker.caches.open('byom-shell-0.0.1-old');
     await worker.caches.open('byom-assets');
     await worker.caches.open('byom-share-target');
 
-    await worker.dispatch('activate', request('/byom/sw.js', { mode: 'same-origin' }));
+    await worker.dispatch('activate', request('/muaps/sw.js', { mode: 'same-origin' }));
 
+    expect(worker.cacheStorage.has('muaps-shell-0.0.1-old')).toBe(false);
+    expect(worker.cacheStorage.has(ASSET_CACHE)).toBe(true);
+    expect(worker.cacheStorage.has('muaps-share-target')).toBe(true);
     expect(worker.cacheStorage.has('byom-shell-0.0.1-old')).toBe(false);
-    expect(worker.cacheStorage.has('byom-assets')).toBe(true);
-    expect(worker.cacheStorage.has('byom-share-target')).toBe(true);
+    expect(worker.cacheStorage.has('byom-assets')).toBe(false);
+    expect(worker.cacheStorage.has('byom-share-target')).toBe(false);
   });
 });

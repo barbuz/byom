@@ -4,10 +4,10 @@ import {
   ARCHIVE_FORMAT,
   ARCHIVE_FORMAT_VERSION,
   MAP_ENTRY_NAME,
-  NotByomError,
+  NotMuapsError,
   buildMapArchive,
   crc32,
-  isByomFile,
+  isMuapsFile,
   readMapArchive,
   suggestedArchiveName,
   unzip,
@@ -225,7 +225,7 @@ describe('buildMapArchive / readMapArchive', () => {
       referencePoints: SAMPLE_POINTS,
       imageBlob,
     });
-    expect(archive.type).toBe('application/x-byom');
+    expect(archive.type).toBe('application/x-muap');
 
     const result = await readMapArchive(archive);
     expect(result.map.name).toBe('Old town plan');
@@ -316,21 +316,21 @@ describe('buildMapArchive / readMapArchive', () => {
     await expect(readMapArchive(new Blob([zip]))).rejects.toThrow(/missing map.json/i);
   });
 
-  it('throws a NotByomError for an archive that is not a BYOM file', async () => {
-    // A valid ZIP that is simply not a BYOM archive (no map.json inside).
+  it('throws a NotMuapsError for an archive that is not a muaps file', async () => {
+    // A valid ZIP that is simply not a Muaps archive (no map.json inside).
     const zip = zipStore([{ name: 'holiday.txt', data: encoder.encode('hi') }]);
     const error = await readMapArchive(new Blob([zip])).catch((e) => e);
-    expect(error).toBeInstanceOf(NotByomError);
-    expect(error.name).toBe('NotByomError');
+    expect(error).toBeInstanceOf(NotMuapsError);
+    expect(error.name).toBe('NotMuapsError');
   });
 
-  it('does not flag a damaged BYOM archive as NotByomError', async () => {
-    // map.json exists but is corrupt: a broken BYOM file, not a different file
+  it('does not flag a damaged muaps archive as NotMuapsError', async () => {
+    // map.json exists but is corrupt: a broken Muaps file, not a different file
     // type, so the caller keeps the generic failure path.
     const zip = zipStore([{ name: MAP_ENTRY_NAME, data: encoder.encode('{ not json') }]);
     const error = await readMapArchive(new Blob([zip])).catch((e) => e);
     expect(error).toBeInstanceOf(Error);
-    expect(error).not.toBeInstanceOf(NotByomError);
+    expect(error).not.toBeInstanceOf(NotMuapsError);
   });
 
   it('rejects an archive whose map.json is not JSON', async () => {
@@ -500,63 +500,63 @@ describe('unzip — structural corruption', () => {
 
 describe('suggestedArchiveName', () => {
   it('slugifies a map name and adds the extension', () => {
-    expect(suggestedArchiveName('Old town plan')).toBe('Old town plan.byom');
-    expect(suggestedArchiveName('a/b:c*d?e')).toBe('a b c d e.byom');
-    expect(suggestedArchiveName('  ')).toBe('map.byom');
-    expect(suggestedArchiveName(undefined)).toBe('map.byom');
+    expect(suggestedArchiveName('Old town plan')).toBe('Old town plan.muap');
+    expect(suggestedArchiveName('a/b:c*d?e')).toBe('a b c d e.muap');
+    expect(suggestedArchiveName('  ')).toBe('map.muap');
+    expect(suggestedArchiveName(undefined)).toBe('map.muap');
   });
 });
 
-describe('isByomFile', () => {
-  it('accepts a .byom extension', async () => {
-    expect(await isByomFile({ name: 'map.byom', type: '' })).toBe(true);
+describe('isMuapsFile', () => {
+  it('accepts a .muap extension', async () => {
+    expect(await isMuapsFile({ name: 'map.muap', type: '' })).toBe(true);
   });
 
-  it('accepts the BYOM MIME type only when the magic bytes agree', async () => {
+  it('accepts the muap MIME type only when the magic bytes agree', async () => {
     const zip = zipStore([{ name: 'a', data: new Uint8Array([1]) }]);
-    const file = new Blob([zip], { type: 'application/x-byom' });
+    const file = new Blob([zip], { type: 'application/x-muap' });
     file.name = 'map';
-    expect(await isByomFile(file)).toBe(true);
+    expect(await isMuapsFile(file)).toBe(true);
 
-    const notZip = new Blob([new Uint8Array([1, 2, 3, 4])], { type: 'application/x-byom' });
+    const notZip = new Blob([new Uint8Array([1, 2, 3, 4])], { type: 'application/x-muap' });
     notZip.name = 'map';
-    expect(await isByomFile(notZip)).toBe(false);
+    expect(await isMuapsFile(notZip)).toBe(false);
   });
 
   it('accepts a zip MIME type only when the magic bytes agree', async () => {
     const zip = zipStore([{ name: 'a', data: new Uint8Array([1]) }]);
     const file = new Blob([zip], { type: 'application/zip' });
     file.name = 'map.zip';
-    expect(await isByomFile(file)).toBe(true);
+    expect(await isMuapsFile(file)).toBe(true);
 
     const notZip = new Blob([new Uint8Array([1, 2, 3, 4])], { type: 'application/zip' });
     notZip.name = 'map.zip';
-    expect(await isByomFile(notZip)).toBe(false);
+    expect(await isMuapsFile(notZip)).toBe(false);
   });
 
   it('rejects an ordinary image', async () => {
-    expect(await isByomFile({ name: 'photo.jpg', type: 'image/jpeg' })).toBe(false);
+    expect(await isMuapsFile({ name: 'photo.jpg', type: 'image/jpeg' })).toBe(false);
   });
 
   it('accepts an octet-stream file only when the magic bytes agree', async () => {
     const zip = zipStore([{ name: 'a', data: new Uint8Array([1]) }]);
     const file = new Blob([zip], { type: 'application/octet-stream' });
     file.name = 'map';
-    expect(await isByomFile(file)).toBe(true);
+    expect(await isMuapsFile(file)).toBe(true);
 
     const notZip = new Blob([new Uint8Array([1, 2, 3, 4])], { type: 'application/octet-stream' });
     notZip.name = 'map';
-    expect(await isByomFile(notZip)).toBe(false);
+    expect(await isMuapsFile(notZip)).toBe(false);
   });
 
   it('accepts an untyped file only when the magic bytes agree', async () => {
     const zip = zipStore([{ name: 'a', data: new Uint8Array([1]) }]);
     const file = new Blob([zip], { type: '' });
     file.name = 'map';
-    expect(await isByomFile(file)).toBe(true);
+    expect(await isMuapsFile(file)).toBe(true);
 
     const notZip = new Blob([new Uint8Array([1, 2, 3, 4])], { type: '' });
     notZip.name = 'map';
-    expect(await isByomFile(notZip)).toBe(false);
+    expect(await isMuapsFile(notZip)).toBe(false);
   });
 });

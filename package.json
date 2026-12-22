@@ -1,9 +1,9 @@
 {
-  "name": "byom",
-  "version": "2026.12.48",
+  "name": "muaps",
+  "version": "2026.12.49",
   "license": "MIT",
   "type": "module",
-  "description": "BYOM - Bring Your Own Map: Georeference map photos and view GPS location offline",
+  "description": "Muaps - Maps usually are paper sheets: georeference map photos and view GPS location offline",
   "scripts": {
     "dev": "vite",
     "build": "vite build",

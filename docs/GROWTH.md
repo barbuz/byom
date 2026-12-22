@@ -1,4 +1,4 @@
-# BYOM growth plan
+# Muaps growth plan
 
 **Status:** working draft — started December 2026, revised to follow the app's
 lean-code philosophy. Not definitive. Treat it as a living document: keep what
@@ -14,14 +14,14 @@ traffic to leak.
 
 ## Lean principles
 
-BYOM is deliberately lean: no piece of code ships unless it serves the user's
+Muaps is deliberately lean: no piece of code ships unless it serves the user's
 task. Growth follows the same rule.
 
 1. **The app only grows by being better at its job.** Every runtime line must
    serve georeferencing, position, offline use, or sharing a map. No analytics,
    pixels, accounts, email capture, feature flags, or A/B frameworks.
 2. **Growth lives outside the app.** Content, community, partnerships, and the
-   `.byom` share loop. Zero runtime cost.
+   `.muap` share loop. Zero runtime cost.
 3. **Measure with people first, platforms second, code last.** Conversations and
    observation beat a dashboard; external platform signals beat a tracker.
 4. **One-question rule.** If a decision truly cannot be made without a number,
@@ -35,9 +35,9 @@ task. Growth follows the same rule.
 
 ## The short diagnosis
 
-The product is not the bottleneck. BYOM is unusually differentiated: it
+The product is not the bottleneck. Muaps is unusually differentiated: it
 georeferences **any** map photo/PDF, handles **not-to-scale** maps with an MLS
-warp, works **offline**, needs **no account**, and has a built-in **`.byom`**
+warp, works **offline**, needs **no account**, and has a built-in **`.muap`**
 share format. That is a real wedge against Avenza, OruxMaps and Gaia.
 
 The bottleneck is **distribution and activation**. The repo has no homepage URL,
@@ -50,9 +50,9 @@ This plan deliberately does **not** add analytics. Growth decisions are made
 from conversations, external platform signals, and the product's own sharing
 loop.
 
-One naming caution: "BYOM" is crowded (BYOM AI, BYOM music, etc.). Always pair
-it with **"Bring Your Own Map"** or **"BYOM Maps"** in titles and metadata, and
-use a distinctive domain.
+One naming caution: "Muaps" is short and pronounceable, but always pair it with
+**"Maps usually are paper sheets"** in titles and metadata, and use a distinctive
+domain and icon so it is not confused with an unrelated product.
 
 ---
 
@@ -66,9 +66,9 @@ no account.*
 1. **Any map** — a trailhead sign, a ski piste map, a festival plan, a PDF, a
    1950s survey.
 2. **Offline & private** — no server, no account, data stays on the device.
-3. **Free & open** — MIT, portable `.byom` files, no lock-in.
+3. **Free & open** — MIT, portable `.muap` files, no lock-in.
 
-**The sharpest honest comparison:** *"Avenza needs a georeferenced PDF. BYOM
+**The sharpest honest comparison:** *"Avenza needs a georeferenced PDF. Muaps
 needs a photo."* That single line explains why the product exists and who it is
 for. Verify Avenza's current pricing and terms before publishing any comparison
 page, but the structural difference is real.
@@ -113,8 +113,8 @@ content, configuration and conversations.
    new dependency. See [The introduction demo](#10-the-introduction-demo).
 2. **Keep the first real map short.** A 3-step hint (*add a map → mark 2 places
    you know → walk*) and a "2 points is enough" line. No onboarding framework.
-3. **Make the `.byom` recipient path clear, statically first.** Add a short
-   "You have been sent a BYOM map" page or section explaining install + open.
+3. **Make the `.muap` recipient path clear, statically first.** Add a short
+   "You have been sent a Muaps map" page or section explaining install + open.
    Add in-app recipient code only if people report confusion.
 4. **Test iOS for real.** Installed PWAs on iOS have geolocation/storage quirks
    and no background GPS. Document "keep this tab open," recommend Chrome on
@@ -142,7 +142,7 @@ content, configuration and conversations.
 - [ ] Static landing + `/ski`, `/hiking`, `/historical` pages.
 - [ ] GitHub hygiene, privacy/safety/copyright, feedback link, manifest
       screenshots.
-- [ ] Create 3–5 rights-cleared `.byom` sample maps for demos.
+- [ ] Create 3–5 rights-cleared `.muap` sample maps for demos.
 - [ ] Run 5 usability sessions on the real flow (no code).
 - [ ] Optional: one 60-second screen recording for the README/landing page.
 
@@ -150,7 +150,7 @@ content, configuration and conversations.
 
 - [ ] Join 5 communities and participate without linking for a week
       (r/hiking, r/skiing, r/orienteering, r/gis, r/PWA). Then answer questions
-      where BYOM is genuinely the answer, disclosing you are the maker.
+      where Muaps is genuinely the answer, disclosing you are the maker.
 - [ ] Write a useful article when there is something worth saying (not a weekly
       quota).
 - [ ] Outreach to 10–20 micro-creators/newsletters in hiking, skiing,
@@ -159,7 +159,7 @@ content, configuration and conversations.
 - [ ] Submit to **AlternativeTo** (high-intent "Avenza alternative" searches)
       and the relevant awesome lists (selfhosted, pwa, offline-first, gis).
 - [ ] Personally onboard the first 20 users (screen share, georeference their
-      map for them). Send each a `.byom` map.
+      map for them). Send each a `.muap` map.
 - [ ] Optional experiment: try 2–3 short videos; keep going only if it feels
       right.
 
@@ -177,7 +177,7 @@ content, configuration and conversations.
 
 ### Phase 3 — Loops and partnerships (months 2–4)
 
-- [ ] Use the `.byom` file as the referral loop: every demo and conversation
+- [ ] Use the `.muap` file as the referral loop: every demo and conversation
       ends with a map file. Count shares manually.
 - [ ] **The QR-code play:** offer parks, ski resorts, event organisers, museums,
       campuses and historical societies a **free georeferenced version of their
@@ -247,7 +247,7 @@ These are ideas, not a quota. Use whichever fits the moment.
 - "Your park's PDF map, with your location on it."
 - "How to georeference a map without GIS."
 - "Paper map + phone = the navigation app nobody built."
-- "Why your GPS dot is on the wrong side of a stylised map (and how BYOM fixes it)."
+- "Why your GPS dot is on the wrong side of a stylised map (and how Muaps fixes it)."
 - "Georeference a campus map in 2 minutes."
 - "The map on the museum wall, in your pocket."
 - "What happens when you cross the antimeridian on a hand-drawn map."
@@ -309,9 +309,9 @@ pulls. No visitor or activation targets without instrumentation.
 - **Every code change must serve the user.** Growth code is a last resort, not
   a default.
 - **Map copyright:** personal use of a photographed map is generally fine;
-  redistributing it (`.byom`, public gallery) may not be. Add clear guidance and
+  redistributing it (`.muap`, public gallery) may not be. Add clear guidance and
   a takedown path. Only host maps with rights.
-- **Safety:** never position BYOM as a replacement for avalanche, marine, or
+- **Safety:** never position Muaps as a replacement for avalanche, marine, or
   official navigation. Add a visible disclaimer, especially for
   ski/backcountry.
 - **iOS/PWA limits:** no background GPS, storage can be evicted, installed-PWA
@@ -386,7 +386,7 @@ Reference Point dialog → **Use GPS** → **Save Point** → real dot → "the 
 when you do" → **Next** → "that's all you need; add another point or fix one by
 tapping it" → **Next** → "keep playing or add a real map", with **Add a real map**
 and a button that opens the guide overlay. The known flag stays hidden until the
-place step. On a computer the panel notes that BYOM is made for mobile GPS and
+place step. On a computer the panel notes that Muaps is made for mobile GPS and
 that the location is often approximate and does not move.
 
 **One panel:** the old top banner and its Skip button are gone; the bottom panel
@@ -419,6 +419,6 @@ These change the plan and are worth answering early:
 - Content: which of articles/community/video feels right, and at what cadence?
 - Demo drawing: hand-drawn generic map, or a public-domain real map?
 - Is a custom domain going to be used, or does the app stay on
-  `barbuz.github.io/byom`?
+  `barbuz.github.io/muaps`?
 - Is the goal users only, or eventually revenue/sustainability?
 - Which beachhead first: ski now, or hiking toward spring?

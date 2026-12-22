@@ -1,4 +1,6 @@
-# BYOM - Bring Your Own Map
+# Muaps - Maps usually are paper sheets
+
+*Muaps* is short for **Maps usually are paper sheets**, and these are maps with **u** in it.
 
 A Progressive Web App for georeferencing map photos and viewing your GPS location on them, even offline.
 
@@ -14,8 +16,8 @@ A Progressive Web App for georeferencing map photos and viewing your GPS locatio
 - 🎯 **High accuracy** - similarity, affine or moving-least-squares transform by point count
 - 🌐 **Optional coordinate grid** - overlay a real lat/lon graticule that refines as you zoom in
 - 🎨 **Per-map overlay color** - recolour the flags, grid and position marker when a map's imagery needs it
-- 📤 **Export a map as one file** - save a map and its reference points as a single `.byom` file to send to another BYOM user
-- 📲 **Installable and shareable** - add BYOM to your home screen for offline use; on Android, share a map file straight into the installed app
+- 📤 **Export a map as one file** - save a map and its reference points as a single `.muap` file to send to another Muaps user
+- 📲 **Installable and shareable** - add Muaps to your home screen for offline use; on Android, share a map file straight into the installed app
 - 🧪 **Try it without a map** - open the introduction demo (`#demo`) to place a point on a sample drawing and see your GPS dot on it; no map photo or saved data needed
 
 ## 🚀 Quick Start
@@ -36,18 +38,21 @@ npm run deploy
 
 For detailed setup instructions, see [QUICKSTART.md](QUICKSTART.md)
 
+### Name and deployment
+The app is called **Muaps** and is deployed from `barbuz/muaps` at `/muaps/`. The former `/byom/` path is not redirected. Maps and preferences live in origin-scoped browser storage, so an installed copy of the new path sees the same data; the old home-screen icon can be removed.
+
 ### Install the app
-BYOM is a PWA, so it can be installed from the browser. On Android and desktop Chromium the landing page offers **Install** once the browser reports the app is installable; on iOS Safari, use Share → **Add to Home Screen**. On Android Firefox, install from the browser menu. Installing keeps the app shell and your maps available offline, and it is required for the Android "share to BYOM" and desktop "open with BYOM" routes. The prompt can be dismissed.
+Muaps is a PWA, so it can be installed from the browser. On Android and desktop Chromium the landing page offers **Install** once the browser reports the app is installable; on iOS Safari, use Share → **Add to Home Screen**. On Android Firefox, install from the browser menu. Installing keeps the app shell and your maps available offline, and it is required for the Android "share to Muaps" and desktop "open with Muaps" routes. The prompt can be dismissed.
 
 ## 📖 How It Works
 
 ### Try the demo first
-The landing page's **See how it works** button opens a short introduction demo at `#demo` (the **?** button in the bottom-right corner opens the full guide, which links to the same tutorial). It draws a sample map with one known point and starts the location watch as soon as it opens; tap **Next**, and if a fix is already available the waiting step is skipped. The drawing opens fitted to the whole screen and does not zoom in when the fix arrives, so you can pan and zoom as you like. The known flag stays hidden until the "Add a reference point" step. On a computer, the demo notes that BYOM is made for mobile GPS and that the location is often approximate and does not move. Once a fix arrives, tap the ring at the centre and choose **I'm here**: the demo opens the same point sheet as the viewer, adds your location as a second point, fits the map from the two, and puts your dot on the ring. The dot then moves with you. A single panel walks through a short sequence — the reference point, the dot, the two modes, what to do if the position looks off — and only at the end offers **Add a real map**. The modes step explains points mode and view mode, and the flag button unlocks after the fit so you can try it. The last message opens an in-app guide overlay (scrollable, with a close button) that explains what more points do and how to place them well. After the fit, tapping the map or a flag uses the viewer's normal add and edit flow, still in memory. The demo reuses the viewer's canvas, flags, menu and center-on-me button. The menu keeps Color and Grid, which act on the drawing, and leaves out the actions that need a saved map (Rename, Debug, Export). Nothing is written: the drawing and its points stay in memory, and **Add a real map**, **Quit** or **Exit** returns to the landing page.
+The landing page's **See how it works** button opens a short introduction demo at `#demo` (the **?** button in the bottom-right corner opens the full guide, which links to the same tutorial). It draws a sample map with one known point and starts the location watch as soon as it opens; tap **Next**, and if a fix is already available the waiting step is skipped. The drawing opens fitted to the whole screen and does not zoom in when the fix arrives, so you can pan and zoom as you like. The known flag stays hidden until the "Add a reference point" step. On a computer, the demo notes that Muaps is made for mobile GPS and that the location is often approximate and does not move. Once a fix arrives, tap the ring at the centre and choose **I'm here**: the demo opens the same point sheet as the viewer, adds your location as a second point, fits the map from the two, and puts your dot on the ring. The dot then moves with you. A single panel walks through a short sequence — the reference point, the dot, the two modes, what to do if the position looks off — and only at the end offers **Add a real map**. The modes step explains points mode and view mode, and the flag button unlocks after the fit so you can try it. The last message opens an in-app guide overlay (scrollable, with a close button) that explains what more points do and how to place them well. After the fit, tapping the map or a flag uses the viewer's normal add and edit flow, still in memory. The demo reuses the viewer's canvas, flags, menu and center-on-me button. The menu keeps Color and Grid, which act on the drawing, and leaves out the actions that need a saved map (Rename, Debug, Export). Nothing is written: the drawing and its points stay in memory, and **Add a real map**, **Quit** or **Exit** returns to the landing page.
 
 ### 1. Add a Map
 On the landing page, use the camera or file upload to add a map image or PDF. On an empty library, the **Add a photo of a map, or a PDF, to begin** prompt opens the same picker. A PDF is rasterised to an image when you add it; if it has more than one page, a preview with a page slider lets you pick the right one. Everything is stored locally in IndexedDB.
 
-Each import offers a name prefilled with a readable version of the filename, so `IMG_20231114_123456.jpg` arrives as "14 Nov 2023" rather than the raw camera code. Accept it with **Import**, or edit it first. Rename a map later with the pencil on its card or the **Rename** item in the viewer menu; the `.byom` export uses the current name.
+Each import offers a name prefilled with a readable version of the filename, so `IMG_20231114_123456.jpg` arrives as "14 Nov 2023" rather than the raw camera code. Accept it with **Import**, or edit it first. Rename a map later with the pencil on its card or the **Rename** item in the viewer menu; the `.muap` export uses the current name.
 
 ### 2. Add Reference Points
 Open **Reference points** (the flag button, top-left), then tap the map image where a point is. A bottom sheet asks for its real-world position, with the live fix and its accuracy shown above the actions:
@@ -66,7 +71,7 @@ Once reference points are set, your GPS position appears on the map image automa
 - **Arrow on the map edge** points toward your position when it falls outside the map image
 - Updates in real-time as you move
 
-The position dot, its accuracy ring, the reference-point flags and the grid all share one colour per map. The default is blue; when that colour disappears into the imagery, open the viewer menu and choose **Color**. The picker is a compact sheet at the bottom of the screen with one **Color** slider, so the map and its markers stay visible while you slide through the spectrum. Changes preview immediately, **Save** stores them, and **Cancel** restores the old colour. Flag numbers and the other white details stay white, and every colour in the spectrum is dark enough to keep them readable. The setting is stored with the map, so it survives reopening and travels in the `.byom` export.
+The position dot, its accuracy ring, the reference-point flags and the grid all share one colour per map. The default is blue; when that colour disappears into the imagery, open the viewer menu and choose **Color**. The picker is a compact sheet at the bottom of the screen with one **Color** slider, so the map and its markers stay visible while you slide through the spectrum. Changes preview immediately, **Save** stores them, and **Cancel** restores the old colour. Flag numbers and the other white details stay white, and every colour in the spectrum is dark enough to keep them readable. The setting is stored with the map, so it survives reopening and travels in the `.muap` export.
 
 GPS is best-effort and comes straight from the browser, so a known browser bug can prevent it from working at all. See [Known GPS issues](#known-gps-issues) below.
 
@@ -75,11 +80,11 @@ The **Grid** button overlays a real latitude/longitude graticule on the map. Lin
 On the landing page, maps are grouped into three sections: **Maps here** (maps whose footprint contains your current location), **Incomplete** (fewer than two points, so not yet georeferenced), and **Other maps**. Each section is labelled **Sort by** and offers distance, map size, last modified and name, with an ascending/descending toggle. Options that cannot work for a section's maps are disabled: size and distance need a georeferenced footprint, so they are greyed out in **Incomplete**. The distance on a card is always measured to the map's centre ("… from map centre") — the same distance the "Distance" sort uses, so a card's badge and its position always agree — and it is shown on every georeferenced card rather than as a containment claim. The page updates as you move.
 
 ### 4. Export a Map
-The **Export map** action in the viewer menu saves the map as a single `.byom` file: the original image plus every reference point. The file is a plain ZIP holding the image and a `map.json`, and it never stores the fitted transform — that is recomputed from the reference points on import, so a map always reopens with the current georeferencing. The `map.json` is compressed and the image is stored as-is (it is already a compressed format).
+The **Export map** action in the viewer menu saves the map as a single `.muap` file: the original image plus every reference point. The file is a plain ZIP holding the image and a `map.json`, and it never stores the fitted transform — that is recomputed from the reference points on import, so a map always reopens with the current georeferencing. The `map.json` is compressed and the image is stored as-is (it is already a compressed format). New exports use the `.muap` extension; archives written before the rename use `.byom` and still import unchanged.
 
-Where the browser accepts a `.byom` file in its native share sheet (iOS Safari), **Export map** offers the sheet. Chrome and other Chromium browsers only pass a fixed list of file types through Web Share — images, audio, video, PDF, plain text and a few others — so they reject the archive and the app downloads it instead. On Android, send the downloaded file from Files or the download notification.
+Where the browser accepts a `.muap` file in its native share sheet (iOS Safari), **Export map** offers the sheet. Chrome and other Chromium browsers only pass a fixed list of file types through Web Share — images, audio, video, PDF, plain text and a few others — so they reject the archive and the app downloads it instead. On Android, send the downloaded file from Files or the download notification.
 
-To import one, add it like any other map (camera or files); BYOM recognises the `.byom` file and stores the map and its points in one step. An **installed** BYOM also registers as a share target on Android: share a `.byom`, image or PDF from Files, a chat app or Drive, and BYOM opens and imports it. Because a `.byom` is a ZIP, Android may also offer BYOM for ordinary ZIP files; BYOM tells you when a file is not a BYOM map. On desktop ChromeOS/macOS/Windows/Linux, an **installed** BYOM registers as a handler for `.byom` files, so opening one from the file manager launches BYOM and imports it directly (the File Handling API; it is desktop-only). iOS supports neither receiving route, so the file picker is the only import path there. A file written by a newer BYOM still imports on a best-effort basis, with a warning. An archive is read defensively: each entry's CRC-32 and size are checked, entry names cannot escape the archive, and an oversized archive is refused before it is decompressed. Picking a file that is not a BYOM archive at all gives a specific "not a BYOM map file" message rather than a generic failure.
+To import one, add it like any other map (camera or files); Muaps recognises the `.muap` file and stores the map and its points in one step. An **installed** Muaps also registers as a share target on Android: share a `.muap`, image or PDF from Files, a chat app or Drive, and Muaps opens and imports it. Because a `.muap` is a ZIP, Android may also offer Muaps for ordinary ZIP files; Muaps tells you when a file is not a Muaps map. On desktop ChromeOS/macOS/Windows/Linux, an **installed** Muaps registers as a handler for `.muap` files, so opening one from the file manager launches Muaps and imports it directly (the File Handling API; it is desktop-only). iOS supports neither receiving route, so the file picker is the only import path there. A file written by a newer Muaps still imports on a best-effort basis, with a warning. An archive is read defensively: each entry's CRC-32 and size are checked, entry names cannot escape the archive, and an oversized archive is refused before it is decompressed. Picking a file that is not a Muaps archive at all gives a specific "not a Muaps map file" message rather than a generic failure.
 
 ## 🔬 Transform Methods
 
@@ -96,7 +101,7 @@ Longitudes are wrapped into `[-180, 180)` when projecting, so a map crossing the
 ## 📁 Project Structure
 
 ```
-byom/
+muaps/
 ├── src/
 │   ├── App.svelte                    # Main app with routing
 │   ├── MapList.svelte                # Landing page: near/incomplete/other sections
@@ -107,7 +112,8 @@ byom/
 │   └── lib/
 │       ├── db.js                     # IndexedDB wrapper
 │       ├── transforms.js             # Transform algorithms
-│       ├── mapArchive.js             # `.byom` share format (ZIP read/write)
+│       ├── mapArchive.js             # `.muap` share format (ZIP read/write)
+│       ├── legacy.js                 # Compatibility with the former BYOM name
 │       ├── mapMatch.js               # Landing-page containment/classification
 │       ├── mapName.js                # Readable default names for imports
 │       └── geolocation.js            # Shared GPS watch
@@ -129,7 +135,7 @@ byom/
 - **Svelte** - Reactive UI framework
 - **Vite** - Build tool and dev server
 - **MapLibre GL** - Map rendering for coordinate selection
-- **fflate** - ZIP container for the `.byom` share format
+- **fflate** - ZIP container for the `.muap` share format
 - **IndexedDB** - Client-side storage (maps + reference points)
 - **Canvas API** - Image rendering and transformations
 - **Geolocation API** - GPS position tracking
@@ -140,7 +146,7 @@ byom/
 - **Desktop**: Chrome, Edge, Firefox, Safari (latest versions)
 - **Mobile**: iOS Safari 15+, Chrome Android 80+, Firefox for Android (GPS has [known browser bugs](#known-gps-issues))
 - **Required**: IndexedDB, Geolocation API, Canvas, Touch Events
-- **Exporting and receiving maps**: **Export map** saves a `.byom` file. iOS Safari may offer the native share sheet; Chrome and other Chromium browsers only pass a fixed list of file types through Web Share, so they download the file instead. Reading a `.byom` works everywhere. An installed BYOM can receive files natively on Android (share target) and on desktop Chrome/Edge (ChromeOS, macOS, Windows, Linux; File Handling). iOS supports neither, so the file picker is the only import path there.
+- **Exporting and receiving maps**: **Export map** saves a `.muap` file. iOS Safari may offer the native share sheet; Chrome and other Chromium browsers only pass a fixed list of file types through Web Share, so they download the file instead. Reading a `.muap` works everywhere. An installed Muaps can receive files natively on Android (share target) and on desktop Chrome/Edge (ChromeOS, macOS, Windows, Linux; File Handling). iOS supports neither, so the file picker is the only import path there.
 
 ## 🐛 Known GPS issues
 
@@ -222,7 +228,7 @@ appear once per release rather than on every merge.
 
 **Build id — the commit SHA, never hand-edited.** `vite.config.js` substitutes
 it into `public/sw.js`, producing a cache name of the form
-`byom-shell-<APP_VERSION>-<BUILD_ID>`. A new cache name is what causes the
+`muaps-shell-<APP_VERSION>-<BUILD_ID>`. A new cache name is what causes the
 browser to install the new service worker and retire the previous shell. The
 SHA is unique per deploy by construction, so there is no counter to forget;
 local builds fall back to a timestamp, and each dev server run gets its own id
@@ -236,16 +242,16 @@ fails (for example offline) the current worker keeps serving the app.
 
 The app uses **two** caches, and the distinction matters:
 
-- `byom-shell-*` — `index.html`, the manifest and the fixed-URL icons.
+- `muaps-shell-*` — `index.html`, the manifest and the fixed-URL icons.
   Versioned per deployment and purged on activate, otherwise `index.html`
   would be served from the cache forever and new deploys would be invisible.
   A launch is answered from this cache alone, never from the network, so an
   installed app opens instantly even on a poor connection.
-- `byom-assets` — content-hashed bundles, styles and images (e.g.
+- `muaps-assets` — content-hashed bundles, styles and images (e.g.
   `assets/index-CTeZ7-mB.js`). Deliberately **not** versioned: a content-hashed
   URL can never be stale, and retaining it means a tab left open across a
   deployment can still resolve the filenames it was built against. Cleanup is
-  scoped to the `byom-shell-` prefix so this cache survives updates. The
+  scoped to the `muaps-shell-` prefix so this cache survives updates. The
   entry JS/CSS that `index.html` loads is precached here at install time
   (`BUNDLE_ASSETS`, injected by the build), so the first offline launch does
   not need the network for the app itself either.

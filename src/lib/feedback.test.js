@@ -119,7 +119,7 @@ const library = {
 describe('formatLibraryLog', () => {
   it('names the library rather than a map', () => {
     const log = formatLibraryLog(library);
-    expect(log).toContain('byom — library log');
+    expect(log).toContain('Muaps — library log');
     expect(log).toContain('Build: v1.4.2');
     expect(log).toContain('Installed: no');
     expect(log).not.toContain('Transform');
@@ -159,10 +159,10 @@ describe('formatLibraryLog', () => {
 
 describe('FEEDBACK_URL', () => {
   it('names the app the page asks about', () => {
-    expect(FEEDBACK_URL).toBe('https://barbuz.github.io/feedback/?app=byom');
+    expect(FEEDBACK_URL).toBe('https://barbuz.github.io/feedback/?app=muaps');
   });
 
   it('asks for a note in the guide, and a report in the menu', () => {
-    expect(FEEDBACK_NOTE_URL).toBe('https://barbuz.github.io/feedback/?app=byom&kind=note');
+    expect(FEEDBACK_NOTE_URL).toBe('https://barbuz.github.io/feedback/?app=muaps&kind=note');
   });
 });

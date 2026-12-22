@@ -395,13 +395,13 @@ export function markSvg() {
     w,
     h,
     sag,
-    id: 'byom-mark',
+    id: 'muaps-mark',
     contours: terrainArt({ w, h, bumps }),
     route: route(road, { opacity: 0.45, width: 3.4 }),
     xAt: summit,
   });
 
-  const body = scrollArt({ id: 'byom-mark', w, h, roll, sag, content, pinScale: 1.28, pinAt: [0.38, 0.82] });
+  const body = scrollArt({ id: 'muaps-mark', w, h, roll, sag, content, pinScale: 1.28, pinAt: [0.38, 0.82] });
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${VIEWBOX.x} ${VIEWBOX.y} ${VIEWBOX.w} ${VIEWBOX.h}">
   ${body}

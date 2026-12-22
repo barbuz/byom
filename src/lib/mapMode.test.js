@@ -51,7 +51,7 @@ describe('readPointsMode', () => {
 
   it('ignores an unknown stored value', () => {
     const storage = fakeStorage();
-    storage.setItem('byom:points-mode:1', 'sideways');
+    storage.setItem('muaps:points-mode:1', 'sideways');
     expect(readPointsMode(1, storage)).toBeNull();
   });
 

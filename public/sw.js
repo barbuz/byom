@@ -13,41 +13,44 @@ const BUNDLE_ASSETS = __BUNDLE_ASSETS__;
 // The app shell is versioned per deployment. Changing this name is what makes
 // the browser install a new worker and drop the previous shell: without it,
 // index.html would be served from the cache forever (see TROUBLESHOOTING.md).
-const SHELL_CACHE = `byom-shell-${APP_VERSION}-${BUILD_ID}`;
+const SHELL_CACHE = `muaps-shell-${APP_VERSION}-${BUILD_ID}`;
 
 // Deliberately NOT versioned. Vite gives bundled assets content-hashed names,
 // so a cached copy can never be stale, and keeping them means a tab left open
 // across a deployment can still resolve the hashes it was built against.
-const ASSET_CACHE = 'byom-assets';
+const ASSET_CACHE = 'muaps-assets';
 
 // Files handed over by another app through the Web Share Target (see
 // `share_target` in public/manifest.json) wait here until the page consumes
 // them. Kept out of the activate sweep so a handoff survives a deploy.
-const SHARE_TARGET_CACHE = 'byom-share-target';
+const SHARE_TARGET_CACHE = 'muaps-share-target';
 
-// Anything cached under a `byom-` prefix that is no longer current is cleared
-// on activate -- including the legacy un-split `byom-v1` cache.
+// Anything cached under a `muaps-` prefix that is no longer current is cleared
+// on activate. The app's former `byom-` caches are swept too, so the rename
+// does not leave an old shell (or the legacy un-split `byom-v1`) behind.
 const CURRENT_CACHES = [SHELL_CACHE, ASSET_CACHE, SHARE_TARGET_CACHE];
+// LEGACY(byom): the app's former cache prefix; kept so activate can sweep it.
+const LEGACY_CACHE_PREFIX = 'byom-';
 
 // Must match the constants in src/lib/shareTarget.js (the worker is a plain
 // script outside the bundle graph, so the key shape is duplicated).
-const SHARE_TARGET_PATH = '/byom/share-target';
-const SHARE_TARGET_PREFIX = '/byom/__share-target/';
+const SHARE_TARGET_PATH = '/muaps/share-target';
+const SHARE_TARGET_PREFIX = '/muaps/__share-target/';
 const MAX_SHARED_FILES = 10;
 const MAX_SHARED_FILE_BYTES = 50 * 1024 * 1024;
 const MAX_SHARED_TOTAL_BYTES = 100 * 1024 * 1024;
 
-const OFFLINE_URL = '/byom/index.html';
+const OFFLINE_URL = '/muaps/index.html';
 const SHELL_ASSETS = [
-  '/byom/',
+  '/muaps/',
   OFFLINE_URL,
-  '/byom/manifest.json',
-  '/byom/favicon.svg',
-  '/byom/apple-touch-icon.png',
-  '/byom/icon-192.png',
-  '/byom/icon-192-maskable.png',
-  '/byom/icon-512.png',
-  '/byom/icon-512-maskable.png',
+  '/muaps/manifest.json',
+  '/muaps/favicon.svg',
+  '/muaps/apple-touch-icon.png',
+  '/muaps/icon-192.png',
+  '/muaps/icon-192-maskable.png',
+  '/muaps/icon-512.png',
+  '/muaps/icon-512-maskable.png',
 ];
 
 // Public files keep fixed URLs, so they belong in the versioned shell cache: a
@@ -55,15 +58,15 @@ const SHELL_ASSETS = [
 // build stamps the release onto these URLs (see vite.config.js), but the
 // pathname is what decides the cache, so a stale query never pins an old file.
 const SHELL_PATHS = new Set([
-  '/byom/',
-  '/byom/index.html',
-  '/byom/manifest.json',
-  '/byom/favicon.svg',
-  '/byom/apple-touch-icon.png',
-  '/byom/icon-192.png',
-  '/byom/icon-192-maskable.png',
-  '/byom/icon-512.png',
-  '/byom/icon-512-maskable.png',
+  '/muaps/',
+  '/muaps/index.html',
+  '/muaps/manifest.json',
+  '/muaps/favicon.svg',
+  '/muaps/apple-touch-icon.png',
+  '/muaps/icon-192.png',
+  '/muaps/icon-192-maskable.png',
+  '/muaps/icon-512.png',
+  '/muaps/icon-512-maskable.png',
 ]);
 
 // PDF.js runs its parser in a worker, which the browser fetches with
@@ -99,7 +102,11 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((cacheNames) => {
       return Promise.all(
         cacheNames
-          .filter((name) => name.startsWith('byom-') && !CURRENT_CACHES.includes(name))
+          .filter(
+            (name) =>
+              (name.startsWith('muaps-') || name.startsWith(LEGACY_CACHE_PREFIX)) &&
+              !CURRENT_CACHES.includes(name)
+          )
           .map((name) => caches.delete(name))
       );
     })
@@ -143,7 +150,7 @@ async function serveShell(request) {
 
 function shareRedirect(status) {
   return Response.redirect(
-    new URL(`/byom/?share-target=${status}`, self.location.origin).href,
+    new URL(`/muaps/?share-target=${status}`, self.location.origin).href,
     303,
   );
 }

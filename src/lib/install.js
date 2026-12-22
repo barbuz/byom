@@ -7,7 +7,9 @@
 // more durable storage) and it is also the prerequisite for the Android
 // `share_target` and desktop File Handling routes.
 
-const DISMISS_KEY = 'byom:install-dismissed';
+import { legacyStorageKey } from './legacy.js';
+
+const DISMISS_KEY = 'muaps:install-dismissed';
 
 function standaloneFor(win, nav) {
   const media =
@@ -47,7 +49,11 @@ export function isIosSafari(target = globalThis) {
 export function isDismissed(storage) {
   try {
     const store = storage ?? globalThis.localStorage;
-    return store?.getItem(DISMISS_KEY) === '1';
+    // LEGACY(byom): keep a dismissal made before the rename.
+    return (
+      store?.getItem(DISMISS_KEY) === '1' ||
+      store?.getItem(legacyStorageKey('install-dismissed')) === '1'
+    );
   } catch {
     return false;
   }

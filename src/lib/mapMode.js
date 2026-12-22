@@ -2,12 +2,14 @@
  * Per-map "reference points" mode, remembered locally.
  *
  * This is a UI preference, not map data: it lives in localStorage so it is
- * never written into a `.byom` archive. A map with no valid georeference
+ * never written into a `.muap` archive. A map with no valid georeference
  * defaults to points mode (there is nothing to view yet); a calibrated map
  * defaults to view mode, so opening it cannot add a point by accident.
  */
 
-const KEY_PREFIX = 'byom:points-mode:';
+import { legacyStorageKey } from './legacy.js';
+
+const KEY_PREFIX = 'muaps:points-mode:';
 
 /** Resolve a storage object, tolerating browsers where localStorage throws. */
 function resolveStorage(storage) {
@@ -43,7 +45,9 @@ export function readPointsMode(mapId, storage) {
   if (!store || mapId == null) return null;
 
   try {
-    const value = store.getItem(keyFor(mapId));
+    // LEGACY(byom): keep a per-map choice made before the rename.
+    const value =
+      store.getItem(keyFor(mapId)) ?? store.getItem(legacyStorageKey(`points-mode:${mapId}`));
     return value === 'points' || value === 'view' ? value : null;
   } catch {
     return null;
@@ -79,6 +83,7 @@ export function clearPointsMode(mapId, storage) {
 
   try {
     store.removeItem(keyFor(mapId));
+    store.removeItem(legacyStorageKey(`points-mode:${mapId}`)); // LEGACY(byom)
   } catch {
     // Nothing to do; a stale preference is harmless.
   }

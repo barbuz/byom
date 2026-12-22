@@ -1,6 +1,6 @@
-// Portable map archive: a `.byom` file is a plain ZIP holding `map.json` (map
+// Portable map archive: a `.muap` file is a plain ZIP holding `map.json` (map
 // metadata plus reference points) and the original image bytes, so a map can be
-// shared with another user and imported into their own BYOM.
+// shared with another user and imported into their own Muaps.
 //
 // The archive deliberately does not store the fitted georeference: it is a pure
 // function of the reference points (see `createGeoreference`), so it is
@@ -21,27 +21,41 @@
 import { unzipSync, zipSync } from 'fflate';
 import { wrapLongitude } from './transforms.js';
 import { normalizeOverlayColor } from './overlayColor.js';
+import {
+  LEGACY_ARCHIVE_FORMAT,
+  LEGACY_ARCHIVE_EXTENSION,
+  LEGACY_ARCHIVE_MIME,
+} from './legacy.js';
 
-export const ARCHIVE_FORMAT = 'byom-map';
+export const ARCHIVE_FORMAT = 'muaps-map';
 export const ARCHIVE_FORMAT_VERSION = 1;
-export const BYOM_EXTENSION = '.byom';
+export const MUAPS_EXTENSION = '.muap';
 // A custom MIME type, not `application/zip`: browsers and Android download
 // managers derive an extension from the MIME type, so a zip label turns a
-// shared or downloaded `map.byom` into `map.byom.zip`. An unregistered type has
-// no preferred extension, so the `.byom` name survives.
-export const ARCHIVE_MIME = 'application/x-byom';
+// shared or downloaded `map.muap` into `map.muap.zip`. An unregistered type has
+// no preferred extension, so the `.muap` name survives.
+export const ARCHIVE_MIME = 'application/x-muap';
 export const MAP_ENTRY_NAME = 'map.json';
+
+// LEGACY(byom): archives written before the rename still import.
+const LEGACY_ARCHIVE_FORMATS = new Set([LEGACY_ARCHIVE_FORMAT]);
 
 // ZIP MIME types that may still arrive from desktop zip tools or older exports.
 const ZIP_MIME_TYPES = new Set(['application/zip', 'application/x-zip-compressed']);
 
-// Types whose bytes may still be a `.byom`. Share targets and some file
+// Types whose bytes may still be a `.muap`. Share targets and some file
 // managers report an unknown extension as `application/octet-stream`, and a
 // dropped type can arrive empty, so those are checked by their magic bytes
 // rather than rejected outright.
-const ZIP_MAGIC_TYPES = new Set([ARCHIVE_MIME, ...ZIP_MIME_TYPES, 'application/octet-stream', '']);
+const ZIP_MAGIC_TYPES = new Set([
+  ARCHIVE_MIME,
+  LEGACY_ARCHIVE_MIME, // LEGACY(byom)
+  ...ZIP_MIME_TYPES,
+  'application/octet-stream',
+  '',
+]);
 
-// A `.byom` is a real ZIP; every local file header starts with this signature.
+// A `.muap` is a real ZIP; every local file header starts with this signature.
 const ZIP_MAGIC = [0x50, 0x4b, 0x03, 0x04];
 const ZIP_LOCAL_SIGNATURE = 0x04034b50;
 const ZIP_CENTRAL_SIGNATURE = 0x02014b50;
@@ -54,17 +68,17 @@ const MAX_ENTRIES = 32;
 const MAX_TOTAL_UNCOMPRESSED_BYTES = 256 * 1024 * 1024;
 const MAX_REFERENCE_POINTS = 10000;
 
-// Thrown when a file is not a BYOM archive at all (a random ZIP, a wrong file
-// type) as opposed to a BYOM archive that is damaged. `MapList` turns this into
-// a specific "this isn't a BYOM file" message rather than a generic failure.
-export class NotByomError extends Error {
+// Thrown when a file is not a Muaps archive at all (a random ZIP, a wrong file
+// type) as opposed to a Muaps archive that is damaged. `MapList` turns this into
+// a specific "this isn't a Muaps file" message rather than a generic failure.
+export class NotMuapsError extends Error {
   constructor(message) {
     super(message);
-    this.name = 'NotByomError';
+    this.name = 'NotMuapsError';
   }
 }
 
-const notByom = (message) => new NotByomError(message);
+const notMuaps = (message) => new NotMuapsError(message);
 
 const MIME_EXTENSIONS = {
   'image/png': '.png',
@@ -116,7 +130,7 @@ export function crc32(bytes) {
 function assertSafeEntryName(name) {
   const normalized = name.replace(/\\/g, '/');
   if (normalized.startsWith('/') || normalized.split('/').includes('..')) {
-    throw new Error(`Invalid BYOM archive: unsafe entry name "${name}"`);
+    throw new Error(`Invalid Muaps archive: unsafe entry name "${name}"`);
   }
 }
 
@@ -136,11 +150,11 @@ function declaredEntries(bytes) {
   for (let i = bytes.byteLength - 22; i >= earliest; i -= 1) {
     if (view.getUint32(i, true) === ZIP_EOCD_SIGNATURE) { eocd = i; break; }
   }
-  if (eocd < 0) throw notByom('Not a BYOM archive: not a ZIP file');
+  if (eocd < 0) throw notMuaps('Not a Muaps archive: not a ZIP file');
 
   const entryCount = view.getUint16(eocd + 10, true);
   if (entryCount > MAX_ENTRIES) {
-    throw new Error(`Invalid BYOM archive: too many entries (${entryCount})`);
+    throw new Error(`Invalid Muaps archive: too many entries (${entryCount})`);
   }
 
   const decoder = new TextDecoder();
@@ -149,11 +163,11 @@ function declaredEntries(bytes) {
   let cursor = view.getUint32(eocd + 16, true);
   for (let i = 0; i < entryCount; i += 1) {
     if (view.getUint32(cursor, true) !== ZIP_CENTRAL_SIGNATURE) {
-      throw new Error('Invalid BYOM archive: corrupt central directory');
+      throw new Error('Invalid Muaps archive: corrupt central directory');
     }
     const method = view.getUint16(cursor + 10, true);
     if (method !== ZIP_METHOD_STORE && method !== ZIP_METHOD_DEFLATE) {
-      throw new Error(`Invalid BYOM archive: unsupported compression method ${method}`);
+      throw new Error(`Invalid Muaps archive: unsupported compression method ${method}`);
     }
     const crc = view.getUint32(cursor + 16, true);
     const size = view.getUint32(cursor + 24, true);
@@ -164,12 +178,12 @@ function declaredEntries(bytes) {
     const name = decoder.decode(bytes.subarray(cursor + 46, cursor + 46 + nameLength));
 
     if (view.getUint32(localOffset, true) !== ZIP_LOCAL_SIGNATURE) {
-      throw new Error('Invalid BYOM archive: corrupt local header');
+      throw new Error('Invalid Muaps archive: corrupt local header');
     }
 
     totalDeclared += size;
     if (totalDeclared > MAX_TOTAL_UNCOMPRESSED_BYTES) {
-      throw new Error('Invalid BYOM archive: uncompressed size is too large');
+      throw new Error('Invalid Muaps archive: uncompressed size is too large');
     }
     entries.set(name, { crc, size });
     cursor += 46 + nameLength + extraLength + commentLength;
@@ -191,7 +205,7 @@ export function unzip(bytes) {
   try {
     raw = unzipSync(bytes);
   } catch {
-    throw new Error('Invalid BYOM archive: could not decompress its contents');
+    throw new Error('Invalid Muaps archive: could not decompress its contents');
   }
 
   const entries = new Map();
@@ -202,10 +216,10 @@ export function unzip(bytes) {
     // returns was recorded above.
     const entry = declared.get(name);
     if (data.length !== entry.size) {
-      throw new Error(`Invalid BYOM archive: "${name}" is truncated`);
+      throw new Error(`Invalid Muaps archive: "${name}" is truncated`);
     }
     if (crc32(data) !== entry.crc) {
-      throw new Error(`Invalid BYOM archive: "${name}" failed its checksum`);
+      throw new Error(`Invalid Muaps archive: "${name}" failed its checksum`);
     }
 
     entries.set(name, data);
@@ -224,17 +238,17 @@ function positiveIntOrNull(value) {
 function validateReferencePoint(point, index) {
   const label = `Reference point ${index + 1}`;
   if (!point || typeof point !== 'object') {
-    throw new Error(`Invalid BYOM archive: ${label} is not an object`);
+    throw new Error(`Invalid Muaps archive: ${label} is not an object`);
   }
   const u = Number(point.u);
   const v = Number(point.v);
   const lon = Number(point.lon);
   const lat = Number(point.lat);
   if (![u, v, lon, lat].every(Number.isFinite)) {
-    throw new Error(`Invalid BYOM archive: ${label} has non-finite coordinates`);
+    throw new Error(`Invalid Muaps archive: ${label} has non-finite coordinates`);
   }
   if (lat < -90 || lat > 90) {
-    throw new Error(`Invalid BYOM archive: ${label} has an out-of-range latitude`);
+    throw new Error(`Invalid Muaps archive: ${label} has an out-of-range latitude`);
   }
 
   let accuracy = null;
@@ -248,34 +262,34 @@ function validateReferencePoint(point, index) {
 
 function validateDocument(doc) {
   if (!doc || typeof doc !== 'object') {
-    throw new Error('Not a BYOM archive: map.json is not an object');
+    throw new Error('Not a Muaps archive: map.json is not an object');
   }
-  if (doc.format !== ARCHIVE_FORMAT) {
-    throw new Error('Not a BYOM archive: unexpected format');
+  if (doc.format !== ARCHIVE_FORMAT && !LEGACY_ARCHIVE_FORMATS.has(doc.format)) {
+    throw new Error('Not a Muaps archive: unexpected format');
   }
   const version = doc.formatVersion;
   if (!Number.isInteger(version) || version < 1) {
-    throw new Error('Invalid BYOM archive: missing or invalid formatVersion');
+    throw new Error('Invalid Muaps archive: missing or invalid formatVersion');
   }
 
   const warnings = [];
   if (version > ARCHIVE_FORMAT_VERSION) {
     warnings.push(
-      `This map was saved by a newer version of BYOM (format ${version}); ` +
+      `This map was saved by a newer version of Muaps (format ${version}); ` +
       'it was imported on a best-effort basis and some details may be missing.',
     );
   }
 
   const source = doc.map;
   if (!source || typeof source !== 'object') {
-    throw new Error('Invalid BYOM archive: missing map metadata');
+    throw new Error('Invalid Muaps archive: missing map metadata');
   }
   const name = typeof source.name === 'string' && source.name.trim()
     ? source.name.trim()
     : 'Imported map';
   const imageFile = typeof source.imageFile === 'string' ? source.imageFile : '';
   if (!imageFile) {
-    throw new Error('Invalid BYOM archive: missing image reference');
+    throw new Error('Invalid Muaps archive: missing image reference');
   }
   const imageMime = typeof source.imageMime === 'string' && source.imageMime
     ? source.imageMime
@@ -283,7 +297,7 @@ function validateDocument(doc) {
 
   const rawPoints = Array.isArray(doc.referencePoints) ? doc.referencePoints : [];
   if (rawPoints.length > MAX_REFERENCE_POINTS) {
-    throw new Error(`Invalid BYOM archive: too many reference points (${rawPoints.length})`);
+    throw new Error(`Invalid Muaps archive: too many reference points (${rawPoints.length})`);
   }
 
   return {
@@ -312,7 +326,7 @@ function appVersion() {
 }
 
 /**
- * A filesystem-safe `.byom` filename derived from a map name.
+ * A filesystem-safe `.muap` filename derived from a map name.
  * @param {string} name
  * @returns {string}
  */
@@ -323,18 +337,20 @@ export function suggestedArchiveName(name) {
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 80);
-  return `${cleaned || 'map'}${BYOM_EXTENSION}`;
+  return `${cleaned || 'map'}${MUAPS_EXTENSION}`;
 }
 
 /**
- * Whether a picked file looks like a `.byom` archive: either the extension, or
- * a BYOM/ZIP/unknown MIME type confirmed by the ZIP magic bytes.
+ * Whether a picked file looks like a `.muap` archive: either the extension, or
+ * a muap/ZIP/unknown MIME type confirmed by the ZIP magic bytes.
  * @param {File|Blob} file
  * @returns {Promise<boolean>}
  */
-export async function isByomFile(file) {
+export async function isMuapsFile(file) {
   if (!file) return false;
-  if ((file.name ?? '').toLowerCase().endsWith(BYOM_EXTENSION)) return true;
+  const name = (file.name ?? '').toLowerCase();
+  // LEGACY(byom): older exports keep their extension.
+  if (name.endsWith(MUAPS_EXTENSION) || name.endsWith(LEGACY_ARCHIVE_EXTENSION)) return true;
   if (!ZIP_MAGIC_TYPES.has(file.type)) return false;
   if (typeof file.slice !== 'function') return true;
   const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
@@ -342,7 +358,7 @@ export async function isByomFile(file) {
 }
 
 /**
- * Serialise a map and its reference points into a `.byom` blob.
+ * Serialise a map and its reference points into a `.muap` blob.
  * @param {Object} params
  * @param {Object} params.map - map record: { name, imageWidth, imageHeight, timestamp }
  * @param {Array<Object>} [params.referencePoints]
@@ -358,7 +374,7 @@ export async function buildMapArchive({ map, referencePoints = [], imageBlob }) 
   const document = {
     format: ARCHIVE_FORMAT,
     formatVersion: ARCHIVE_FORMAT_VERSION,
-    app: { name: 'BYOM', version: appVersion() },
+    app: { name: 'Muaps', version: appVersion() },
     exportedAt: new Date().toISOString(),
     map: {
       name: map?.name ?? 'Untitled map',
@@ -392,7 +408,7 @@ export async function buildMapArchive({ map, referencePoints = [], imageBlob }) 
 }
 
 /**
- * Parse a `.byom` blob back into a map record, its reference points and the
+ * Parse a `.muap` blob back into a map record, its reference points and the
  * image blob. Throws a descriptive error for anything that is not a valid
  * archive; returns `warnings` for an archive written by a newer format version.
  * @param {Blob} blob
@@ -404,21 +420,21 @@ export async function readMapArchive(blob) {
 
   const documentBytes = entries.get(MAP_ENTRY_NAME);
   if (!documentBytes) {
-    throw notByom(`Not a BYOM archive: missing ${MAP_ENTRY_NAME}`);
+    throw notMuaps(`Not a Muaps archive: missing ${MAP_ENTRY_NAME}`);
   }
 
   let parsed;
   try {
     parsed = JSON.parse(new TextDecoder().decode(documentBytes));
   } catch {
-    throw new Error('Not a BYOM archive: map.json is not valid JSON');
+    throw new Error('Not a Muaps archive: map.json is not valid JSON');
   }
 
   const { map, referencePoints, warnings } = validateDocument(parsed);
 
   const imageBytes = entries.get(map.imageFile);
   if (!imageBytes) {
-    throw new Error(`Invalid BYOM archive: missing its image (${map.imageFile})`);
+    throw new Error(`Invalid Muaps archive: missing its image (${map.imageFile})`);
   }
 
   return {

@@ -37,7 +37,7 @@ describe('InstallPrompt', () => {
     state.canPrompt = true;
     render(InstallPrompt);
 
-    expect(screen.getByRole('region', { name: 'Install BYOM' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Install Muaps' })).toBeTruthy();
     await fireEvent.click(screen.getByRole('button', { name: 'Install' }));
     expect(installMocks.promptInstall).toHaveBeenCalled();
   });
@@ -53,17 +53,17 @@ describe('InstallPrompt', () => {
   it('stays hidden when dismissed, installed, or not installable', () => {
     state.dismissed = true;
     const { unmount } = render(InstallPrompt);
-    expect(screen.queryByRole('region', { name: 'Install BYOM' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Install Muaps' })).toBeNull();
     unmount();
 
     state = { canPrompt: true, isIos: false, standalone: true, dismissed: false };
     const second = render(InstallPrompt);
-    expect(screen.queryByRole('region', { name: 'Install BYOM' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Install Muaps' })).toBeNull();
     second.unmount();
 
     state = { canPrompt: false, isIos: false, standalone: false, dismissed: false };
     render(InstallPrompt);
-    expect(screen.queryByRole('region', { name: 'Install BYOM' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Install Muaps' })).toBeNull();
   });
 
   it('hides after the user dismisses it', async () => {
@@ -72,6 +72,6 @@ describe('InstallPrompt', () => {
 
     await fireEvent.click(screen.getByRole('button', { name: 'Dismiss install prompt' }));
     expect(installMocks.dismissInstall).toHaveBeenCalled();
-    expect(screen.queryByRole('region', { name: 'Install BYOM' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Install Muaps' })).toBeNull();
   });
 });

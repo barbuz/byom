@@ -12,7 +12,7 @@ describe('consumeLaunchedFiles', () => {
   });
 
   it('delivers the launched files to the consumer', async () => {
-    const file = new File([new Uint8Array([1])], 'shared.byom', { type: 'application/zip' });
+    const file = new File([new Uint8Array([1])], 'shared.muap', { type: 'application/zip' });
     let consumer;
     window.launchQueue = { setConsumer: (fn) => { consumer = fn; } };
 
@@ -24,7 +24,7 @@ describe('consumeLaunchedFiles', () => {
   });
 
   it('skips a handle that cannot be read', async () => {
-    const good = new File([new Uint8Array([2])], 'ok.byom');
+    const good = new File([new Uint8Array([2])], 'ok.muap');
     let consumer;
     window.launchQueue = { setConsumer: (fn) => { consumer = fn; } };
 

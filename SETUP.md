@@ -1,4 +1,4 @@
-# Instructions for Setting Up BYOM
+# Instructions for Setting Up Muaps
 
 ## Icon Setup
 
