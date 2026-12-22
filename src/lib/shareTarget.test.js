@@ -32,7 +32,7 @@ function installCache(cache) {
   };
 }
 
-function stash(cache, id, index, name, type = 'application/x-byom') {
+function stash(cache, id, index, name, type = 'application/x-muap') {
   const url = `https://example.test${shareTargetKey(id, index, name)}`;
   cache.store.set(url, { blob: async () => new Blob(['zip'], { type }) });
 }
@@ -44,18 +44,18 @@ afterEach(() => {
 
 describe('parseShareTargetKey', () => {
   it('round-trips a key', () => {
-    const key = shareTargetKey('123-abc', 2, 'my map.byom');
+    const key = shareTargetKey('123-abc', 2, 'my map.muap');
     expect(parseShareTargetKey(`https://example.test${key}`)).toEqual({
       id: '123-abc',
       index: 2,
-      name: 'my map.byom',
+      name: 'my map.muap',
     });
   });
 
   it('rejects unrelated keys', () => {
     expect(parseShareTargetKey('https://example.test/other')).toBeNull();
-    expect(parseShareTargetKey('https://example.test/byom/__share-target/a/b')).toBeNull();
-    expect(parseShareTargetKey('https://example.test/byom/__share-target/a/nope/c')).toBeNull();
+    expect(parseShareTargetKey('https://example.test/muap/__share-target/a/b')).toBeNull();
+    expect(parseShareTargetKey('https://example.test/muap/__share-target/a/nope/c')).toBeNull();
   });
 });
 
@@ -64,21 +64,21 @@ describe('consumeSharedFiles', () => {
     const cache = fakeCache();
     installCache(cache);
     const id = `${Date.now()}-abc`;
-    stash(cache, id, 1, 'second.byom');
-    stash(cache, id, 0, 'first.byom');
+    stash(cache, id, 1, 'second.muap');
+    stash(cache, id, 0, 'first.muap');
 
     const { status, files } = await consumeSharedFiles({ search: '?share-target=1' });
 
     expect(status).toBe('1');
-    expect(files.map((file) => file.name)).toEqual(['first.byom', 'second.byom']);
-    expect(files[0].type).toBe('application/x-byom');
+    expect(files.map((file) => file.name)).toEqual(['first.muap', 'second.muap']);
+    expect(files[0].type).toBe('application/x-muap');
     expect(cache.store.size).toBe(0);
   });
 
   it('does nothing without a share marker', async () => {
     const cache = fakeCache();
     installCache(cache);
-    stash(cache, `${Date.now()}-fresh`, 0, 'fresh.byom');
+    stash(cache, `${Date.now()}-fresh`, 0, 'fresh.muap');
 
     const { status, files } = await consumeSharedFiles({ search: '' });
 
@@ -90,13 +90,13 @@ describe('consumeSharedFiles', () => {
   it('sweeps stale leftovers on a normal page load', async () => {
     const cache = fakeCache();
     installCache(cache);
-    stash(cache, `${Date.now()}-fresh`, 0, 'fresh.byom');
-    stash(cache, `${Date.now() - 2 * 60 * 60 * 1000}-stale`, 0, 'stale.byom');
+    stash(cache, `${Date.now()}-fresh`, 0, 'fresh.muap');
+    stash(cache, `${Date.now() - 2 * 60 * 60 * 1000}-stale`, 0, 'stale.muap');
 
     await consumeSharedFiles({ search: '' });
 
     expect([...cache.store.keys()]).toHaveLength(1);
-    expect([...cache.store.keys()][0]).toContain('fresh.byom');
+    expect([...cache.store.keys()][0]).toContain('fresh.muap');
   });
 
   it('returns no files when the Cache API is unavailable', async () => {
@@ -110,17 +110,17 @@ describe('consumeSharedFiles', () => {
     const cache = fakeCache();
     installCache(cache);
     const id = `${Date.now()}-x`;
-    stash(cache, id, 0, 'ok.byom');
-    stash(cache, id, 1, 'bad.byom');
+    stash(cache, id, 0, 'ok.muap');
+    stash(cache, id, 1, 'bad.muap');
     const match = cache.match;
     cache.match = async (key) => {
-      if (String(key.url ?? key).includes('bad.byom')) throw new Error('gone');
+      if (String(key.url ?? key).includes('bad.muap')) throw new Error('gone');
       return match(key);
     };
 
     const { files } = await consumeSharedFiles({ search: '?share-target=1' });
 
-    expect(files.map((file) => file.name)).toEqual(['ok.byom']);
+    expect(files.map((file) => file.name)).toEqual(['ok.muap']);
     expect(cache.store.size).toBe(0);
   });
 
@@ -139,17 +139,17 @@ describe('consumeSharedFiles', () => {
 
 describe('clearShareTargetParam', () => {
   it('removes only the share marker', () => {
-    window.history.replaceState({}, '', '/byom/?share-target=1&keep=2#demo');
+    window.history.replaceState({}, '', '/muap/?share-target=1&keep=2#demo');
     clearShareTargetParam();
-    expect(window.location.pathname).toBe('/byom/');
+    expect(window.location.pathname).toBe('/muap/');
     expect(window.location.search).toBe('?keep=2');
     expect(window.location.hash).toBe('#demo');
   });
 
   it('leaves an ordinary URL alone', () => {
-    window.history.replaceState({}, '', '/byom/');
+    window.history.replaceState({}, '', '/muap/');
     clearShareTargetParam();
-    expect(window.location.pathname).toBe('/byom/');
+    expect(window.location.pathname).toBe('/muap/');
     expect(window.location.search).toBe('');
   });
 });

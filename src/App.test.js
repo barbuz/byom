@@ -25,7 +25,7 @@ afterEach(() => {
 describe("App", () => {
   it("renders the map list by default", async () => {
     render(App);
-    await screen.findByText(/bring your own map/i);
+    await screen.findByText(/maps usually are paper/i);
   });
 
   it("backfills image dimensions on startup", async () => {
@@ -33,7 +33,7 @@ describe("App", () => {
     // so the landing page can classify without decoding a blob per map.
     dbMocks.backfillImageDimensions.mockClear();
     render(App);
-    await screen.findByText(/bring your own map/i);
+    await screen.findByText(/maps usually are paper/i);
     expect(dbMocks.backfillImageDimensions).toHaveBeenCalled();
   });
 
@@ -44,7 +44,7 @@ describe("App", () => {
     );
 
     render(App);
-    await screen.findByText(/bring your own map/i);
+    await screen.findByText(/maps usually are paper/i);
     await vi.waitFor(() =>
       expect(errorSpy).toHaveBeenCalledWith(
         "Error initializing storage:",

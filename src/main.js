@@ -20,7 +20,7 @@ export default app;
 // place.
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/byom/sw.js', { updateViaCache: 'none' })
+    navigator.serviceWorker.register('/muap/sw.js', { updateViaCache: 'none' })
       .then(registration => {
         console.log('ServiceWorker registered:', registration);
       })

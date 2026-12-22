@@ -5,7 +5,7 @@ import { existsSync, readFileSync, writeFileSync } from 'fs';
 
 const pkg = JSON.parse(readFileSync(resolve(__dirname, 'package.json'), 'utf8'));
 
-const BASE = '/byom/'; // Update this to match your GitHub repo name
+const BASE = '/muap/'; // Update this to match your GitHub repo name
 const SW_SOURCE = resolve(__dirname, 'public/sw.js');
 
 const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -39,7 +39,7 @@ function serviceWorkerVersioning() {
   let isBuild = false;
 
   return {
-    name: 'byom:service-worker-versioning',
+    name: 'muap:service-worker-versioning',
 
     configResolved(config) {
       isBuild = config.command === 'build';
@@ -94,7 +94,7 @@ function publicAssetVersioning() {
   let isBuild = false;
 
   return {
-    name: 'byom:public-asset-versioning',
+    name: 'muap:public-asset-versioning',
     enforce: 'post',
 
     configResolved(config) {
@@ -103,7 +103,7 @@ function publicAssetVersioning() {
 
     transformIndexHtml(html) {
       return html.replace(
-        /href="(\/byom\/|\/)?(favicon\.svg|apple-touch-icon\.png|manifest\.json)"/g,
+        /href="(\/muap\/|\/)?(favicon\.svg|apple-touch-icon\.png|manifest\.json)"/g,
         (_match, prefix = '', file) => `href="${withVersion(`${prefix}${file}`)}"`,
       );
     },

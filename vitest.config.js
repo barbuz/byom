@@ -5,7 +5,7 @@ import { readFileSync } from 'fs';
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 
 const browserCondition = () => ({
-  name: 'byom:browser-condition',
+  name: 'muap:browser-condition',
   config() {
     return {
       resolve: {

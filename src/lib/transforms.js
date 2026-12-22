@@ -1,5 +1,5 @@
 /**
- * Coordinate transformation utilities for BYOM.
+ * Coordinate transformation utilities for muap.
  *
  * Similarity and affine map image coordinates to local east/north metres and
  * share the same homogeneous 3x3 matrix representation, so callers only ever

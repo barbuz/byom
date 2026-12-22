@@ -1,7 +1,8 @@
 /** Day/night theme: OS default, persisted manual override, shared face classes. */
 import { get, writable } from 'svelte/store';
+import { legacyStorageKey } from './legacy.js';
 
-const THEME_KEY = 'byom:theme';
+const THEME_KEY = 'muap:theme';
 
 export const THEMES = {
   LIGHT: 'light',
@@ -23,7 +24,8 @@ export function nextTheme(theme) {
 
 function readStored() {
   try {
-    return localStorage.getItem(THEME_KEY);
+    // LEGACY(byom): keep a choice made before the rename.
+    return localStorage.getItem(THEME_KEY) ?? localStorage.getItem(legacyStorageKey('theme'));
   } catch {
     return null;
   }

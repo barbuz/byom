@@ -839,10 +839,10 @@
     window.location.hash = '';
   }
 
-  // Export the map as a `.byom` archive. The native share sheet is only offered
+  // Export the map as a `.muap` archive. The native share sheet is only offered
   // where the platform accepts this file type (iOS Safari); Chrome's Web Share
   // implementation permits a fixed list of extensions and MIME types, and
-  // `.byom` is not on it, so Chrome downloads instead.
+  // `.muap` is not on it, so Chrome downloads instead.
   async function exportMap() {
     if (!map || exporting) return;
     exporting = true;
@@ -1950,7 +1950,7 @@
         {#if isDesktop}
           <p class="demo-text demo-text-note">
             <Icon name="lightbulb" size={14} className="icon-inline" />
-            BYOM is made for mobile GPS. On a computer, your location is approximate and
+            muap is made for mobile GPS. On a computer, your location is approximate and
             may not move.
           </p>
         {/if}
@@ -2055,7 +2055,7 @@
         {#if isDesktop}
           <p class="demo-text demo-text-note">
             <Icon name="lightbulb" size={14} className="icon-inline" />
-            BYOM is made for mobile GPS. On a computer, your location is approximate and
+            muap is made for mobile GPS. On a computer, your location is approximate and
             may not move.
           </p>
         {/if}

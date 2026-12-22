@@ -1,7 +1,9 @@
-// IndexedDB wrapper for BYOM
+// IndexedDB wrapper for muap
 
 import { normalizeOverlayColor } from './overlayColor.js';
 
+// LEGACY(byom): kept as `byom-db`; renaming it would orphan every stored map
+// until a migration copies the old database into the new name.
 const DB_NAME = 'byom-db';
 const DB_VERSION = 1;
 const MAPS_STORE = 'maps';

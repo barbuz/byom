@@ -30,7 +30,7 @@ describe("main bootstrap", () => {
 
     await import("./main.js");
 
-    expect(target.textContent).toContain("bring your own map");
+    expect(target.textContent).toContain("maps usually are paper");
   });
 
   it("registers the worker past the HTTP cache so deploys are noticed promptly", async () => {
@@ -46,6 +46,6 @@ describe("main bootstrap", () => {
     await import("./main.js");
     window.dispatchEvent(new Event("load"));
 
-    expect(register).toHaveBeenCalledWith("/byom/sw.js", { updateViaCache: "none" });
+    expect(register).toHaveBeenCalledWith("/muap/sw.js", { updateViaCache: "none" });
   });
 });

@@ -135,7 +135,7 @@ describe('MapList sections', () => {
     await screen.findByText('Downtown');
 
     fireEvent.click(screen.getByRole('button', { name: /how it works/i }));
-    await screen.findByRole('dialog', { name: /getting the best from byom/i });
+    await screen.findByRole('dialog', { name: /getting the best from muap/i });
     expect(screen.getByRole('link', { name: /short tutorial/i }).getAttribute('href')).toBe('#demo');
   });
 
@@ -737,11 +737,12 @@ describe('MapList add map', () => {
     expect(screen.queryByRole('button', { name: /choose file/i })).toBeNull();
   });
 
-  it('offers .byom files in the picker but not generic zips', async () => {
+  it('offers .muap files in the picker but not generic zips', async () => {
     renderList();
     await screen.findByText('Downtown');
     const input = document.querySelector('input[type="file"]');
     const accept = input.getAttribute('accept');
+    expect(accept).toContain('.muap');
     expect(accept).toContain('.byom');
     // The dialog must not offer every .zip on the device; a stripped-extension
     // archive still imports via isByomFile's zip-magic check.
@@ -749,7 +750,7 @@ describe('MapList add map', () => {
   });
 });
 
-describe('MapList .byom imports', () => {
+describe('MapList .muap imports', () => {
   function selectFiles(files) {
     const input = document.querySelector('input[type="file"]');
     Object.defineProperty(input, 'files', { value: files, configurable: true });
@@ -757,7 +758,7 @@ describe('MapList .byom imports', () => {
     return input;
   }
 
-  async function archiveFile(name = 'shared.byom') {
+  async function archiveFile(name = 'shared.muap') {
     const blob = await buildMapArchive({
       map: { name: 'Shared map', imageWidth: 800, imageHeight: 600, overlayColor: '#047857', timestamp: 1700000000000 },
       referencePoints: [
@@ -799,7 +800,7 @@ describe('MapList .byom imports', () => {
 
     // A newer-version archive still parses; the picker imports it best-effort.
     const doc = {
-      format: 'byom-map',
+      format: 'muap-map',
       formatVersion: 99,
       map: { name: 'From the future', imageFile: 'image.png', imageMime: 'image/png', imageWidth: 800, imageHeight: 600 },
       referencePoints: [{ u: 0.1, v: 0.2, lon: 8.0, lat: 47.0 }],
@@ -808,7 +809,7 @@ describe('MapList .byom imports', () => {
       { name: 'map.json', data: new TextEncoder().encode(JSON.stringify(doc)) },
       { name: 'image.png', data: new Uint8Array([137, 80, 78, 71]) },
     ]);
-    const newer = new File([zip], 'newer.byom', { type: 'application/zip' });
+    const newer = new File([zip], 'newer.muap', { type: 'application/zip' });
 
     selectFiles([newer]);
 
@@ -816,7 +817,7 @@ describe('MapList .byom imports', () => {
     expect(alertSpy).toHaveBeenCalledWith(expect.stringMatching(/newer version/i));
   });
 
-  it('gives a specific message when a file is not a BYOM archive', async () => {
+  it('gives a specific message when a file is not a muap archive', async () => {
     const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     dbMocks.getAllMaps.mockResolvedValue([]);
@@ -824,18 +825,18 @@ describe('MapList .byom imports', () => {
     render(MapList);
     await screen.findByText(/no maps yet/i);
 
-    const bogus = new File([new Uint8Array([1, 2, 3, 4])], 'broken.byom');
+    const bogus = new File([new Uint8Array([1, 2, 3, 4])], 'broken.muap');
     selectFiles([bogus]);
 
     await waitFor(() => expect(alertSpy).toHaveBeenCalledWith(
-      expect.stringMatching(/broken\.byom is not a BYOM map file/),
+      expect.stringMatching(/broken\.muap is not a muap map file/),
     ));
     expect(dbMocks.importMap).not.toHaveBeenCalled();
     expect(dbMocks.addMap).not.toHaveBeenCalled();
     errorSpy.mockRestore();
   });
 
-  it('explains that an ordinary .zip is not a BYOM map', async () => {
+  it('explains that an ordinary .zip is not a muap map', async () => {
     const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     dbMocks.getAllMaps.mockResolvedValue([]);
@@ -843,19 +844,19 @@ describe('MapList .byom imports', () => {
     render(MapList);
     await screen.findByText(/no maps yet/i);
 
-    // A valid ZIP that simply is not a BYOM archive (no map.json inside).
+    // A valid ZIP that simply is not a muap archive (no map.json inside).
     const zip = zipStore([{ name: 'holiday.txt', data: new TextEncoder().encode('hi') }]);
     selectFiles([new File([zip], 'holiday-photos.zip', { type: 'application/zip' })]);
 
     await waitFor(() => expect(alertSpy).toHaveBeenCalledWith(
-      expect.stringMatching(/holiday-photos\.zip is not a BYOM map file/),
+      expect.stringMatching(/holiday-photos\.zip is not a muap map file/),
     ));
     expect(dbMocks.importMap).not.toHaveBeenCalled();
     expect(dbMocks.addMap).not.toHaveBeenCalled();
     errorSpy.mockRestore();
   });
 
-  it('keeps the generic message for a damaged BYOM archive', async () => {
+  it('keeps the generic message for a damaged muap archive', async () => {
     const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     dbMocks.getAllMaps.mockResolvedValue([]);
@@ -863,19 +864,19 @@ describe('MapList .byom imports', () => {
     render(MapList);
     await screen.findByText(/no maps yet/i);
 
-    // map.json is present but corrupt: a broken BYOM file, not a wrong file
-    // type, so the message stays generic rather than claiming it is not BYOM.
+    // map.json is present but corrupt: a broken muap file, not a wrong file
+    // type, so the message stays generic rather than claiming it is not muap.
     const zip = zipStore([{ name: 'map.json', data: new TextEncoder().encode('{ not json') }]);
-    selectFiles([new File([zip], 'damaged.byom', { type: 'application/zip' })]);
+    selectFiles([new File([zip], 'damaged.muap', { type: 'application/zip' })]);
 
     await waitFor(() => expect(alertSpy).toHaveBeenCalledWith(
-      expect.stringMatching(/Failed to process damaged\.byom/),
+      expect.stringMatching(/Failed to process damaged\.muap/),
     ));
     expect(dbMocks.importMap).not.toHaveBeenCalled();
     errorSpy.mockRestore();
   });
 
-  it('imports a .byom file the app was launched with', async () => {
+  it('imports a .muap file the app was launched with', async () => {
     let consumer;
     window.launchQueue = { setConsumer: (fn) => { consumer = fn; } };
     dbMocks.getAllMaps.mockResolvedValue([]);
@@ -937,9 +938,9 @@ describe('MapList feedback', () => {
       expect(raw).toBeTruthy();
       return JSON.parse(raw);
     });
-    expect(stored.app).toBe('byom');
+    expect(stored.app).toBe('muap');
     expect(stored.label).toBe('library log');
-    expect(stored.text).toContain('byom — library log');
+    expect(stored.text).toContain('muap — library log');
     expect(stored.text).toContain('Maps: 3');
     expect(stored.text).toContain('Sections: here 1 · incomplete 1 · other 1');
     expect(stored.text).toContain('Downtown');

@@ -1,4 +1,4 @@
-# BYOM Quick Start Guide
+# muap Quick Start Guide
 
 ## What You Have Now
 
@@ -34,7 +34,7 @@ A complete Progressive Web App for georeferencing map photos! Here's what's been
 ### 1. Install Dependencies
 
 ```powershell
-cd c:\Users\z5154862\byom
+cd c:\Users\z5154862\muap
 npm install
 ```
 
@@ -108,7 +108,7 @@ That writes the favicon, the `any` and `maskable` PNGs, the iOS touch icon and `
 
 ### 2. Update Repository Name
 
-If your GitHub repo isn't named "byom", update these files:
+If your GitHub repo isn't named "muap", update these files:
 
 **vite.config.js:**
 ```js
@@ -170,7 +170,7 @@ npm run deploy
 
 ### Storage Schema
 
-**IndexedDB Database: `byom-db`**
+**IndexedDB Database: `byom-db`** (kept from the app's former name; do not rename it)
 
 **Maps Store:**
 ```js

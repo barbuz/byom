@@ -1,35 +1,35 @@
 {
-  "name": "byom — bring your own map",
-  "short_name": "byom",
+  "name": "muap — maps usually are paper",
+  "short_name": "muap",
   "description": "Georeference a photo of a map, then navigate it offline.",
-  "id": "/byom/",
-  "start_url": "/byom/",
-  "scope": "/byom/",
+  "id": "/muap/",
+  "start_url": "/muap/",
+  "scope": "/muap/",
   "display": "standalone",
   "background_color": "#faf8f3",
   "theme_color": "#faf8f3",
   "orientation": "any",
   "icons": [
     {
-      "src": "/byom/icon-192.png",
+      "src": "/muap/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/byom/icon-512.png",
+      "src": "/muap/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/byom/icon-192-maskable.png",
+      "src": "/muap/icon-192-maskable.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "maskable"
     },
     {
-      "src": "/byom/icon-512-maskable.png",
+      "src": "/muap/icon-512-maskable.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
@@ -41,16 +41,17 @@
   ],
   "file_handlers": [
     {
-      "action": "/byom/",
+      "action": "/muap/",
       "accept": {
         "application/zip": [
+          ".muap",
           ".byom"
         ]
       }
     }
   ],
   "share_target": {
-    "action": "/byom/share-target",
+    "action": "/muap/share-target",
     "method": "POST",
     "enctype": "multipart/form-data",
     "params": {
@@ -58,6 +59,7 @@
         {
           "name": "files",
           "accept": [
+            "application/x-muap",
             "application/x-byom",
             "application/zip",
             "application/octet-stream",

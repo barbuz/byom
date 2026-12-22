@@ -1,5 +1,5 @@
 /** Must match the `?app=` slug on the hub's feedback page. */
-export const FEEDBACK_APP = 'byom';
+export const FEEDBACK_APP = 'muap';
 export const FEEDBACK_URL = `https://barbuz.github.io/feedback/?app=${FEEDBACK_APP}`;
 
 /** The same page asking for something rather than reporting a fault: no log. */
@@ -31,7 +31,7 @@ function fixLine(position) {
 export function formatDiagnosticLog(snapshot) {
   const s = snapshot;
   const lines = [
-    'byom — diagnostic log',
+    'muap — diagnostic log',
     `Build: v${s.version}`,
     `Mode: ${s.demo ? 'demo map' : 'own map'}`,
     `Installed: ${s.standalone ? 'yes' : 'no'}`,
@@ -114,7 +114,7 @@ const plural = (count, noun) => `${count} ${noun}${count === 1 ? '' : 's'}`;
 export function formatLibraryLog(snapshot) {
   const s = snapshot;
   const lines = [
-    'byom — library log',
+    'muap — library log',
     `Build: v${s.version}`,
     `Installed: ${s.standalone ? 'yes' : 'no'}`,
     `Geolocation permission: ${s.permission ?? 'unknown'}`,

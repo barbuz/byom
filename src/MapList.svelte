@@ -3,7 +3,7 @@
   import { getAllMaps, getAllReferencePoints, addMap, importMap, deleteMap, renameMap } from './lib/db.js';
   import { createPositionWatch } from './lib/geolocation.js';
   import { isPdfFile, loadPdf, renderPdfPageToBlob, PdfReaderUnavailableError } from './lib/pdf.js';
-  import { isByomFile, readMapArchive, NotByomError } from './lib/mapArchive.js';
+  import { isMuapFile, readMapArchive, NotMuapError } from './lib/mapArchive.js';
   import { consumeLaunchedFiles } from './lib/fileLaunch.js';
   import { consumeSharedFiles, clearShareTargetParam } from './lib/shareTarget.js';
   import { deriveMapName } from './lib/mapName.js';
@@ -102,7 +102,7 @@
       if (files.length > 0) {
         await importFiles(files);
       } else if (status === 'empty') {
-        alert('No map file was shared. Share a .byom file, an image, or a PDF.');
+        alert('No map file was shared. Share a .muap file, an image, or a PDF.');
       } else if (status === 'error' || status === '1') {
         alert('Could not read the shared file.');
       }
@@ -111,8 +111,8 @@
     }
   }
 
-  // An installed BYOM can receive files two ways: desktop Chromium opens a
-  // `.byom` through File Handling, and Android hands one over through a share
+  // An installed muap can receive files two ways: desktop Chromium opens a
+  // `.muap` through File Handling, and Android hands one over through a share
   // target. Both deliver files here; the file input is the fallback elsewhere.
   onMount(() => {
     consumeLaunchedFiles(importFiles);
@@ -298,12 +298,12 @@
     event.target.value = ''; // Reset input
   }
 
-  // A PDF is rasterised to a PNG up front and a `.byom` archive is unpacked, so
+  // A PDF is rasterised to a PNG up front and a `.muap` archive is unpacked, so
   // from here on the flow is the same as an image upload: produce a blob and a
   // name, then store it.
   async function processFile(file) {
     try {
-      if (await isByomFile(file)) {
+      if (await isMuapFile(file)) {
         await importArchive(file);
         return;
       }
@@ -335,13 +335,13 @@
       requestPersistentStorage();
     } catch (error) {
       console.error('Error processing file:', error);
-      // A file that is not a BYOM archive at all (e.g. an ordinary `.zip`) gets
+      // A file that is not a muap archive at all (e.g. an ordinary `.zip`) gets
       // a specific message; a genuine bug in the import path stays generic.
-      if (error instanceof NotByomError) {
-        alert(`${file.name} is not a BYOM map file. Choose a map image, a PDF, or a .byom file.`);
+      if (error instanceof NotMuapError) {
+        alert(`${file.name} is not a muap map file. Choose a map image, a PDF, or a .muap file.`);
       } else if (error instanceof PdfReaderUnavailableError) {
         alert(
-          "BYOM couldn't load the PDF reader. It is downloaded once and then cached, so it needs a connection the first time. Reconnect and try again, or add a screenshot of the page instead.",
+          "muap couldn't load the PDF reader. It is downloaded once and then cached, so it needs a connection the first time. Reconnect and try again, or add a screenshot of the page instead.",
         );
       } else if (isQuotaExceededError(error)) {
         alert('Not enough storage to add this map. Delete a map you no longer need and try again.');
@@ -351,7 +351,7 @@
     }
   }
 
-  // A shared map arrives as a `.byom` archive. The thumbnail is regenerated
+  // A shared map arrives as a `.muap` archive. The thumbnail is regenerated
   // locally rather than trusted from the archive, and the map plus its points
   // are stored in one transaction so a failure leaves nothing half-imported.
   async function importArchive(file) {
@@ -517,10 +517,11 @@
   // capture hint) only duplicates the platform's own choice. PDF is included
   // because a map is often a sheet, and on Android/Chromium a non-image type in
   // `accept` is also what restores the Camera entry that `image/*` alone hides.
-  // `.byom` lets a shared map be picked like any other file; the generic zip
+  // `.muap` lets a shared map be picked like any other file; the generic zip
   // types are deliberately absent, so the dialog does not offer every `.zip` on
-  // the device. A `.byom` whose extension was stripped still imports, because
-  // `isByomFile` also matches a zip MIME with ZIP magic bytes.
+  // the device. A `.muap` whose extension was stripped still imports, because
+  // `isMuapFile` also matches a zip MIME with ZIP magic bytes. `.byom` in the
+  // input's `accept` is LEGACY(byom): older archives remain importable.
   function openFilePicker() {
     fileInput.click();
   }
@@ -531,8 +532,8 @@
     <div class="brand">
       <AppMark size={32} />
       <div class="brand-copy">
-        <h1>byom</h1>
-        <p>bring your own map</p>
+        <h1>muap</h1>
+        <p>maps usually are paper</p>
       </div>
     </div>
 
@@ -549,7 +550,7 @@
     <input
       bind:this={fileInput}
       type="file"
-      accept="image/*,application/pdf,.byom"
+      accept="image/*,application/pdf,.muap,.byom"
       onchange={handleFileSelect}
       style="display: none;"
     />
