@@ -17,6 +17,7 @@ describe('LocaleToggle', () => {
     expect([...select.options].map((option) => option.textContent)).toEqual([
       'English',
       'Deutsch',
+      'Italiano',
     ]);
 
     await fireEvent.change(select, { target: { value: 'de' } });

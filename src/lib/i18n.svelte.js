@@ -13,6 +13,7 @@
  */
 import en from '../locales/en.js';
 import de from '../locales/de.js';
+import it from '../locales/it.js';
 import { COORDINATE_ERRORS } from './coordinates.js';
 import { FIT_ERRORS } from './transforms.js';
 
@@ -26,6 +27,7 @@ export const LOCALES = [
   // form the stored names already have.
   { code: 'en', name: 'English', catalog: en, dir: 'ltr', intlLocale: 'en-GB' },
   { code: 'de', name: 'Deutsch', catalog: de, dir: 'ltr', intlLocale: 'de' },
+  { code: 'it', name: 'Italiano', catalog: it, dir: 'ltr', intlLocale: 'it' },
 ];
 
 const CATALOGS = new Map(LOCALES.map((entry) => [entry.code, entry.catalog]));

@@ -17,7 +17,7 @@ A Progressive Web App for georeferencing map photos and viewing your GPS locatio
 - 📤 **Export a map as one file** - save a map and its reference points as a single `.byom` file to send to another BYOM user
 - 📲 **Installable and shareable** - add BYOM to your home screen for offline use; on Android, share a map file straight into the installed app
 - 🧪 **Try it without a map** - open the introduction demo (`#demo`) to place a point on a sample drawing and see your GPS dot on it; no map photo or saved data needed
-- 🌍 **In English or German** - switch the app's language on the landing page; the choice is remembered, and distances, dates and coordinates follow it
+- 🌍 **In English, German or Italian** - switch the app's language on the landing page; the choice is remembered, and distances, dates and coordinates follow it
 
 ## 🚀 Quick Start
 
@@ -107,7 +107,8 @@ byom/
 │   ├── app.css                       # Global styles
 │   ├── locales/
 │   │   ├── en.js                     # English catalogue: the source of every UI string
-│   │   └── de.js                     # German catalogue
+│   │   ├── de.js                     # German catalogue
+│   │   └── it.js                     # Italian catalogue
 │   └── lib/
 │       ├── db.js                     # IndexedDB wrapper
 │       ├── i18n.svelte.js            # Active language, t()/tp(), locale-aware formatting
@@ -143,7 +144,7 @@ byom/
 
 ## 🌍 Languages
 
-The app ships English and German. The picker in the landing page's top bar switches live and remembers the choice in `localStorage['byom:locale']`; a first visit follows the browser's preferred language (`de-AT` matches `de`), and English is the fallback.
+The app ships English, German and Italian. The picker in the landing page's top bar switches live and remembers the choice in `localStorage['byom:locale']`; a first visit follows the browser's preferred language (`de-AT` matches `de`, `it-CH` matches `it`), and English is the fallback.
 
 To add a language:
 
@@ -153,7 +154,7 @@ To add a language:
 
 `npm test` fails if the two catalogues drift apart (a missing key, an extra key, or a mismatched placeholder), or if a component calls `t()` with a key that does not exist. Strings that come from pure modules go through `errorText()` (fitter and coordinate-parser messages) or are injected as labels (`deriveMapName`, `demoMapSvg`, `sortSummaries`' collator), so those modules stay free of UI language.
 
-Not translated, deliberately: the PWA manifest's name and description, the feedback log (a diagnostic that should read the same for whoever receives it), `.byom` import warnings, and the graticule labels and coordinate readouts (Latin digits and `.` decimal marks, so a coordinate can be typed back in). The coordinate parser accepts `N/S/E/W` in every language, so the German error text asks for `E/W`, not `O/W`.
+Not translated, deliberately: the PWA manifest's name and description, the feedback log (a diagnostic that should read the same for whoever receives it), `.byom` import warnings, and the graticule labels and coordinate readouts (Latin digits and `.` decimal marks, so a coordinate can be typed back in). The coordinate parser accepts `N/S/E/W` in every language, so the German and Italian error text asks for `E/W` — not `O/W`, which is what Italian would otherwise use for west.
 
 ## 📱 Browser Compatibility
 
