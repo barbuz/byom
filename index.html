@@ -20,6 +20,10 @@
   <meta name="twitter:card" content="summary" />
   <script>
     // Resolve day/night before first paint so a night reader never sees a light flash.
+    // Resolve the UI language here too, so `<html lang>` is right for screen readers
+    // and hyphenation on the very first frame. Both decisions are repeated by
+    // src/lib/theme.js and src/lib/i18n.svelte.js; keep the language codes in sync
+    // with LOCALES there.
     (function () {
       var stored = null;
       try { stored = localStorage.getItem('byom:theme'); } catch (e) { /* storage blocked */ }
@@ -30,6 +34,22 @@
       document.documentElement.classList.add(theme === 'dark' ? 'face--barbuz' : 'face--leo');
       var meta = document.querySelector('meta[name="theme-color"]');
       if (meta) meta.setAttribute('content', theme === 'dark' ? '#0a0e17' : '#faf8f3');
+
+      var supported = ['en', 'de'];
+      var wanted = null;
+      try { wanted = localStorage.getItem('byom:locale'); } catch (e) { /* storage blocked */ }
+      if (supported.indexOf(wanted) === -1) {
+        var preferred = (navigator.languages && navigator.languages.length)
+          ? navigator.languages
+          : [navigator.language];
+        wanted = 'en';
+        for (var i = 0; i < preferred.length; i++) {
+          var base = String(preferred[i] || '').toLowerCase().split('-')[0];
+          if (supported.indexOf(base) !== -1) { wanted = base; break; }
+        }
+      }
+      document.documentElement.lang = wanted;
+      document.documentElement.dir = 'ltr';
     })();
   </script>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">

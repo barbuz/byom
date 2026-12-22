@@ -35,6 +35,22 @@
  * with m6/m7 zero for both models.
  */
 
+/**
+ * Fitter failures. They are exported so the UI can translate one by matching
+ * its exact text: fitting stays pure and never reads the UI language.
+ */
+export const FIT_ERRORS = {
+  NO_ORIGIN: 'Cannot compute a plane origin from no points',
+  NON_FINITE: 'Reference points must have finite coordinates',
+  NEED_TWO: 'Need at least 2 reference points',
+  NEED_THREE_AFFINE: 'Need at least 3 reference points for affine transform',
+  NEED_THREE: 'Need at least 3 reference points',
+  NEED_FOUR_MLS: 'Need at least 4 reference points for an MLS warp',
+  DISTINCT: 'Reference points must be distinct',
+  COLLINEAR: 'Points are collinear, cannot compute affine transform',
+  SINGULAR: 'Transform is singular',
+};
+
 // Mean metres per degree of latitude, adequate for a local planar fit.
 const METERS_PER_DEG_LAT = 111320;
 const DEG_TO_RAD = Math.PI / 180;
@@ -260,7 +276,7 @@ function solveLinearSystem(matrix, vector) {
  */
 export function planeOrigin(points) {
   if (points.length === 0) {
-    throw new Error('Cannot compute a plane origin from no points');
+    throw new Error(FIT_ERRORS.NO_ORIGIN);
   }
 
   const referenceLon = points[0].lon;
@@ -288,7 +304,7 @@ function assertFinitePoints(points) {
       !Number.isFinite(point.u) || !Number.isFinite(point.v) ||
       !Number.isFinite(point.lon) || !Number.isFinite(point.lat)
     ) {
-      throw new Error('Reference points must have finite coordinates');
+      throw new Error(FIT_ERRORS.NON_FINITE);
     }
   }
 }
@@ -465,7 +481,7 @@ export function computeReferenceLayout(points) {
  */
 export function computeSimilarityTransform(referencePoints) {
   if (referencePoints.length < 2) {
-    throw new Error('Need at least 2 reference points');
+    throw new Error(FIT_ERRORS.NEED_TWO);
   }
 
   const [p1, p2] = referencePoints;
@@ -485,7 +501,7 @@ export function computeSimilarityTransform(referencePoints) {
   const distanceImage = Math.hypot(dxImage, dyImage);
   const distanceMetric = Math.hypot(dxMetric, dyMetric);
   if (!(distanceImage > 0) || !(distanceMetric > 0)) {
-    throw new Error('Reference points must be distinct');
+    throw new Error(FIT_ERRORS.DISTINCT);
   }
 
   // Metres per fraction unit, and the rotation aligning the canonical image
@@ -520,7 +536,7 @@ export function computeSimilarityTransform(referencePoints) {
  */
 export function computeAffineTransform(referencePoints) {
   if (referencePoints.length < 3) {
-    throw new Error('Need at least 3 reference points for affine transform');
+    throw new Error(FIT_ERRORS.NEED_THREE_AFFINE);
   }
 
   const used = referencePoints.slice(0, 3);
@@ -541,7 +557,7 @@ export function computeAffineTransform(referencePoints) {
   // The system is singular exactly when the image points are collinear.
   const solution = solveLinearSystem(rows, values);
   if (!solution) {
-    throw new Error('Points are collinear, cannot compute affine transform');
+    throw new Error(FIT_ERRORS.COLLINEAR);
   }
 
   const [a, b, c, d, e, f] = solution;
@@ -572,7 +588,7 @@ function matrixUVToGeo(u, v, transform) {
   const { x, y } = imageFramePoint(u, v);
   const local = applyMatrix(transform.m, x, y);
   if (!local) {
-    throw new Error('Transform is singular');
+    throw new Error(FIT_ERRORS.SINGULAR);
   }
   return localMetersToLonLat(local.x, local.y, transform.lon0, transform.lat0);
 }
@@ -589,12 +605,12 @@ function matrixUVToGeo(u, v, transform) {
 function matrixGeoToUV(lon, lat, transform) {
   const inverseMatrix = invertMatrix(transform.m);
   if (!inverseMatrix) {
-    throw new Error('Transform is singular');
+    throw new Error(FIT_ERRORS.SINGULAR);
   }
   const local = lonLatToLocalMeters(lon, lat, transform.lon0, transform.lat0);
   const image = applyMatrix(inverseMatrix, local.east, local.north);
   if (!image) {
-    throw new Error('Transform is singular');
+    throw new Error(FIT_ERRORS.SINGULAR);
   }
   return imageFrameToUV(image.x, image.y);
 }
@@ -739,7 +755,7 @@ function solve2x2(a, b, c, d, e, f) {
  */
 export function computeLeastSquaresSimilarityTransform(points, lon0, lat0) {
   if (points.length < 2) {
-    throw new Error('Need at least 2 reference points');
+    throw new Error(FIT_ERRORS.NEED_TWO);
   }
   assertFinitePoints(points);
 
@@ -787,7 +803,7 @@ export function computeLeastSquaresSimilarityTransform(points, lon0, lat0) {
   }
 
   if (!(den > 0)) {
-    throw new Error('Reference points must be distinct');
+    throw new Error(FIT_ERRORS.DISTINCT);
   }
 
   // s = num / den = a + bi.
@@ -803,7 +819,7 @@ export function computeLeastSquaresSimilarityTransform(points, lon0, lat0) {
   //   north = (−b·qx + a·qy)/S,   qx = x − tx, qy = y − ty, S = a² + b².
   const scaleSquared = a * a + b * b;
   if (!(scaleSquared > 0)) {
-    throw new Error('Reference points must be distinct');
+    throw new Error(FIT_ERRORS.DISTINCT);
   }
   const eastFromX = a / scaleSquared;
   const eastFromY = b / scaleSquared;
@@ -849,7 +865,7 @@ export function computeLeastSquaresSimilarityTransform(points, lon0, lat0) {
  */
 export function computeLeastSquaresAffineTransform(points, lon0, lat0) {
   if (points.length < 3) {
-    throw new Error('Need at least 3 reference points');
+    throw new Error(FIT_ERRORS.NEED_THREE);
   }
   assertFinitePoints(points);
 
@@ -957,7 +973,7 @@ export function computeLeastSquaresAffineTransform(points, lon0, lat0) {
  */
 export function computeMLSWarp(referencePoints, { lon0, lat0 } = {}) {
   if (referencePoints.length < 4) {
-    throw new Error('Need at least 4 reference points for an MLS warp');
+    throw new Error(FIT_ERRORS.NEED_FOUR_MLS);
   }
   assertFinitePoints(referencePoints);
 

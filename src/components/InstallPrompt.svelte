@@ -7,6 +7,7 @@
     promptInstall,
     dismissInstall,
   } from '../lib/install.js';
+  import { t } from '../lib/i18n.svelte.js';
 
   let state = $state(getInstallState());
 
@@ -25,23 +26,23 @@
 </script>
 
 {#if visible}
-  <div class="install-prompt" role="region" aria-label="Install BYOM">
+  <div class="install-prompt" role="region" aria-label={t('install.aria')}>
     <div class="install-prompt__copy">
       {#if state.canPrompt}
-        <p><strong>Install BYOM</strong> to keep your maps on this device and use them offline.</p>
+        <p>{@html t('install.prompt')}</p>
       {:else}
-        <p><strong>Install BYOM:</strong> tap Share, then <strong>Add to Home Screen</strong>.</p>
+        <p>{@html t('install.ios')}</p>
       {/if}
     </div>
     {#if state.canPrompt}
       <button type="button" class="install-prompt__action" onclick={promptInstall}>
-        Install
+        {t('install.action')}
       </button>
     {/if}
     <button
       type="button"
       class="install-prompt__dismiss"
-      aria-label="Dismiss install prompt"
+      aria-label={t('install.dismiss')}
       onclick={dismissInstall}
     >
       ×

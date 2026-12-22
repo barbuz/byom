@@ -426,10 +426,10 @@ export function classifyMaps(summaries, userPosition) {
  * wherever it appears.
  */
 export const SORT_OPTIONS = [
-  { value: 'distance', label: 'Distance' },
-  { value: 'size', label: 'Map size' },
-  { value: 'lastModified', label: 'Last modified' },
-  { value: 'name', label: 'Name' },
+  { value: 'distance', labelKey: 'list.sort.distance' },
+  { value: 'size', labelKey: 'list.sort.size' },
+  { value: 'lastModified', labelKey: 'list.sort.modified' },
+  { value: 'name', labelKey: 'list.sort.name' },
 ];
 
 /** The sort key each section defaults to. */
@@ -465,7 +465,10 @@ export const DEFAULT_DIRECTION = {
   name: 'asc',
 };
 
-const byNameAsc = (a, b) => a.name.localeCompare(b.name);
+// Names are ordered with the UI language's collator, which the caller builds;
+// the browser's default collation is the fallback for every other caller.
+const DEFAULT_COLLATOR = new Intl.Collator();
+const byNameAsc = (collator) => (a, b) => collator.compare(a.name, b.name);
 const bySizeAsc = (a, b) => a.sizeMeters - b.sizeMeters;
 const byLastModifiedAsc = (a, b) => a.lastModified - b.lastModified;
 
@@ -476,12 +479,18 @@ const byLastModifiedAsc = (a, b) => a.lastModified - b.lastModified;
  * meaningless, so it falls back to newest-first. Unknown keys are a no-op.
  * @param {Array<Object>} section
  * @param {string} key
- * @param {{hasFix?: boolean, userPosition?: Object, direction?: 'asc'|'desc'}} [context]
+ * @param {{
+ *   hasFix?: boolean,
+ *   userPosition?: Object,
+ *   direction?: 'asc'|'desc',
+ *   collator?: Intl.Collator,
+ * }} [context] - `collator` orders names in the UI language; the browser's
+ *   default collation is the fallback for other callers.
  */
 export function sortSummaries(
   section,
   key,
-  { hasFix = false, userPosition = null, direction } = {},
+  { hasFix = false, userPosition = null, direction, collator = DEFAULT_COLLATOR } = {},
 ) {
   let comparator = null;
   let dir = direction ?? DEFAULT_DIRECTION[key] ?? 'asc';
@@ -491,7 +500,7 @@ export function sortSummaries(
   } else if (key === 'lastModified') {
     comparator = byLastModifiedAsc;
   } else if (key === 'name') {
-    comparator = byNameAsc;
+    comparator = byNameAsc(collator);
   } else if (key === 'distance' && hasFix && userPosition) {
     const lon = userPosition.longitude;
     const lat = userPosition.latitude;

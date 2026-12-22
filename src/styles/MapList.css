@@ -62,9 +62,10 @@ h1 {
   flex: 0 0 auto;
 }
 
-.theme-slot {
+.settings-slot {
   display: flex;
   align-items: center;
+  gap: var(--space-2);
 }
 
 .upload-btn {
@@ -441,7 +442,7 @@ h1 {
     display: contents;
   }
 
-  .theme-slot {
+  .settings-slot {
     order: 2;
     margin-left: auto;
   }

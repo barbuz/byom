@@ -4,6 +4,7 @@
   import { imageCornersToGeo } from '../lib/mapMatch.js';
   import { DEFAULT_OVERLAY_COLOR } from '../lib/overlayColor.js';
   import Icon from '../lib/Icon.svelte';
+  import { t } from '../lib/i18n.svelte.js';
 
   let {
     referencePoints = [],
@@ -329,8 +330,8 @@
     <button
       type="button"
       class="grounding-map-reset"
-      aria-label="Reset map view"
-      title="Reset map view"
+      aria-label={t('grounding.map.resetAria')}
+      title={t('grounding.map.resetTitle')}
       onclick={resetView}
       disabled={!mapLoaded}
     >
@@ -338,19 +339,13 @@
     </button>
   {/if}
   {#if mapFailed}
-    <p class="grounding-map-error">
-      Couldn't load the online map. Reconnect and try again, or go back to use your location or
-      enter coordinates instead.
-    </p>
+    <p class="grounding-map-error">{t('grounding.map.failed')}</p>
   {:else if tilesUnavailable}
-    <p class="grounding-map-error">
-      The online map needs a connection for its tiles. Reconnect and try again, or go back to use
-      your location or enter coordinates instead.
-    </p>
+    <p class="grounding-map-error">{t('grounding.map.tiles')}</p>
   {:else if !mapLoaded}
     <div class="grounding-map-loading" role="status">
       <Icon name="loader" size={22} className="grounding-map-loading-icon" />
-      <span>Loading online map…</span>
+      <span>{t('grounding.map.loading')}</span>
     </div>
   {/if}
 </div>

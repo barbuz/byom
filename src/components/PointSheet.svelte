@@ -1,7 +1,8 @@
 <script>
   import { onMount } from 'svelte';
   import Icon from '../lib/Icon.svelte';
-  import { describeAccuracy, formatAccuracy } from '../lib/accuracy.js';
+  import { describeAccuracy } from '../lib/accuracy.js';
+  import { accuracyLabel, formatAccuracy, t } from '../lib/i18n.svelte.js';
   import '../styles/PointSheet.css';
 
   let {
@@ -49,7 +50,7 @@
         style="width: {info.fraction * 100}%"
       ></span>
     </span>
-    <span class="accuracy-label {info.level}">{info.label}</span>
+    <span class="accuracy-label {info.level}">{accuracyLabel(info.level)}</span>
   </div>
 {/snippet}
 
@@ -57,7 +58,7 @@
   class="point-sheet-backdrop"
   role="dialog"
   aria-modal="true"
-  aria-label={isEdit ? 'Edit reference point' : 'Add reference point'}
+  aria-label={isEdit ? t('sheet.edit.title') : t('sheet.add.title')}
   tabindex="-1"
   bind:this={backdrop}
   onclick={(event) => { if (event.target === event.currentTarget) onclose?.(); }}
@@ -67,14 +68,14 @@
     <div class="point-sheet-grabber" aria-hidden="true"></div>
 
     <div class="point-sheet-header">
-      <h2>{isEdit ? 'Edit reference point' : 'Add reference point'}</h2>
-      <span class="point-sheet-number">Point {pointNumber}</span>
+      <h2>{isEdit ? t('sheet.edit.title') : t('sheet.add.title')}</h2>
+      <span class="point-sheet-number">{t('sheet.number', { number: pointNumber })}</span>
     </div>
 
     <div class="point-sheet-gps">
       {#if isEdit && point}
         <div class="point-sheet-fix">
-          <span class="point-sheet-label">This point</span>
+          <span class="point-sheet-label">{t('sheet.thisPoint')}</span>
           <div class="point-sheet-values">
             <div class="point-sheet-coords">
               <span>{coordinateText(point.lat)}</span>
@@ -88,7 +89,7 @@
       {/if}
 
       <div class="point-sheet-fix">
-        <span class="point-sheet-label">Your location</span>
+        <span class="point-sheet-label">{t('sheet.yourLocation')}</span>
         {#if hasFix}
           <div class="point-sheet-values">
             <div class="point-sheet-coords">
@@ -98,16 +99,16 @@
             {@render accuracyRow(fixAccuracy, position.accuracy)}
           </div>
           {#if error}
-            <p class="point-sheet-note">{error} — showing the last known location.</p>
+            <p class="point-sheet-note">{t('sheet.lastKnown', { error })}</p>
           {/if}
         {:else if locating}
           <p class="point-sheet-locating">
-            <Icon name="loader" size={16} className="icon-inline" /> Locating…
+            <Icon name="loader" size={16} className="icon-inline" /> {t('sheet.locating')}
           </p>
         {:else}
-          <p class="point-sheet-note">{error || 'Location unavailable.'}</p>
+          <p class="point-sheet-note">{error || t('sheet.unavailable')}</p>
           {#if onretry}
-            <button type="button" class="point-sheet-retry" onclick={onretry}>Try Again</button>
+            <button type="button" class="point-sheet-retry" onclick={onretry}>{t('sheet.retry')}</button>
           {/if}
         {/if}
       </div>
@@ -119,25 +120,25 @@
 
     {#if isEdit}
       <button type="button" class="point-sheet-primary" onclick={onmove}>
-        Move on image
+        {t('sheet.moveOnImage')}
       </button>
     {:else}
       <button type="button" class="point-sheet-primary" disabled={!hasFix} onclick={onhere}>
-        I'm here
+        {t('sheet.here')}
       </button>
     {/if}
 
     {#if showMethods}
       {#if isEdit}
         <div class="point-sheet-secondary point-sheet-secondary--three">
-          <button type="button" onclick={onmap}>Use online map</button>
-          <button type="button" disabled={!hasFix} onclick={onhere}>I'm here</button>
-          <button type="button" onclick={onmanual}>Enter coordinates</button>
+          <button type="button" onclick={onmap}>{t('sheet.onlineMap')}</button>
+          <button type="button" disabled={!hasFix} onclick={onhere}>{t('sheet.here')}</button>
+          <button type="button" onclick={onmanual}>{t('sheet.manual')}</button>
         </div>
       {:else}
         <div class="point-sheet-secondary">
-          <button type="button" onclick={onmap}>Use online map</button>
-          <button type="button" onclick={onmanual}>Enter coordinates</button>
+          <button type="button" onclick={onmap}>{t('sheet.onlineMap')}</button>
+          <button type="button" onclick={onmanual}>{t('sheet.manual')}</button>
         </div>
       {/if}
     {/if}
@@ -145,7 +146,7 @@
     {#if isEdit}
       <button type="button" class="point-sheet-delete" onclick={ondelete}>
         <Icon name="trash" size={14} />
-        Delete point
+        {t('sheet.delete')}
       </button>
     {/if}
   </div>

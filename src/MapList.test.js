@@ -4,6 +4,7 @@ import { zipSync } from 'fflate';
 import { flushPromises, FakeImage } from '../tests/setup.js';
 import { buildMapArchive } from './lib/mapArchive.js';
 import MapList from './MapList.svelte';
+import { LOCALE_KEY, setLocale } from './lib/i18n.svelte.js';
 
 const OriginalImage = globalThis.Image;
 
@@ -952,5 +953,33 @@ describe('MapList feedback', () => {
     renderList();
     await screen.findByText('Downtown');
     expect(window.localStorage.getItem('barbuz_feedback_attachment')).toBe(null);
+  });
+});
+
+describe('language', () => {
+  afterEach(() => {
+    setLocale('en');
+    localStorage.removeItem(LOCALE_KEY);
+  });
+
+  it('renders in the chosen language and switches live', async () => {
+    renderList();
+    await screen.findByText('Downtown');
+
+    await fireEvent.change(screen.getByLabelText(/language/i), { target: { value: 'de' } });
+
+    await screen.findByText('Karten hier');
+    expect(screen.getByText('Andere Karten')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Karte hinzufügen/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /So funktioniert es/ })).toBeTruthy();
+    expect(document.documentElement.lang).toBe('de');
+    expect(localStorage.getItem(LOCALE_KEY)).toBe('de');
+  });
+
+  it('starts in the language chosen on a previous visit', async () => {
+    setLocale('de');
+    renderList();
+    await screen.findByText('Unvollständig');
+    expect(screen.getByText('Karten hier')).toBeTruthy();
   });
 });

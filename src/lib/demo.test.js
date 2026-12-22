@@ -85,6 +85,13 @@ describe('isOnDemoRing', () => {
 });
 
 describe('demoMapSvg', () => {
+  it('takes its printed text from the caller', () => {
+    const svg = demoMapSvg({ title: 'DEMO-KARTE', subtitle: 'eine Zeichnung' });
+    expect(svg).toContain('DEMO-KARTE');
+    expect(svg).toContain('eine Zeichnung');
+    expect(svg).not.toContain('DEMO MAP');
+  });
+
   it('is a self-contained 1200-unit drawing with a truthful 20 m scale bar', () => {
     const svg = demoMapSvg();
     expect(svg).toContain('width="1200"');

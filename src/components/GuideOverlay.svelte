@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import Icon from '../lib/Icon.svelte';
   import { FEEDBACK_NOTE_URL } from '../lib/feedback.js';
+  import { t } from '../lib/i18n.svelte.js';
 
   let { onclose, showTutorial = false } = $props();
   let dialogEl = $state(null);
@@ -33,8 +34,8 @@
     bind:this={dialogEl}
   >
     <header class="guide-header">
-      <h2 id="guide-title">Getting the best from BYOM</h2>
-      <button class="guide-close" onclick={onclose} aria-label="Close guide">
+      <h2 id="guide-title">{t('guide.title')}</h2>
+      <button class="guide-close" onclick={onclose} aria-label={t('guide.closeAria')}>
         <Icon name="x" size={20} />
       </button>
     </header>
@@ -42,120 +43,67 @@
     <div class="guide-body">
       {#if showTutorial}
         <div class="guide-tutorial">
-          <p class="guide-tutorial-title">New to BYOM?</p>
-          <p>
-            For the basics, try the <a href="#demo">short tutorial</a>. It takes less
-            than a minute.
-          </p>
+          <p class="guide-tutorial-title">{t('guide.tutorial.title')}</p>
+          <p>{@html t('guide.tutorial.body')}</p>
         </div>
       {/if}
 
-      <p class="guide-lead">
-        BYOM ties a picture to the real world with reference points: places you mark on
-        the picture and give real coordinates. Two points are enough to start. More
-        points let BYOM follow a stretched or bent map more closely. Here is what each
-        point adds, and how to place them well.
-      </p>
+      <p class="guide-lead">{t('guide.lead')}</p>
 
       <section>
-        <h3>Points mode and view mode</h3>
-        <p>
-          The flag button in the top-left switches modes. In points mode a tap adds a
-          reference point or edits one you tap. In view mode the map is only panned and
-          zoomed, so a tap cannot change it. A calibrated map opens in view mode; switch
-          to points mode when you want to adjust it.
-        </p>
+        <h3>{t('guide.modes.title')}</h3>
+        <p>{t('guide.modes.body')}</p>
       </section>
 
       <section>
-        <h3>Two points: place, scale and rotate</h3>
-        <p>
-          Two reference points fit a similarity. BYOM uses them to position, scale and
-          rotate the picture. This is the demo's fit, and it is enough for a flat map.
-        </p>
+        <h3>{t('guide.two.title')}</h3>
+        <p>{t('guide.two.body')}</p>
       </section>
 
       <section>
-        <h3>Three points: allow a stretch</h3>
-        <p>
-          A third point lets BYOM stretch the picture independently in two directions
-          (an affine fit). Use it when a scan or a photo is slightly stretched, for
-          example a map photographed at an angle or printed at a different aspect ratio.
-        </p>
+        <h3>{t('guide.three.title')}</h3>
+        <p>{t('guide.three.body')}</p>
       </section>
 
       <section>
-        <h3>Four or more: follow the paper</h3>
-        <p>
-          With four or more points BYOM bends the picture locally to follow the paper
-          (a moving least-squares warp). Use more points when the map is folded, curved
-          or distorted, or when you want the best accuracy near a particular place. Four
-          to six well-spread points are usually enough. More points add local accuracy,
-          but each one is another coordinate to get right.
-        </p>
+        <h3>{t('guide.four.title')}</h3>
+        <p>{t('guide.four.body')}</p>
       </section>
 
       <section>
-        <h3>Place points well</h3>
+        <h3>{t('guide.place.title')}</h3>
         <ul>
-          <li>Spread them across the map, not in one corner.</li>
-          <li>Keep them off a single line. A point that sits off the line makes the fit stable.</li>
-          <li>
-            Pick features you can identify exactly: a trail junction, a building corner,
-            a bridge, a marked summit.
-          </li>
-          <li>
-            Stand on the feature when you take its GPS coordinate, or type a coordinate
-            from a reliable source.
-          </li>
-          <li>
-            A point with poor GPS accuracy will pull the map. Wait for a good fix or move
-            to open sky.
-          </li>
-          <li>Put points near where you will walk, so the fit is best there.</li>
+          <li>{t('guide.place.spread')}</li>
+          <li>{t('guide.place.offLine')}</li>
+          <li>{t('guide.place.features')}</li>
+          <li>{t('guide.place.gps')}</li>
+          <li>{t('guide.place.badFix')}</li>
+          <li>{t('guide.place.nearby')}</li>
         </ul>
       </section>
 
       <section>
-        <h3>Grounding a point on the online map</h3>
-        <p>
-          When you add or edit a point on a real map, <strong>Use online map</strong> shows
-          the photo and OpenStreetMap side by side. Tap the feature on the photo, then the
-          same feature on the map, and <strong>Save point</strong> records both. You can
-          try the flow on the demo drawing, but it is not a real place, so it is most
-          useful on a real map. The online map needs a connection for its tiles; the rest
-          of the app works offline.
-        </p>
+        <h3>{t('guide.grounding.title')}</h3>
+        <p>{@html t('guide.grounding.body')}</p>
       </section>
 
       <section>
-        <h3>If the position looks off</h3>
-        <p>
-          Tap a reference point to edit it. Add another point if the map is large or
-          distorted. BYOM warns you when the points are nearly in a straight line or when
-          the map folds; both usually mean a point is misplaced or the layout needs one
-          more point off the line.
-        </p>
+        <h3>{t('guide.off.title')}</h3>
+        <p>{t('guide.off.body')}</p>
       </section>
 
       <section class="guide-note">
-        <h3>Your data stays on your device</h3>
-        <p>
-          Maps and reference points are stored in your browser. Nothing is uploaded.
-        </p>
+        <h3>{t('guide.privacy.title')}</h3>
+        <p>{t('guide.privacy.body')}</p>
       </section>
 
       <section class="guide-note">
-        <h3>Something to tell me?</h3>
-        <p>
-          The map's menu has <strong>Report a bug</strong> when the app misbehaves, and it
-          sends the debug numbers with it. For anything else — a missing feature, a step
-          that made no sense — <a href={FEEDBACK_NOTE_URL}>send feedback</a>.
-        </p>
+        <h3>{t('guide.feedback.title')}</h3>
+        <p>{@html t('guide.feedback.body', { feedbackUrl: FEEDBACK_NOTE_URL })}</p>
       </section>
 
       <div class="guide-actions">
-        <button class="guide-done" onclick={onclose}>Close</button>
+        <button class="guide-done" onclick={onclose}>{t('common.close')}</button>
       </div>
     </div>
   </div>

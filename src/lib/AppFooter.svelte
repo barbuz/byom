@@ -1,23 +1,24 @@
 <script>
   import BARBUZ_LOCKUP from './barbuz-lockup.svg?raw';
+  import { t } from './i18n.svelte.js';
 
   let { version = '', onReport = null } = $props();
 </script>
 
 <footer class="app-footer">
   <p class="app-footer__links">
-    <a class="app-footer__brand" href="https://barbuz.github.io" aria-label="made by barbuz">
-      <span>made by</span>
+    <a class="app-footer__brand" href="https://barbuz.github.io" aria-label={t('footer.madeByAria')}>
+      <span>{t('footer.madeBy')}</span>
       <span class="app-footer__lockup" aria-hidden="true">{@html BARBUZ_LOCKUP}</span>
     </a>
     <span class="app-footer__dot" aria-hidden="true">·</span>
-    <a href="https://github.com/barbuz/byom">source <span aria-hidden="true">↗</span></a>
+    <a href="https://github.com/barbuz/byom">{t('footer.source')} <span aria-hidden="true">↗</span></a>
     <span class="app-footer__dot" aria-hidden="true">·</span>
-    <a href="https://donate.stripe.com/9B6eVd1madcF8Dt8yp1gs00">leave a tip <span aria-hidden="true">↗</span></a>
+    <a href="https://donate.stripe.com/9B6eVd1madcF8Dt8yp1gs00">{t('footer.tip')} <span aria-hidden="true">↗</span></a>
     {#if onReport}
       <span class="app-footer__dot" aria-hidden="true">·</span>
       <button type="button" class="app-footer__report" onclick={onReport}>
-        report a bug <span aria-hidden="true">↗</span>
+        {t('footer.report')} <span aria-hidden="true">↗</span>
       </button>
     {/if}
   </p>

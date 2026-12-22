@@ -6,11 +6,6 @@
 // the user anything; the import prompt and the rename action let them override
 // the result.
 
-const MONTHS = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-];
-
 const MAX_LENGTH = 80;
 
 const PAGE_SUFFIX = /\s*\(page\s+\d+\s*\/\s*\d+\)\s*$/i;
@@ -26,17 +21,34 @@ const SCAN_NUMBER = /^scan[\s_-]*0*(\d+)$/i;
 const GENERIC_ONLY = /^(?:untitled|file|image|img|photo|picture|pic|download|new)[\s\d]*$/i;
 const KIND_ONLY = /^(?:screenshot|screen shot|document)[\s\d]*$/i;
 
+const DEFAULTS = {
+  untitled: 'Untitled map',
+  formatDate: defaultFormatDate,
+  withDate: (dateText) => `Map · ${dateText}`,
+};
+
 /**
  * Derive a readable map name from an imported file's name.
  *
+ * The wording and the date format are injected, so this module stays pure:
+ * `MapList` passes the UI language's strings and `Intl` formatter, and the
+ * defaults keep the historical English output for every other caller.
+ *
  * @param {string} input - the picked filename (a path is tolerated)
- * @param {{ fallbackDate?: number|string|Date|null }} [options] - used only
- *   when the name carries no usable information; pass `file.lastModified` so
- *   the fallback is at least as distinguishing as the file's own date.
+ * @param {{
+ *   fallbackDate?: number|string|Date|null,
+ *   untitled?: string,
+ *   formatDate?: (parts: {year: number, month: number, day: number}) => string,
+ *   withDate?: (dateText: string) => string,
+ * }} [options] - `fallbackDate` is used only when the name carries no usable
+ *   information; pass `file.lastModified` so the fallback is at least as
+ *   distinguishing as the file's own date.
  * @returns {string} a non-empty name
  */
-export function deriveMapName(input, { fallbackDate = null } = {}) {
-  const fallback = fallbackName(fallbackDate);
+export function deriveMapName(input, options = {}) {
+  const labels = { ...DEFAULTS, ...options };
+  const { fallbackDate = null } = options;
+  const fallback = fallbackName(fallbackDate, labels);
   if (typeof input !== 'string') return fallback;
 
   // Take the page suffix off before looking for a directory: the suffix itself
@@ -70,7 +82,8 @@ export function deriveMapName(input, { fallbackDate = null } = {}) {
 
   let label;
   if (date) {
-    label = isJunk(remainder) ? formatDate(date) : `${remainder} · ${formatDate(date)}`;
+    const dateText = labels.formatDate(date);
+    label = isJunk(remainder) ? dateText : `${remainder} · ${dateText}`;
   } else if (isJunk(remainder) || KIND_ONLY.test(remainder)) {
     label = '';
   } else {
@@ -119,13 +132,18 @@ function readDate(year, month, day) {
   return { year: y, month: m, day: d };
 }
 
-function formatDate({ year, month, day }) {
-  return `${day} ${MONTHS[month - 1]} ${year}`;
+function defaultFormatDate({ year, month, day }) {
+  const date = new Date(year, month - 1, day);
+  return new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }).format(date);
 }
 
-function fallbackName(fallbackDate) {
+function fallbackName(fallbackDate, labels) {
   const date = readFallbackDate(fallbackDate);
-  return date ? `Map · ${formatDate(date)}` : 'Untitled map';
+  return date ? labels.withDate(labels.formatDate(date)) : labels.untitled;
 }
 
 function readFallbackDate(value) {

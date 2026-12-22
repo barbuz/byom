@@ -218,12 +218,29 @@ describe('mapMatch sorting helpers', () => {
     expect(noFix[0]).toBe(b);
   });
 
+  it('orders names with the collator it is given', () => {
+    const a = { name: 'A', sizeMeters: 1, lastModified: 1 };
+    const b = { name: 'B', sizeMeters: 2, lastModified: 2 };
+    const section = [a, b];
+    sortSummaries(section, 'name', { collator: { compare: (x, y) => y.localeCompare(x) } });
+    expect(section).toEqual([b, a]);
+  });
+
   it('leaves a section unchanged for an unknown sort key', () => {
     const a = { name: 'A', sizeMeters: 1, lastModified: 1, boundsGeo: null };
     const b = { name: 'B', sizeMeters: 2, lastModified: 2, boundsGeo: null };
     const section = [a, b];
     sortSummaries(section, 'nonsense');
     expect(section).toEqual([a, b]);
+  });
+});
+
+describe('SORT_OPTIONS', () => {
+  it('names every key through the catalogue instead of literal text', () => {
+    for (const option of SORT_OPTIONS) {
+      expect(option.labelKey).toBe(`list.sort.${option.value === 'lastModified' ? 'modified' : option.value}`);
+      expect(option.label).toBeUndefined();
+    }
   });
 });
 

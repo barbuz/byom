@@ -10,6 +10,13 @@
   import { clearPointsMode } from './lib/mapMode.js';
   import { isStandalone } from './lib/install.js';
   import { formatLibraryLog, writeFeedbackAttachment } from './lib/feedback.js';
+  import {
+    formatDate,
+    formatDateParts,
+    formatDistance as formatDistanceText,
+    intlLocale,
+    t,
+  } from './lib/i18n.svelte.js';
   import InstallPrompt from './components/InstallPrompt.svelte';
   import PdfPagePicker from './components/PdfPagePicker.svelte';
   import MapNameDialog from './components/MapNameDialog.svelte';
@@ -29,14 +36,11 @@
   import AppFooter from './lib/AppFooter.svelte';
   import Icon from './lib/Icon.svelte';
   import ThemeToggle from './lib/ThemeToggle.svelte';
+  import LocaleToggle from './lib/LocaleToggle.svelte';
   import './styles/MapList.css';
 
   // A fix this close to the last classified one is not worth a recompute.
   const MOVEMENT_THRESHOLD_M = 5;
-
-  // Distance is shown as "from map centre" so it is never confused with the
-  // badge on a map that actually contains the user.
-  const DISTANCE_FROM_CENTRE = 'from map centre';
 
   // Storage failures are user-actionable (free space, private browsing), so
   // distinguish them from a generic import failure.
@@ -102,9 +106,9 @@
       if (files.length > 0) {
         await importFiles(files);
       } else if (status === 'empty') {
-        alert('No map file was shared. Share a .byom file, an image, or a PDF.');
+        alert(t('list.error.shareEmpty'));
       } else if (status === 'error' || status === '1') {
-        alert('Could not read the shared file.');
+        alert(t('list.error.shareRead'));
       }
     } finally {
       if (status) clearShareTargetParam();
@@ -172,7 +176,12 @@
 
   function sortSection(list, { key, direction }, position) {
     const copy = [...list];
-    sortSummaries(copy, key, { hasFix: Boolean(position), userPosition: position, direction });
+    sortSummaries(copy, key, {
+      hasFix: Boolean(position),
+      userPosition: position,
+      direction,
+      collator: new Intl.Collator(intlLocale()),
+    });
     return copy;
   }
 
@@ -207,10 +216,7 @@
   function formatDistance(summary) {
     const meters = distanceMeters(summary);
     if (meters === null) return '';
-    const distance = meters < 1000
-      ? `${Math.round(meters)} m`
-      : `${(meters / 1000).toFixed(1)} km`;
-    return `${distance} ${DISTANCE_FROM_CENTRE}`;
+    return t('list.distance.fromCentre', { distance: formatDistanceText(meters) });
   }
 
   async function loadMaps() {
@@ -231,9 +237,9 @@
     } catch (error) {
       console.error('Error loading maps:', error);
       if (isStorageUnavailableError(error)) {
-        alert('Local storage is unavailable. Private browsing or blocked site data may prevent maps from loading.');
+        alert(t('list.error.storageUnavailable'));
       } else {
-        alert('Failed to load maps');
+        alert(t('list.error.load'));
       }
     } finally {
       loading = false;
@@ -316,12 +322,17 @@
       // Offer the derived name rather than forcing the raw filename on the
       // user. Import is the only action: confirming without editing keeps the
       // derived name, and a multi-file import costs one confirmation per file.
-      const suggested = deriveMapName(source.name, { fallbackDate: file.lastModified });
+      const suggested = deriveMapName(source.name, {
+        fallbackDate: file.lastModified,
+        untitled: t('map.untitled'),
+        formatDate: formatDateParts,
+        withDate: (dateText) => t('map.withDate', { date: dateText }),
+      });
       const chosen = await askForName({
-        title: 'Name this map',
-        subtitle: `Imported from ${file.name}`,
+        title: t('list.import.title'),
+        subtitle: t('list.import.subtitle', { name: file.name }),
         initialName: suggested,
-        confirmLabel: 'Import',
+        confirmLabel: t('common.import'),
         cancelLabel: null,
       });
 
@@ -338,15 +349,13 @@
       // A file that is not a BYOM archive at all (e.g. an ordinary `.zip`) gets
       // a specific message; a genuine bug in the import path stays generic.
       if (error instanceof NotByomError) {
-        alert(`${file.name} is not a BYOM map file. Choose a map image, a PDF, or a .byom file.`);
+        alert(t('list.error.notByom', { name: file.name }));
       } else if (error instanceof PdfReaderUnavailableError) {
-        alert(
-          "BYOM couldn't load the PDF reader. It is downloaded once and then cached, so it needs a connection the first time. Reconnect and try again, or add a screenshot of the page instead.",
-        );
+        alert(t('list.error.pdfUnavailable'));
       } else if (isQuotaExceededError(error)) {
-        alert('Not enough storage to add this map. Delete a map you no longer need and try again.');
+        alert(t('list.error.quota'));
       } else {
-        alert(`Failed to process ${file.name}`);
+        alert(t('list.error.process', { name: file.name }));
       }
     }
   }
@@ -478,10 +487,10 @@
   async function handleRenameMap(map, event) {
     event.stopPropagation();
     const name = await askForName({
-      title: 'Rename map',
+      title: t('list.card.rename'),
       initialName: map.name,
-      confirmLabel: 'Save',
-      cancelLabel: 'Cancel',
+      confirmLabel: t('common.save'),
+      cancelLabel: t('common.cancel'),
     });
     if (!name || name === map.name) return;
 
@@ -490,13 +499,13 @@
       await loadMaps();
     } catch (error) {
       console.error('Error renaming map:', error);
-      alert('Failed to rename map');
+      alert(t('list.error.rename'));
     }
   }
 
   async function handleDeleteMap(mapId, event) {
     event.stopPropagation();
-    if (!confirm('Delete this map and all its reference points?')) return;
+    if (!confirm(t('list.delete.confirm'))) return;
 
     try {
       await deleteMap(mapId);
@@ -504,7 +513,7 @@
       await loadMaps();
     } catch (error) {
       console.error('Error deleting map:', error);
-      alert('Failed to delete map');
+      alert(t('list.error.delete'));
     }
   }
 
@@ -537,12 +546,12 @@
     </div>
 
     <div class="topbar-actions">
-      <div class="theme-slot"><ThemeToggle /></div>
+      <div class="settings-slot"><LocaleToggle /><ThemeToggle /></div>
       <button class="upload-btn" onclick={openFilePicker}>
         <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
           <path d="M12 5v14M5 12h14" />
         </svg>
-        Add a map
+        {t('list.add')}
       </button>
     </div>
 
@@ -581,16 +590,16 @@
   {/if}
 
   {#if loading}
-    <div class="loading">Loading maps...</div>
+    <div class="loading">{t('list.loading')}</div>
   {:else if summaries.length === 0}
     <div class="empty-state">
       <AppMark size={64} />
-      <p class="empty-title">No maps yet</p>
+      <p class="empty-title">{t('list.empty.title')}</p>
       <button class="empty-hint" onclick={openFilePicker}>
-        Add a photo of a map, or a PDF, to begin.
+        {t('list.empty.hint')}
       </button>
       <button class="empty-demo" onclick={() => (window.location.hash = '#demo')}>
-        See how it works
+        {t('list.empty.demo')}
       </button>
     </div>
   {:else}
@@ -598,17 +607,17 @@
       <div class="section-header">
         <div class="section-title">
           <Icon name="map-pin" size={18} className="section-icon" />
-          <h2>Maps here</h2>
+          <h2>{t('list.section.here')}</h2>
           {#if nearMaps.length > 0}<span class="count">{nearMaps.length}</span>{/if}
         </div>
         {#if nearMaps.length > 0}
-          {@render sortControl('near', 'Maps here')}
+          {@render sortControl('near', t('list.section.here'))}
         {/if}
       </div>
       {#if !userPosition}
-        <p class="section-message">Waiting for your location...</p>
+        <p class="section-message">{t('list.waiting')}</p>
       {:else if nearMaps.length === 0}
-        <p class="section-message">No maps contain your current location.</p>
+        <p class="section-message">{t('list.noneHere')}</p>
       {:else}
         <div class="maps-grid">
           {#each nearMaps as map (map.id)}
@@ -623,10 +632,10 @@
         <div class="section-header">
           <div class="section-title">
             <Icon name="alert" size={18} className="section-icon" />
-            <h2>Incomplete</h2>
+            <h2>{t('list.section.incomplete')}</h2>
             <span class="count">{incompleteMaps.length}</span>
           </div>
-          {@render sortControl('incomplete', 'Incomplete maps')}
+          {@render sortControl('incomplete', t('list.section.incompleteAria'))}
         </div>
         <div class="maps-grid">
           {#each incompleteMaps as map (map.id)}
@@ -641,10 +650,10 @@
         <div class="section-header">
           <div class="section-title">
             <Icon name="map" size={18} className="section-icon" />
-            <h2>Other maps</h2>
+            <h2>{t('list.section.other')}</h2>
             <span class="count">{otherMaps.length}</span>
           </div>
-          {@render sortControl('other', 'Other maps')}
+          {@render sortControl('other', t('list.section.other'))}
         </div>
         <div class="maps-grid">
           {#each otherMaps as map (map.id)}
@@ -659,7 +668,7 @@
 
   <AppFooter version={APP_VERSION} onReport={reportBug} />
 
-  <button class="help-btn" onclick={() => (helpOpen = true)} aria-label="How it works">?</button>
+  <button class="help-btn" onclick={() => (helpOpen = true)} aria-label={t('list.help.aria')}>?</button>
 </div>
 
 {#if helpOpen}
@@ -668,16 +677,16 @@
 
 {#snippet sortControl(section, label)}
   <div class="sort-control">
-    <label for={`sort-${section}`}>Sort</label>
+    <label for={`sort-${section}`}>{t('list.sort.label')}</label>
     <select
       id={`sort-${section}`}
       value={sortState[section].key}
       onchange={(e) => changeSort(section, e.currentTarget.value)}
-      aria-label={`Sort ${label}`}
+      aria-label={t('list.sort.aria', { section: label })}
     >
       {#each SORT_OPTIONS as option (option.value)}
         <option value={option.value} disabled={!sortKeysFor[section].has(option.value)}>
-          {option.label}
+          {t(option.labelKey)}
         </option>
       {/each}
     </select>
@@ -685,8 +694,8 @@
       type="button"
       class="direction-btn"
       onclick={() => toggleDirection(section)}
-      aria-label={`Sort direction for ${label}`}
-      title={sortState[section].direction === 'asc' ? 'Ascending' : 'Descending'}
+      aria-label={t('list.sort.directionAria', { section: label })}
+      title={sortState[section].direction === 'asc' ? t('list.sort.ascending') : t('list.sort.descending')}
     >
       {sortState[section].direction === 'asc' ? '↑' : '↓'}
     </button>
@@ -698,7 +707,7 @@
     class="map-card"
     role="button"
     tabindex="0"
-    aria-label={`Open map ${map.name}`}
+    aria-label={t('list.card.openAria', { name: map.name })}
     onclick={() => openMap(map.id)}
     onkeydown={(e) => {
       // The card's own key handling must not hijack Enter on its child
@@ -719,14 +728,14 @@
         <button
           class="name-edit-btn"
           onclick={(e) => handleRenameMap(map, e)}
-          aria-label={`Rename ${map.name}`}
-          title="Rename map"
+          aria-label={t('list.card.renameAria', { name: map.name })}
+          title={t('list.card.rename')}
         >
           <Icon name="pencil" size={13} />
         </button>
       </div>
       <div class="map-date">
-        {new Date(map.timestamp).toLocaleDateString()}
+        {formatDate(new Date(map.timestamp))}
       </div>
       {#if badge}
         <div class="map-badge">{badge}</div>
@@ -735,7 +744,7 @@
     <button
       class="card-action delete-btn"
       onclick={(e) => { e.stopPropagation(); handleDeleteMap(map.id, e); }}
-      aria-label="Delete map"
+      aria-label={t('list.card.deleteAria')}
     >
       ×
     </button>

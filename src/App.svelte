@@ -1,6 +1,7 @@
 <script>
   import { onMount } from 'svelte';
   import { initDB, backfillImageDimensions } from './lib/db.js';
+  import { initLocale } from './lib/i18n.svelte.js';
   import MapList from './MapList.svelte';
   import MapViewer from './MapViewer.svelte';
 
@@ -8,6 +9,8 @@
   let currentMapId = $state(null);
 
   onMount(() => {
+    initLocale();
+
     // Initialize the database, then backfill image dimensions on any map that
     // lacks them, before any map is opened. MapList reports an unavailable
     // database to the user; this catch only keeps the failure from becoming an

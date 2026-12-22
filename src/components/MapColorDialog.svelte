@@ -6,6 +6,7 @@
     normalizeOverlayColor,
     spectrumOverlayColor,
   } from '../lib/overlayColor.js';
+  import { t } from '../lib/i18n.svelte.js';
   import '../styles/MapColorDialog.css';
 
   // One spectrum keeps the picker small enough to sit over the map. Its
@@ -54,14 +55,14 @@
   class="color-sheet-backdrop"
   role="dialog"
   aria-modal="true"
-  aria-label="Map color"
+  aria-label={t('color.aria')}
   tabindex="-1"
   onclick={(e) => { if (e.target === e.currentTarget) oncancel(); }}
   onkeydown={(e) => { if (e.key === 'Escape') oncancel(); }}
 >
   <div class="color-sheet">
     <label class="color-spectrum-row">
-      <span>Color</span>
+      <span>{t('color.label')}</span>
       <input
         bind:this={slider}
         class="color-spectrum"
@@ -76,8 +77,8 @@
     </label>
 
     <div class="color-sheet-actions">
-      <button type="button" onclick={oncancel}>Cancel</button>
-      <button type="button" class="primary" onclick={() => onconfirm(color)}>Save</button>
+      <button type="button" onclick={oncancel}>{t('common.cancel')}</button>
+      <button type="button" class="primary" onclick={() => onconfirm(color)}>{t('common.save')}</button>
     </div>
   </div>
 </div>
