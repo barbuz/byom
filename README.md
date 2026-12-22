@@ -152,7 +152,7 @@ To add a language:
 2. Add one entry to `LOCALES` in `src/lib/i18n.svelte.js` (`code`, native `name`, `catalog`, `intlLocale`, `dir`).
 3. Add the code to the `supported` list in the `index.html` pre-paint script, which sets `<html lang>` before first paint.
 
-`npm test` fails if the two catalogues drift apart (a missing key, an extra key, or a mismatched placeholder), or if a component calls `t()` with a key that does not exist. Strings that come from pure modules go through `errorText()` (fitter and coordinate-parser messages) or are injected as labels (`deriveMapName`, `demoMapSvg`, `sortSummaries`' collator), so those modules stay free of UI language.
+`npm test` fails if the catalogues drift apart (a missing key, an extra key, or a mismatched placeholder), if a component calls `t()` with a key that does not exist, or if prose is left untranslated in a component's markup or in an `aria-label`/`title`/`placeholder`/`alt` attribute — so the catalogues stay the only source of visible text. Strings that come from pure modules go through `errorText()` (fitter and coordinate-parser messages) or are injected as labels (`deriveMapName`, `demoMapSvg`, `sortSummaries`' collator), so those modules stay free of UI language.
 
 Not translated, deliberately: the PWA manifest's name and description, the feedback log (a diagnostic that should read the same for whoever receives it), `.byom` import warnings, and the graticule labels and coordinate readouts (Latin digits and `.` decimal marks, so a coordinate can be typed back in). The coordinate parser accepts `N/S/E/W` in every language, so the German and Italian error text asks for `E/W` — not `O/W`, which is what Italian would otherwise use for west.
 

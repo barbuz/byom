@@ -120,6 +120,61 @@ describe('source usage', () => {
     expect(missing).toEqual([]);
   });
 
+  // The check above only proves that the keys a component asks for exist. A new
+  // `<p>Some copy</p>` is valid code that no key scan can see, so this sweep is
+  // what makes the catalogue the single source of every visible string. It is
+  // also the checklist a long-lived i18n branch needs after a rebase: anything
+  // added to main as a literal shows up here.
+  // `.svelte.js` runes modules have no markup; their strings are caught by the
+  // key scan above and by the tests of the modules that hold them.
+  const components = files.filter((file) => file.endsWith('.svelte'));
+  const NON_TEXT = new Set([
+    'byom', // the wordmark in the landing-page header
+    'bring your own map', // its tagline
+    'σ (GPS)', // a symbol, not prose, in the debug table
+  ]);
+  const TEXT_ATTRIBUTE = /(?:title|aria-label|placeholder|alt)\s*=\s*"([^"]*)"/g;
+  const WORD = /[A-Za-z]{2,}/;
+
+  function withoutExpressions(source) {
+    let previous;
+    do {
+      previous = source;
+      source = source.replace(/\{[^{}]*\}/g, ' ');
+    } while (source !== previous);
+    return source;
+  }
+
+  function markupOnly(file) {
+    return withoutExpressions(
+      readFileSync(file, 'utf8')
+        .replace(/<script[\s\S]*?<\/script>/g, '')
+        .replace(/<style[\s\S]*?<\/style>/g, '')
+        .replace(/<!--[\s\S]*?-->/g, '')
+        .replace(/&[a-zA-Z#0-9]+;/g, ' '),
+    );
+  }
+
+  it('has no untranslated text in the markup', () => {
+    const untranslated = [];
+    for (const file of components) {
+      const source = markupOnly(file);
+      for (const match of source.matchAll(TEXT_ATTRIBUTE)) {
+        const value = match[1].trim();
+        if (WORD.test(value) && !NON_TEXT.has(value)) {
+          untranslated.push(`${file}: attribute "${value}"`);
+        }
+      }
+      for (const match of source.matchAll(/>([^<>]+)</g)) {
+        const value = match[1].replace(/\s+/g, ' ').trim();
+        if (value && WORD.test(value) && !NON_TEXT.has(value)) {
+          untranslated.push(`${file}: text "${value}"`);
+        }
+      }
+    }
+    expect(untranslated).toEqual([]);
+  });
+
   it('has a key for every dynamically built key family', () => {
     // These are looked up with a template literal, so the scan above skips them.
     for (const key of [
