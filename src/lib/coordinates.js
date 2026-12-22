@@ -14,8 +14,28 @@
  * matches what the user meant.
  */
 
-const GENERIC_ERROR = 'Could not read those coordinates. Try 44.5N 32.25W or 44.5, -32.25.';
-const AMBIGUOUS_ERROR = 'Coordinates are ambiguous. Add a comma or N/S/E/W to separate latitude and longitude.';
+/**
+ * Failure messages. They are exported so the UI can translate one by matching
+ * its exact text: the parser stays pure and never reads the UI language.
+ */
+export const COORDINATE_ERRORS = {
+  GENERIC: 'Could not read those coordinates. Try 44.5N 32.25W or 44.5, -32.25.',
+  AMBIGUOUS:
+    'Coordinates are ambiguous. Add a comma or N/S/E/W to separate latitude and longitude.',
+  MISSING: 'Missing coordinate.',
+  ONE_HEMISPHERE: 'Use one hemisphere per coordinate.',
+  TOO_MANY_PARTS: 'Too many parts in one coordinate.',
+  MINUTES_SECONDS: 'Minutes and seconds must be less than 60.',
+  SIGN_OR_HEMISPHERE: 'Use either a sign or N/S/E/W, not both.',
+  ONE_OF_EACH: 'Use one latitude (N/S) and one longitude (E/W).',
+  LATITUDE_RANGE: 'Latitude must be between -90 and 90.',
+  LONGITUDE_RANGE: 'Longitude must be between -180 and 180.',
+  EMPTY: 'Enter coordinates, e.g. 44.5N 32.25W.',
+  INCOMPLETE: 'Enter both latitude and longitude, e.g. 44.5N 32.25W.',
+};
+
+const GENERIC_ERROR = COORDINATE_ERRORS.GENERIC;
+const AMBIGUOUS_ERROR = COORDINATE_ERRORS.AMBIGUOUS;
 
 const DEFAULT_COORDINATE_EXAMPLES = {
   placeholder: '44.50417N 32.25833W',
@@ -146,7 +166,7 @@ function trimSeparators(tokens) {
 
 function parseComponent(rawTokens) {
   const tokens = trimSeparators(rawTokens.slice());
-  if (tokens.length === 0) return { ok: false, error: 'Missing coordinate.' };
+  if (tokens.length === 0) return { ok: false, error: COORDINATE_ERRORS.MISSING };
 
   let hemisphere = null;
   if (tokens[0].type === 'hemi') {
@@ -154,12 +174,12 @@ function parseComponent(rawTokens) {
     tokens.shift();
   }
   if (tokens.at(-1)?.type === 'hemi') {
-    if (hemisphere) return { ok: false, error: 'Use one hemisphere per coordinate.' };
+    if (hemisphere) return { ok: false, error: COORDINATE_ERRORS.ONE_HEMISPHERE };
     hemisphere = tokens.at(-1).value;
     tokens.pop();
   }
 
-  if (tokens.length === 0) return { ok: false, error: 'Missing coordinate.' };
+  if (tokens.length === 0) return { ok: false, error: COORDINATE_ERRORS.MISSING };
   if (tokens.some((token) => token.type === 'hemi' || token.type === 'separator')) {
     return { ok: false, error: GENERIC_ERROR };
   }
@@ -186,7 +206,7 @@ function parseComponent(rawTokens) {
     else if (next?.type === 'second') unit = 2;
     else unit = nextUnit;
 
-    if (unit > 2) return { ok: false, error: 'Too many parts in one coordinate.' };
+    if (unit > 2) return { ok: false, error: COORDINATE_ERRORS.TOO_MANY_PARTS };
     if (units[unit] !== null) return { ok: false, error: GENERIC_ERROR };
 
     units[unit] = token.value;
@@ -198,10 +218,10 @@ function parseComponent(rawTokens) {
   const seconds = units[2] ?? 0;
 
   if (minutes < 0 || minutes >= 60 || seconds < 0 || seconds >= 60) {
-    return { ok: false, error: 'Minutes and seconds must be less than 60.' };
+    return { ok: false, error: COORDINATE_ERRORS.MINUTES_SECONDS };
   }
   if (hemisphere && (degrees < 0 || (firstNumber.signed && firstNumber.sign < 0))) {
-    return { ok: false, error: 'Use either a sign or N/S/E/W, not both.' };
+    return { ok: false, error: COORDINATE_ERRORS.SIGN_OR_HEMISPHERE };
   }
 
   const magnitude = Math.abs(degrees) + minutes / 60 + seconds / 3600;
@@ -229,7 +249,7 @@ function resolvePair(left, right) {
       : null;
 
   if (leftAxis && rightAxis && leftAxis === rightAxis) {
-    return { ok: false, error: 'Use one latitude (N/S) and one longitude (E/W).' };
+    return { ok: false, error: COORDINATE_ERRORS.ONE_OF_EACH };
   }
 
   let lat;
@@ -252,15 +272,15 @@ function resolvePair(left, right) {
   }
 
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) return { ok: false, error: GENERIC_ERROR };
-  if (lat < -90 || lat > 90) return { ok: false, error: 'Latitude must be between -90 and 90.' };
-  if (lon < -180 || lon > 180) return { ok: false, error: 'Longitude must be between -180 and 180.' };
+  if (lat < -90 || lat > 90) return { ok: false, error: COORDINATE_ERRORS.LATITUDE_RANGE };
+  if (lon < -180 || lon > 180) return { ok: false, error: COORDINATE_ERRORS.LONGITUDE_RANGE };
 
   return { ok: true, lat, lon };
 }
 
 function errorPriority(error) {
   if (!error) return 0;
-  if (error === GENERIC_ERROR || error === 'Missing coordinate.') return 1;
+  if (error === GENERIC_ERROR || error === COORDINATE_ERRORS.MISSING) return 1;
   return 2;
 }
 
@@ -387,10 +407,10 @@ export function parseCoordinatePair(input) {
 
   const tokens = trimSeparators(tokenized.tokens);
   if (tokens.length === 0) {
-    return { ok: false, error: 'Enter coordinates, e.g. 44.5N 32.25W.' };
+    return { ok: false, error: COORDINATE_ERRORS.EMPTY };
   }
   if (tokens.length === 1) {
-    return { ok: false, error: 'Enter both latitude and longitude, e.g. 44.5N 32.25W.' };
+    return { ok: false, error: COORDINATE_ERRORS.INCOMPLETE };
   }
 
   const candidates = candidateSplits(tokens);

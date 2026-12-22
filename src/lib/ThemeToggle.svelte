@@ -1,6 +1,7 @@
 <script>
   import { onDestroy, onMount } from 'svelte';
   import { theme } from './theme.js';
+  import { t } from './i18n.svelte.js';
 
   let current = $state('light');
   let unsub;
@@ -20,8 +21,8 @@
   onclick={() => theme.toggle()}
   role="switch"
   aria-checked={current === 'dark'}
-  aria-label={`Switch to ${other()} theme`}
-  title={`Switch to ${other()} theme`}
+  aria-label={t(`theme.switchTo.${other()}`)}
+  title={t(`theme.switchTo.${other()}`)}
 >
   <span class="thumb" aria-hidden="true"></span>
   <span class="option" class:on={current === 'light'}>

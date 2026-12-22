@@ -12,6 +12,7 @@
   import { writeFeedbackAttachment } from './lib/feedback.js';
   import { defaultPointsMode, readPointsMode, writePointsMode } from './lib/mapMode.js';
   import { formatCoordinateExamples, formatCoordinatePair, parseCoordinatePair } from './lib/coordinates.js';
+  import { errorText, formatAccuracy as formatAccuracyText, t } from './lib/i18n.svelte.js';
   import {
     DEMO_EXTENT_M,
     DEMO_RING_FRACTION,
@@ -231,7 +232,7 @@
     try {
       map = await getMap(parseInt(id));
       if (!map) {
-        alert('Map not found');
+        alert(t('viewer.error.mapNotFound'));
         goBack();
         return;
       }
@@ -255,14 +256,14 @@
 
     } catch (error) {
       console.error('Error loading map:', error);
-      alert('Failed to load map');
+      alert(t('viewer.error.loadMap'));
       goBack();
     }
   }
 
   async function loadDemoData() {
-    map = { id: 'demo', name: 'Demo map', overlayColor: DEFAULT_OVERLAY_COLOR };
-    imageUrl = createDemoMapUrl();
+    map = { id: 'demo', name: t('viewer.demoMapName'), overlayColor: DEFAULT_OVERLAY_COLOR };
+    imageUrl = createDemoMapUrl({ title: t('demo.drawing.title'), subtitle: t('demo.drawing.subtitle') });
     overlayColor = DEFAULT_OVERLAY_COLOR;
     // One known point is visible before the first fix. Its ground coordinate is
     // re-anchored to the user's real position when that fix arrives, and the
@@ -682,7 +683,7 @@
     if (isOnDemoRing(u, v)) {
       startDemoPoint();
     } else {
-      demoHint = 'Tap the ring on the map.';
+      demoHint = t('demo.place.hint');
       scheduleRender();
     }
   }
@@ -864,7 +865,7 @@
       downloadBlob(archive, file.name);
     } catch (error) {
       console.error('Error exporting map:', error);
-      alert('Failed to export map');
+      alert(t('viewer.error.export'));
     } finally {
       exporting = false;
     }
@@ -985,7 +986,7 @@
     } catch (error) {
       overlayColor = colorBeforeEdit;
       console.error('Error changing map color:', error);
-      alert('Failed to change map color');
+      alert(t('viewer.error.color'));
     }
 
     scheduleRender();
@@ -1003,7 +1004,7 @@
       map = await renameMap(map.id, name);
     } catch (error) {
       console.error('Error renaming map:', error);
-      alert('Failed to rename map');
+      alert(t('viewer.error.rename'));
     }
   }
 
@@ -1066,7 +1067,9 @@
   async function addPointAt(point, { lon, lat, accuracy }) {
     const candidate = [...referencePoints, { u: point.u, v: point.v, lon, lat }];
     const transformError = transformErrorFor(candidate);
-    if (transformError) throw new Error(`Cannot add this point: ${transformError}`);
+    if (transformError) {
+      throw new Error(t('viewer.point.cannotAdd', { error: errorText(transformError) }));
+    }
 
     if (demo) {
       if (!demoPlaced) {
@@ -1097,7 +1100,7 @@
       return { id };
     } catch (error) {
       console.error('Error saving reference point:', error);
-      throw new Error('Failed to save reference point.');
+      throw new Error(t('viewer.error.savePoint'));
     }
   }
 
@@ -1124,12 +1127,12 @@
         scheduleRender();
       } catch (error) {
         console.error('Error updating point:', error);
-        throw new Error('Failed to save reference point.');
+        throw new Error(t('viewer.error.savePoint'));
       }
     }
 
     showToast(message, {
-      actionLabel: 'Undo',
+      actionLabel: t('common.undo'),
       onAction: () => undoPointEdit(point.id, previous),
     });
   }
@@ -1153,7 +1156,7 @@
       scheduleRender();
     } catch (error) {
       console.error('Error undoing point edit:', error);
-      alert('Failed to undo');
+      alert(t('viewer.error.undo'));
     }
   }
 
@@ -1180,13 +1183,13 @@
         scheduleRender();
       } catch (error) {
         console.error('Error deleting point:', error);
-        alert('Failed to delete point');
+        alert(t('viewer.error.deletePoint'));
         return;
       }
     }
 
-    showToast(`Point ${index + 1} deleted`, {
-      actionLabel: 'Undo',
+    showToast(t('viewer.toast.deleted', { number: index + 1 }), {
+      actionLabel: t('common.undo'),
       onAction: () => restoreDeletedPoint(removed, index),
     });
   }
@@ -1212,7 +1215,7 @@
       scheduleRender();
     } catch (error) {
       console.error('Error restoring point:', error);
-      alert('Failed to undo');
+      alert(t('viewer.error.undo'));
     }
   }
 
@@ -1440,7 +1443,7 @@
   /** The map tap is the independent ground observation. */
   function pickGroundingGround({ lat, lon }) {
     if (!groundDraft) {
-      groundingStatus = 'Tap the point on the photo first.';
+      groundingStatus = t('grounding.tapPhotoFirst');
       return;
     }
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
@@ -1483,7 +1486,7 @@
       const candidate = draftCandidatePoints(referencePoints, point, draft);
       const transformError = transformErrorFor(candidate);
       if (transformError) {
-        groundingSaveError = `Cannot save this point: ${transformError}`;
+        groundingSaveError = t('viewer.point.cannotSave', { error: errorText(transformError) });
         return;
       }
     }
@@ -1503,7 +1506,7 @@
           groundDraft = null;
           groundingBatch = true;
           groundingSaving = false;
-          groundingStatus = `Point ${previousCount + 1} added. Tap the next point on the photo.`;
+          groundingStatus = t('viewer.toast.groundingAdded', { number: previousCount + 1 });
           scheduleRender();
           announceAddedPoint(id, previousCount, null);
           return;
@@ -1517,7 +1520,7 @@
       await commitPointEdit(
         point,
         { u: draft.u, v: draft.v, lon: draft.lon, lat: draft.lat, accuracy: null },
-        `Point ${point.index + 1} updated`,
+        t('viewer.toast.updated', { number: point.index + 1 }),
       );
       closeGrounding();
     } catch (error) {
@@ -1555,13 +1558,13 @@
     const candidate = pointsWithGroundPosition(point, { lon, lat, accuracy });
     const transformError = transformErrorFor(candidate);
     if (transformError) {
-      pointSheetError = `Cannot save this point: ${transformError}`;
+      pointSheetError = t('viewer.point.cannotSave', { error: errorText(transformError) });
       return;
     }
 
     pointSheetError = '';
     try {
-      await commitPointEdit(point, { lon, lat, accuracy }, `Point ${point.index + 1} updated`);
+      await commitPointEdit(point, { lon, lat, accuracy }, t('viewer.toast.updated', { number: point.index + 1 }));
       closePointSheet();
     } catch (error) {
       pointSheetError = error.message;
@@ -1574,20 +1577,22 @@
 
     const pointNumber = previousCount + 1;
     const accuracyText = Number.isFinite(accuracy) && accuracy > 0
-      ? `±${Math.round(accuracy)} m`
+      ? formatAccuracyText(accuracy)
       : null;
     let message;
     if (previousCount === 0) {
-      message = 'Point 1 added — add one more to calibrate.';
+      message = t('viewer.toast.addedFirst');
     } else if (previousCount === 1) {
-      message = 'Point 2 added — map calibrated.';
+      message = t('viewer.toast.addedSecond');
     } else if (accuracyText && accuracy > 30) {
-      message = `Point ${pointNumber} added with poor accuracy (${accuracyText}).`;
+      message = t('viewer.toast.addedPoor', { number: pointNumber, accuracy: accuracyText });
+    } else if (accuracyText) {
+      message = t('viewer.toast.addedWithAccuracy', { number: pointNumber, accuracy: accuracyText });
     } else {
-      message = `Point ${pointNumber} added${accuracyText ? ` · ${accuracyText}` : ''}.`;
+      message = t('viewer.toast.added', { number: pointNumber });
     }
 
-    showToast(message, { actionLabel: 'Undo', onAction: () => undoAddedPoint(id) });
+    showToast(message, { actionLabel: t('common.undo'), onAction: () => undoAddedPoint(id) });
   }
 
   async function undoAddedPoint(id) {
@@ -1599,7 +1604,7 @@
       scheduleRender();
     } catch (error) {
       console.error('Error undoing point:', error);
-      alert('Failed to undo');
+      alert(t('viewer.error.undo'));
     }
   }
 
@@ -1622,7 +1627,7 @@
   function placeMovingPoint(screenX, screenY) {
     const imageCoords = screenToImage(screenX, screenY, transform, imageWidth, imageHeight);
     if (!imageCoords) {
-      moveError = 'Tap on the map image.';
+      moveError = t('move.error.tap');
       scheduleRender();
       return;
     }
@@ -1662,14 +1667,14 @@
     if (!geoTransformError) {
       const transformError = transformErrorFor(pointsWithImagePosition(point, { u, v }));
       if (transformError) {
-        moveError = `Cannot move this point: ${transformError}`;
+        moveError = t('viewer.point.cannotMove', { error: errorText(transformError) });
         return;
       }
     }
 
     moveError = '';
     try {
-      await commitPointEdit(point, { u, v }, `Point ${point.index + 1} moved`);
+      await commitPointEdit(point, { u, v }, t('viewer.toast.moved', { number: point.index + 1 }));
       exitMoveMode();
       closePointSheet();
     } catch (error) {
@@ -1722,7 +1727,7 @@
     userPositionError = null;
 
     if (!navigator.geolocation) {
-      userPositionError = 'Geolocation not supported';
+      userPositionError = t('viewer.gps.unsupported');
       gpsState = 'unsupported';
       return;
     }
@@ -1739,7 +1744,7 @@
         scheduleRender();
       },
       onError: (error) => {
-        userPositionError = `GPS error: ${error.message}`;
+        userPositionError = t('viewer.gps.error', { message: error.message });
         gpsState = error.code === 1 ? 'denied' : error.code === 3 ? 'timeout' : 'unavailable';
         scheduleRender();
       },
@@ -1816,7 +1821,7 @@
     const candidate = pointsWithGroundPosition(point, { lon, lat, accuracy });
     const transformError = transformErrorFor(candidate);
     if (transformError) {
-      coordinateError = `Cannot save this point: ${transformError}`;
+      coordinateError = t('viewer.point.cannotSave', { error: errorText(transformError) });
       return;
     }
 
@@ -1844,7 +1849,7 @@
   let groundingValidationError = $derived.by(() => {
     if (!groundingOpen || !activePoint || !groundDraft || geoTransformError) return '';
     if (!Number.isFinite(groundDraft.lat) || !Number.isFinite(groundDraft.lon)) return '';
-    return transformErrorFor(draftCandidatePoints(referencePoints, activePoint, groundDraft)) ?? '';
+    return errorText(transformErrorFor(draftCandidatePoints(referencePoints, activePoint, groundDraft)) ?? '');
   });
   // Two points are enough to fit the similarity model, so the add-point hint
   // stops there rather than at the three-point affine threshold.
@@ -1857,8 +1862,9 @@
     }
     return typeof navigator !== 'undefined' && (navigator.maxTouchPoints ?? 0) > 0;
   })();
-  const pointerVerb = isTouchInput ? 'Tap' : 'Click';
-  const pointerVerbLower = pointerVerb.toLowerCase();
+  // Whole phrases rather than an inserted verb: a language may not have a
+  // one-word equivalent, and German puts the verb at the end.
+  const pointerKey = isTouchInput ? 'touch' : 'mouse';
   // A fine primary pointer means a desktop-class device. The demo says so
   // because a computer's location is often coarse and does not move.
   const isDesktop = !isTouchInput;
@@ -1933,135 +1939,115 @@
         class="demo-ring-target"
         style="left: {demoRingScreen.x}px; top: {demoRingScreen.y}px;"
         onclick={startDemoPoint}
-        aria-label="Mark my position on the ring"
+        aria-label={t('demo.ring.aria')}
       >
-        <span class="demo-ring-target-label">Tap here</span>
+        <span class="demo-ring-target-label">{t('demo.ring.label')}</span>
       </button>
     {/if}
 
-    <div class="demo-panel" role="region" aria-label="Demo">
+    <div class="demo-panel" role="region" aria-label={t('demo.panel.aria')}>
       {#if !demoIntroDone}
-        <p class="demo-title">See your position on any picture</p>
-        <p class="demo-text">
-          Let's say this is a map you took a photo of. Maybe from a trailhead sign, a
-          festival plan, or a ski resort map. We are going to place your location on the
-          map.
-        </p>
+        <p class="demo-title">{t('demo.intro.title')}</p>
+        <p class="demo-text">{t('demo.intro.body')}</p>
         {#if isDesktop}
           <p class="demo-text demo-text-note">
             <Icon name="lightbulb" size={14} className="icon-inline" />
-            BYOM is made for mobile GPS. On a computer, your location is approximate and
-            may not move.
+            {t('demo.desktopNote')}
           </p>
         {/if}
         <div class="demo-actions">
           <button class="demo-btn demo-btn-primary" onclick={finishDemoIntro}>
-            Next
+            {t('common.next')}
           </button>
         </div>
       {:else if !userPosition && (gpsState === 'waiting' || gpsState === 'idle')}
         <p class="demo-title">
-          <Icon name="loader" size={16} className="icon-inline" /> Getting your position…
+          <Icon name="loader" size={16} className="icon-inline" /> {t('demo.waiting.title')}
         </p>
-        <p class="demo-text">GPS is better outdoors. Your location stays on this device.</p>
+        <p class="demo-text">{t('demo.waiting.body')}</p>
       {:else if userPosition}
         {#if !demoPlaced}
-          <p class="demo-title">Add a reference point</p>
-          <p class="demo-text">
-            The flag is a reference point we have already set for you. Tap the ring on the
-            map and choose <strong>I'm here</strong> to add another one.
-          </p>
+          <p class="demo-title">{t('demo.place.title')}</p>
+          <p class="demo-text">{@html t('demo.place.body')}</p>
           {#if demoHint}
             <p class="demo-text demo-text-warn">{demoHint}</p>
           {/if}
         {:else if demoStep === 'move'}
-          <p class="demo-title">That's you</p>
-          <p class="demo-text">
-            The dot is your location and moves when you do. The ring is GPS accuracy.
-            Try taking a few steps and see it in action.
-          </p>
+          <p class="demo-title">{t('demo.you.title')}</p>
+          <p class="demo-text">{t('demo.you.body')}</p>
           {#if isDesktop}
             <p class="demo-text demo-text-note">
               <Icon name="lightbulb" size={14} className="icon-inline" />
-              On a computer, your location is approximate and may not move.
+              {t('demo.desktopNote')}
             </p>
           {/if}
           <div class="demo-actions">
             <button class="demo-btn demo-btn-primary" onclick={() => (demoStep = 'modes')}>
-              Next
+              {t('common.next')}
             </button>
           </div>
         {:else if demoStep === 'modes'}
-          <p class="demo-title">Points mode and view mode</p>
+          <p class="demo-title">{t('demo.modes.title')}</p>
+          <p class="demo-text">{t('demo.modes.body')}</p>
           <p class="demo-text">
-            The flag button in the top-left switches between the two. In points mode a
-            tap adds or edits a reference point. In view mode the map is only panned and
-            zoomed, so a tap cannot change it by accident.
-          </p>
-          <p class="demo-text">
-            You are in {pointsMode ? 'points mode' : 'view mode'}. Try the flag button.
+            {pointsMode ? t('demo.modes.status.points') : t('demo.modes.status.view')}
           </p>
           <div class="demo-actions">
             <button class="demo-btn demo-btn-primary" onclick={() => (demoStep = 'done')}>
-              Next
+              {t('common.next')}
             </button>
           </div>
         {:else if demoStep === 'done'}
-          <p class="demo-title">That's all you need</p>
+          <p class="demo-title">{t('demo.done.title')}</p>
           <p class="demo-text">
-            If the position looks off, you can add another point or fix a previous one.
+            {t('demo.done.lead')}
             {#if pointsMode}
-              Tap the map to add a point, or tap a flag to edit it.
+              {t('demo.done.body.points')}
             {:else}
-              Switch back to points mode with the flag button to do that.
+              {t('demo.done.body.view')}
             {/if}
           </p>
-          <p class="demo-text">
-            On a real map, <strong>Use online map</strong> opens the photo and OpenStreetMap
-            side by side, so you can place a point against the real world. You can try it on
-            this drawing too, though it is not a real place.
-          </p>
+          <p class="demo-text">{@html t('demo.done.onlineMap')}</p>
           <div class="demo-actions">
             <button class="demo-btn demo-btn-primary" onclick={() => (demoStep = 'info')}>
-              Next
+              {t('common.next')}
             </button>
           </div>
         {:else}
-          <p class="demo-title">You're all set</p>
-          <p class="demo-text">
-            You can keep playing with this map or add a real one. If you want more
-            information, <button class="demo-link" onclick={() => (guideOpen = true)}>{pointerVerbLower} here</button>.
-          </p>
+          <p class="demo-title">{t('demo.final.title')}</p>
+          <p class="demo-text">{t('demo.final.body')}</p>
           <div class="demo-actions">
+            <button class="demo-btn" onclick={() => (guideOpen = true)}>
+              {t('demo.final.more')}
+            </button>
             <button class="demo-btn demo-btn-primary" onclick={leaveDemo}>
-              Add a real map
+              {t('demo.final.action')}
             </button>
           </div>
         {/if}
         {#if demoGpsLost}
-          <p class="demo-text demo-text-warn">GPS signal lost — showing your last fix.</p>
+          <p class="demo-text demo-text-warn">{t('demo.gpsLost')}</p>
         {/if}
       {:else}
-        <p class="demo-title">Can't show your position</p>
+        <p class="demo-title">{t('demo.error.title')}</p>
         <p class="demo-text">
           {gpsState === 'denied'
-            ? 'Location is off. Allow location for this site in your browser settings, then try again.'
+            ? t('demo.error.denied')
             : gpsState === 'timeout'
-              ? 'GPS timed out. Step outside for a better fix, then try again.'
+              ? t('demo.error.timeout')
               : gpsState === 'unsupported'
-                ? 'This browser does not support location.'
-                : 'No GPS fix yet. Step outside for a better fix, then try again.'}
+                ? t('demo.error.unsupported')
+                : t('demo.error.none')}
         </p>
         {#if isDesktop}
           <p class="demo-text demo-text-note">
             <Icon name="lightbulb" size={14} className="icon-inline" />
-            BYOM is made for mobile GPS. On a computer, your location is approximate and
-            may not move.
+            {t('demo.desktopNote')}
           </p>
         {/if}
         <div class="demo-actions">
-          <button class="demo-btn demo-btn-primary" onclick={startUserPositionWatch}>Try again</button>
-          <button class="demo-btn" onclick={leaveDemo}>Quit</button>
+          <button class="demo-btn demo-btn-primary" onclick={startUserPositionWatch}>{t('demo.error.retry')}</button>
+          <button class="demo-btn" onclick={leaveDemo}>{t('demo.error.quit')}</button>
         </div>
       {/if}
     </div>
@@ -2076,19 +2062,19 @@
       class="points-mode-btn {pointsMode ? 'active' : ''} {demo && demoStep === 'modes' ? 'demo-attention' : ''}"
       onclick={togglePointsMode}
       aria-label={referencePoints.length > 0
-        ? `Reference points (${referencePoints.length})`
-        : 'Reference points'}
+        ? t('viewer.points.aria', { count: referencePoints.length })
+        : t('viewer.points.ariaEmpty')}
       aria-pressed={pointsMode}
       disabled={demo && !demoPlaced}
       title={demo
         ? demoPlaced
           ? pointsMode
-            ? 'Switch to view mode'
-            : 'Switch to points mode'
-          : 'Reference points (demo)'
+            ? t('viewer.points.switchToView')
+            : t('viewer.points.switchToPoints')
+          : t('viewer.points.demo')
         : pointsMode
-          ? 'Hide reference points'
-          : 'Show reference points'}
+          ? t('viewer.points.hide')
+          : t('viewer.points.show')}
     >
       <Icon name="flag" size={20} />
       {#if referencePoints.length > 0}
@@ -2105,9 +2091,9 @@
     <button
       class="menu-btn {menuOpen ? 'active' : ''}"
       onclick={toggleMenu}
-      aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+      aria-label={menuOpen ? t('viewer.menu.close') : t('viewer.menu.open')}
       aria-expanded={menuOpen}
-      title="Menu"
+      title={t('viewer.menu.title')}
     >
       <Icon name={menuOpen ? 'x' : 'menu'} size={20} />
     </button>
@@ -2117,13 +2103,13 @@
         {#if !demo}
           <button class="menu-item" onclick={() => runMenuAction(startRename)}>
             <Icon name="tag" size={16} />
-            <span>Rename</span>
+            <span>{t('viewer.menu.rename')}</span>
           </button>
         {/if}
 
         <button class="menu-item" onclick={() => runMenuAction(startColorChange)}>
           <Icon name="palette" size={16} />
-          <span>Color</span>
+          <span>{t('viewer.menu.color')}</span>
           <span class="menu-swatch" style="background: {overlayColor}" aria-hidden="true"></span>
         </button>
 
@@ -2132,12 +2118,12 @@
           onclick={() => runMenuAction(toggleGrid)}
         >
           <Icon name="grid" size={16} />
-          <span>Grid</span>
+          <span>{t('viewer.menu.grid')}</span>
         </button>
 
         <button class="menu-item" onclick={() => runMenuAction(reportBug)}>
           <Icon name="bug" size={16} />
-          <span>Report a bug</span>
+          <span>{t('viewer.menu.report')}</span>
         </button>
 
         {#if !demo}
@@ -2147,7 +2133,7 @@
             disabled={exporting}
           >
             <Icon name="share" size={16} />
-            <span>Export map</span>
+            <span>{t('viewer.menu.export')}</span>
           </button>
         {/if}
 
@@ -2155,7 +2141,7 @@
 
         <button class="menu-item" onclick={() => runMenuAction(demo ? leaveDemo : goBack)}>
           <Icon name="arrow-left" size={16} />
-          <span>Exit</span>
+          <span>{t('viewer.menu.exit')}</span>
         </button>
       </div>
     {/if}
@@ -2166,8 +2152,8 @@
       class="center-user-btn"
       onclick={centerOnUser}
       disabled={!canCenterOnUser}
-      aria-label="Center on me"
-      title="Center the map on your current location"
+      aria-label={t('viewer.center.aria')}
+      title={t('viewer.center.title')}
     >
       <!-- Crosshair: circle plus four arms. Drawn inline so the control keeps a
            crisp look independent of emoji font support. -->
@@ -2194,25 +2180,25 @@
     <div class="points-info">
       {#if referencePoints.length > 0}
         <div class="points-hint">
-          <Icon name="lightbulb" size={14} className="icon-inline" /> {pointerVerb} a point to edit
+          <Icon name="lightbulb" size={14} className="icon-inline" /> {t(`viewer.hint.editPoint.${pointerKey}`)}
         </div>
       {/if}
       {#if needsMorePoints}
         <div class="points-hint">
-          <Icon name="map-pin" size={14} className="icon-inline" /> Add points: {pointerVerbLower} on the map
+          <Icon name="map-pin" size={14} className="icon-inline" /> {t(`viewer.hint.addPoints.${pointerKey}`)}
         </div>
       {/if}
       {#if geoTransformError}
         <div class="transform-status transform-error">
-          <Icon name="alert" size={14} className="icon-inline" /> Georeference unavailable: {geoTransformError}
+          <Icon name="alert" size={14} className="icon-inline" /> {t('viewer.hint.unavailable', { error: errorText(geoTransformError) })}
         </div>
       {:else if geoTransformNearCollinear}
         <div class="transform-status transform-error">
-          <Icon name="alert" size={14} className="icon-inline" /> Nearly collinear points: you should add a point off the line
+          <Icon name="alert" size={14} className="icon-inline" /> {t('viewer.hint.collinear')}
         </div>
       {:else if geoTransformFolded}
         <div class="transform-status transform-error">
-          <Icon name="alert" size={14} className="icon-inline" /> Folded map: a reference point is likely misplaced
+          <Icon name="alert" size={14} className="icon-inline" /> {t('viewer.hint.folded')}
         </div>
       {/if}
     </div>
@@ -2222,11 +2208,11 @@
       <div class="points-info">
         {#if geoTransformError}
           <div class="points-hint hint-error">
-            <Icon name="alert" size={14} className="icon-inline" /> Georeference unavailable: {geoTransformError}
+            <Icon name="alert" size={14} className="icon-inline" /> {t('viewer.hint.unavailable', { error: errorText(geoTransformError) })}
           </div>
         {:else}
           <div class="points-hint">
-            <Icon name="flag" size={14} className="icon-inline" /> Open Reference points to add them
+            <Icon name="flag" size={14} className="icon-inline" /> {t('viewer.hint.openPoints')}
           </div>
         {/if}
       </div>
@@ -2308,10 +2294,10 @@
 
   {#if renaming}
     <MapNameDialog
-      title="Rename map"
+      title={t('list.card.rename')}
       initialName={map?.name ?? ''}
-      confirmLabel="Save"
-      cancelLabel="Cancel"
+      confirmLabel={t('common.save')}
+      cancelLabel={t('common.cancel')}
       onconfirm={saveRename}
       oncancel={cancelRename}
     />
@@ -2320,79 +2306,79 @@
   {#if showingDebug}
     <div class="modal-overlay" role="dialog" aria-modal="true" tabindex="-1" onclick={(e) => { if (e.target === e.currentTarget) toggleDebug(); }} onkeydown={(e) => { if (e.key === 'Escape') toggleDebug(); }}>
       <div class="modal-content debug-modal">
-        <h2><Icon name="bug" size={20} className="icon-inline" /> Debug Information</h2>
+        <h2><Icon name="bug" size={20} className="icon-inline" /> {t('viewer.debug.title')}</h2>
         
         <div class="debug-section">
-          <h3>Current GPS Position</h3>
+          <h3>{t('viewer.debug.gps')}</h3>
           {#if userPosition}
             <div class="debug-info">
               <div class="info-row">
-                <strong>Latitude:</strong>
+                <strong>{t('viewer.debug.latitude')}</strong>
                 <span>{userPosition.latitude.toFixed(6)}</span>
               </div>
               <div class="info-row">
-                <strong>Longitude:</strong>
+                <strong>{t('viewer.debug.longitude')}</strong>
                 <span>{userPosition.longitude.toFixed(6)}</span>
               </div>
               <div class="info-row">
-                <strong>Accuracy:</strong>
+                <strong>{t('viewer.debug.accuracy')}</strong>
                 <span>{userPosition.accuracy?.toFixed(0)}m</span>
               </div>
               {#if geoTransform}
                 {@const imgCoords = geoToUV(userPosition.longitude, userPosition.latitude, geoTransform)}
                 <div class="info-row">
-                  <strong>Image Coordinates:</strong>
+                  <strong>{t('viewer.debug.imageCoords')}</strong>
                   <span>({imgCoords.u.toFixed(3)}, {imgCoords.v.toFixed(3)})</span>
                 </div>
               {/if}
             </div>
           {:else}
             <div class="debug-info">
-              <em>No GPS data available</em>
+              <em>{t('viewer.debug.noGps')}</em>
             </div>
           {/if}
         </div>
 
         <div class="debug-section">
-          <h3>Transform Information</h3>
+          <h3>{t('viewer.debug.transform')}</h3>
           <div class="debug-info">
             <div class="info-row">
-              <strong>Transform Type:</strong>
-              <span>{geoTransform?.type || 'None'}</span>
+              <strong>{t('viewer.debug.type')}</strong>
+              <span>{geoTransform?.type || t('viewer.debug.none')}</span>
             </div>
             {#if geoTransform}
               <div class="info-row">
-                <strong>Near-collinear:</strong>
+                <strong>{t('viewer.debug.collinear')}</strong>
                 <span>
                   {#if geoTransformNearCollinear}
-                    <Icon name="alert" size={14} className="icon-inline" /> Yes (spread reference points out)
+                    <Icon name="alert" size={14} className="icon-inline" /> {t('viewer.debug.yes')}
                   {:else}
-                    No
+                    {t('viewer.debug.no')}
                   {/if}
                 </span>
               </div>
               <div class="info-row">
-                <strong>Layout margin:</strong>
+                <strong>{t('viewer.debug.layoutMargin')}</strong>
                 <span>
                   {#if geoTransform.layout?.groundMarginSigma != null}
                     {geoTransform.layout.groundMarginSigma.toFixed(1)}σ (GPS)
                   {:else}
-                    n/a
+                    {t('viewer.debug.na')}
                   {/if}
                 </span>
               </div>
               <div class="info-row">
-                <strong>Folded:</strong>
+                <strong>{t('viewer.debug.folded')}</strong>
                 <span>
                   {#if geoTransformFolded}
-                    <Icon name="alert" size={14} className="icon-inline" /> Yes (check reference points)
+                    <Icon name="alert" size={14} className="icon-inline" /> {t('viewer.debug.yes')}
                   {:else}
-                    No
+                    {t('viewer.debug.no')}
                   {/if}
                 </span>
               </div>
               <div class="info-row">
-                <strong>Transform Data:</strong>
+                <strong>{t('viewer.debug.transformData')}</strong>
                 <pre>{JSON.stringify(geoTransform, null, 2)}</pre>
               </div>
             {/if}
@@ -2400,23 +2386,23 @@
         </div>
 
         <div class="debug-section">
-          <h3>Reference Points ({referencePoints.length})</h3>
+          <h3>{t('viewer.points.aria', { count: referencePoints.length })}</h3>
           {#if referencePoints.length > 0}
             <div class="debug-info">
               {#each referencePoints as point, index}
                 <div class="point-debug">
-                  <div class="point-header">Point {index + 1}</div>
+                  <div class="point-header">{t('sheet.number', { number: index + 1 })}</div>
                   <div class="info-row">
-                    <strong>GPS:</strong>
+                    <strong>{t('viewer.debug.gpsPoint')}</strong>
                     <span>({point.lat.toFixed(6)}, {point.lon.toFixed(6)})</span>
                   </div>
                   <div class="info-row">
-                    <strong>Image:</strong>
+                    <strong>{t('viewer.debug.imagePoint')}</strong>
                     <span>({point.u.toFixed(3)}, {point.v.toFixed(3)})</span>
                   </div>
                   {#if point.accuracy}
                     <div class="info-row">
-                      <strong>Accuracy:</strong>
+                      <strong>{t('viewer.debug.accuracy')}</strong>
                       <span>±{point.accuracy.toFixed(0)}m</span>
                     </div>
                   {/if}
@@ -2425,32 +2411,32 @@
             </div>
           {:else}
             <div class="debug-info">
-              <em>No reference points defined</em>
+              <em>{t('viewer.debug.noPoints')}</em>
             </div>
           {/if}
         </div>
 
         <div class="debug-section">
-          <h3>Image Information</h3>
+          <h3>{t('viewer.debug.image')}</h3>
           <div class="debug-info">
             <div class="info-row">
-              <strong>Dimensions:</strong>
+              <strong>{t('viewer.debug.dimensions')}</strong>
               <span>{imageWidth} × {imageHeight}</span>
             </div>
             <div class="info-row">
-              <strong>Canvas:</strong>
+              <strong>{t('viewer.debug.canvas')}</strong>
               <span>{canvasWidth} × {canvasHeight}</span>
             </div>
             <div class="info-row">
-              <strong>Scale:</strong>
+              <strong>{t('viewer.debug.scale')}</strong>
               <span>{transform.scale.toFixed(3)}</span>
             </div>
             <div class="info-row">
-              <strong>Translation:</strong>
+              <strong>{t('viewer.debug.translation')}</strong>
               <span>({transform.translateX.toFixed(1)}, {transform.translateY.toFixed(1)})</span>
             </div>
             <div class="info-row">
-              <strong>Rotation:</strong>
+              <strong>{t('viewer.debug.rotation')}</strong>
               <span>{(transform.rotation * 180 / Math.PI).toFixed(1)}°</span>
             </div>
           </div>
@@ -2458,7 +2444,7 @@
         
         <div class="button-group">
           <button class="btn btn-secondary" onclick={toggleDebug}>
-            Close
+            {t('common.close')}
           </button>
         </div>
       </div>
@@ -2468,21 +2454,21 @@
   {#if showingCoordinateSelection}
     <div class="modal-overlay" role="dialog" aria-modal="true" tabindex="-1" onclick={(e) => { if (e.target === e.currentTarget) hideCoordinateSelection(); }} onkeydown={(e) => { if (e.key === 'Escape') hideCoordinateSelection(); }}>
       <div class="modal-content">
-        <h2><Icon name="map-pin" size={20} className="icon-inline" /> {activePoint?.mode === 'edit' ? 'Edit Reference Point' : 'Add Reference Point'}</h2>
+        <h2><Icon name="map-pin" size={20} className="icon-inline" /> {activePoint?.mode === 'edit' ? t('coords.modal.editTitle') : t('coords.modal.addTitle')}</h2>
 
         <div class="point-edit-info">
           <div class="info-row">
-            <strong>Image coordinates:</strong>
+            <strong>{t('coords.modal.imageCoords')}</strong>
             <span>({activePoint.u.toFixed(3)}, {activePoint.v.toFixed(3)})</span>
           </div>
         </div>
 
-        <p class="instruction">Select the real-world coordinates for this point</p>
+        <p class="instruction">{t('coords.modal.instruction')}</p>
         
         {#if coordinateMethod === 'manual'}
           <div class="coordinate-input">
             <div class="input-group">
-              <label for="manual-coords">Coordinates</label>
+              <label for="manual-coords">{t('coords.modal.label')}</label>
               <input
                 id="manual-coords"
                 type="text"
@@ -2492,20 +2478,20 @@
                 spellcheck="false"
                 aria-invalid={manualInput.trim() !== '' && !manualParse.ok}
                 bind:value={manualInput}
-                placeholder="e.g. {manualExamples.placeholder}"
+                placeholder={t('coords.modal.placeholder', { example: manualExamples.placeholder })}
               />
             </div>
             {#if manualInput.trim() === ''}
               <p class="coordinate-hint">
-                Examples: {manualExamples.signed} · {manualExamples.dms}
+                {t('coords.modal.examples', { signed: manualExamples.signed, dms: manualExamples.dms })}
               </p>
             {:else if manualParse.ok}
               <p class="coordinate-ok" role="status">
                 <Icon name="check" size={14} className="icon-inline" />
-                Latitude {manualParse.lat.toFixed(6)} · Longitude {manualParse.lon.toFixed(6)}
+                {t('coords.modal.parsed', { lat: manualParse.lat.toFixed(6), lon: manualParse.lon.toFixed(6) })}
               </p>
             {:else}
-              <p class="coordinate-error" role="alert">{manualParse.error}</p>
+              <p class="coordinate-error" role="alert">{errorText(manualParse.error)}</p>
             {/if}
           </div>
         {/if}
@@ -2516,14 +2502,14 @@
 
         <div class="button-group">
           <button class="btn btn-secondary" onclick={backToPointSheet}>
-            Back
+            {t('common.back')}
           </button>
           <button
             class="btn btn-primary"
             disabled={!canSavePoint}
             onclick={saveReferencePoint}
           >
-            Save Point
+            {t('coords.modal.save')}
           </button>
         </div>
       </div>

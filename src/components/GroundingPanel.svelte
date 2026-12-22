@@ -2,6 +2,7 @@
   import Icon from '../lib/Icon.svelte';
   import GroundingMap from './GroundingMap.svelte';
   import { DEFAULT_OVERLAY_COLOR } from '../lib/overlayColor.js';
+  import { t } from '../lib/i18n.svelte.js';
   import '../styles/GroundingPanel.css';
 
   let {
@@ -34,26 +35,26 @@
   const canLocate = $derived(Boolean(userPosition && hasDraft));
   const hint = $derived.by(() => {
     if (status) return status;
-    if (batch) return 'Tap the next point on the photo.';
-    if (!hasGround) return 'Tap the map where this point is.';
-    return 'Save when the point is in the right place.';
+    if (batch) return t('grounding.hint.batch');
+    if (!hasGround) return t('grounding.hint.noGround');
+    return t('grounding.hint.ready');
   });
 </script>
 
 <aside
   class="grounding-panel {layout === 'stacked' ? 'grounding-panel--stacked' : ''}"
-  aria-label="Ground reference point"
+  aria-label={t('grounding.aria')}
 >
   <header class="grounding-header">
     <div class="grounding-heading">
-      <h2>Ground point {pointNumber}</h2>
+      <h2>{t('grounding.title', { number: pointNumber })}</h2>
       <p class="grounding-hint">{hint}</p>
     </div>
     <button
       type="button"
       class="grounding-close"
       onclick={onback}
-      aria-label="Back to point options"
+      aria-label={t('grounding.backToOptions')}
     >
       <Icon name="x" size={18} />
     </button>
@@ -77,15 +78,15 @@
   <footer class="grounding-footer">
     <div class="grounding-readout" aria-live="polite">
       <div class="grounding-readout-row">
-        <span class="grounding-readout-label">Image</span>
+        <span class="grounding-readout-label">{t('grounding.image')}</span>
         <span class="grounding-readout-value">
           {hasDraft ? `${draft.u.toFixed(3)}, ${draft.v.toFixed(3)}` : '—'}
         </span>
       </div>
       <div class="grounding-readout-row">
-        <span class="grounding-readout-label">Ground</span>
+        <span class="grounding-readout-label">{t('grounding.ground')}</span>
         <span class="grounding-readout-value">
-          {hasGround ? `${draft.lat.toFixed(6)}, ${draft.lon.toFixed(6)}` : 'Tap the map'}
+          {hasGround ? `${draft.lat.toFixed(6)}, ${draft.lon.toFixed(6)}` : t('grounding.tapMap')}
         </span>
       </div>
     </div>
@@ -96,12 +97,12 @@
 
     <div class="grounding-actions">
       <button type="button" class="grounding-btn grounding-btn-secondary" onclick={onback}>
-        Back
+        {t('grounding.back')}
       </button>
 
       {#if canLocate}
         <button type="button" class="grounding-btn grounding-btn-secondary" onclick={onlocate}>
-          Use my location
+          {t('grounding.useLocation')}
         </button>
       {/if}
 
@@ -112,7 +113,7 @@
           onclick={onsavenext}
           disabled={!canSave || saving}
         >
-          Save and next
+          {t('grounding.saveNext')}
         </button>
       {/if}
 
@@ -122,7 +123,7 @@
         onclick={onsave}
         disabled={!canSave || saving}
       >
-        Save point
+        {t('grounding.savePoint')}
       </button>
     </div>
   </footer>

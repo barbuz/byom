@@ -2774,7 +2774,7 @@ describe("MapViewer demo", () => {
     await screen.findByText(/You can keep playing with this map/);
     expect(screen.getByRole("button", { name: /Add a real map/ })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: /here$/ }));
+    fireEvent.click(screen.getByRole("button", { name: /More information/ }));
     await screen.findByRole("dialog", { name: /Getting the best from BYOM/ });
     expect(screen.getByText(/Two points: place, scale and rotate/)).toBeTruthy();
 

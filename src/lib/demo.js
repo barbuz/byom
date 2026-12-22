@@ -82,9 +82,11 @@ export function isOnDemoRing(u, v) {
  * The generic demo drawing. Deliberately a drawing rather than a real map, so
  * it never claims to be a place the user is standing in. Its 20 m scale bar is
  * correct because the drawing always represents DEMO_EXTENT_M across.
+ * @param {{ title?: string, subtitle?: string }} [labels] - the drawing's
+ *   printed text; the defaults keep the English drawing for other callers.
  * @returns {string} SVG source
  */
-export function demoMapSvg() {
+export function demoMapSvg({ title = 'DEMO MAP', subtitle = 'a drawing, not a real place' } = {}) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200">
   <defs>
     <pattern id="grid" width="100" height="100" patternUnits="userSpaceOnUse">
@@ -142,8 +144,8 @@ export function demoMapSvg() {
   </g>
 
   <g font-family="Georgia, 'Times New Roman', serif" fill="#5b4a33">
-    <text x="86" y="96" font-size="44" letter-spacing="4">DEMO MAP</text>
-    <text x="88" y="136" font-size="24" fill="#8a7657">a drawing, not a real place</text>
+    <text x="86" y="96" font-size="44" letter-spacing="4">${title}</text>
+    <text x="88" y="136" font-size="24" fill="#8a7657">${subtitle}</text>
   </g>
 
   <!-- The ring the user taps to mark their own position. The viewer draws a
@@ -173,6 +175,6 @@ export function demoMapSvg() {
  * Blob URL for the demo drawing. Callers revoke it when the demo unmounts.
  * @returns {string}
  */
-export function createDemoMapUrl() {
-  return URL.createObjectURL(new Blob([demoMapSvg()], { type: 'image/svg+xml' }));
+export function createDemoMapUrl(labels) {
+  return URL.createObjectURL(new Blob([demoMapSvg(labels)], { type: 'image/svg+xml' }));
 }

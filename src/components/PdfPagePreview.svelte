@@ -1,5 +1,6 @@
 <script>
   import { PREVIEW_DIMENSION, renderPdfPageToCanvas } from '../lib/pdf.js';
+  import { t } from '../lib/i18n.svelte.js';
 
   let { doc, page } = $props();
 
@@ -64,6 +65,6 @@
   <div class="pdf-preview-host" bind:this={host}></div>
 
   {#if failed}
-    <p class="pdf-preview-error">Could not preview this page.</p>
+    <p class="pdf-preview-error">{t('pdf.previewError')}</p>
   {/if}
 </div>

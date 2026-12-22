@@ -81,4 +81,17 @@ describe('deriveMapName', () => {
   it('caps very long names', () => {
     expect(deriveMapName(`${'a'.repeat(120)}.png`)).toHaveLength(80);
   });
+
+  it('takes the words and the date format from the caller', () => {
+    const labels = {
+      untitled: 'Unbenannte Karte',
+      formatDate: () => '14. Nov. 2023',
+      withDate: (dateText) => `Karte · ${dateText}`,
+    };
+    expect(deriveMapName('IMG_4821.jpg', { ...labels, fallbackDate: NOV_2023 })).toBe(
+      'Karte · 14. Nov. 2023',
+    );
+    expect(deriveMapName('Holiday 2023-11-14.jpg', labels)).toBe('Holiday · 14. Nov. 2023');
+    expect(deriveMapName('IMG_4821.jpg', { untitled: labels.untitled })).toBe('Unbenannte Karte');
+  });
 });

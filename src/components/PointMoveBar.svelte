@@ -1,6 +1,7 @@
 <script>
   import { onMount } from 'svelte';
   import '../styles/PointMoveBar.css';
+  import { t } from '../lib/i18n.svelte.js';
 
   let {
     pointNumber = 1,
@@ -18,13 +19,13 @@
 <div
   class="point-move-bar"
   role="dialog"
-  aria-label="Move reference point"
+  aria-label={t('move.aria')}
   tabindex="-1"
   bind:this={bar}
 >
   <div class="point-move-text">
-    <span class="point-move-title">Move point {pointNumber}</span>
-    <span class="point-move-hint">Tap the map to place it.</span>
+    <span class="point-move-title">{t('move.title', { number: pointNumber })}</span>
+    <span class="point-move-hint">{t('move.hint')}</span>
   </div>
 
   {#if error}
@@ -32,9 +33,9 @@
   {/if}
 
   <div class="point-move-actions">
-    <button type="button" class="point-move-cancel" onclick={oncancel}>Cancel</button>
+    <button type="button" class="point-move-cancel" onclick={oncancel}>{t('common.cancel')}</button>
     <button type="button" class="point-move-done" disabled={!canCommit} onclick={oncommit}>
-      Done
+      {t('common.done')}
     </button>
   </div>
 </div>

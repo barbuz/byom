@@ -1,13 +1,14 @@
 <script>
   import { onMount, untrack } from 'svelte';
   import '../styles/MapNameDialog.css';
+  import { t } from '../lib/i18n.svelte.js';
 
   let {
-    title = 'Name this map',
+    title = t('list.import.title'),
     subtitle = '',
     initialName = '',
-    confirmLabel = 'Save',
-    cancelLabel = 'Cancel',
+    confirmLabel = t('common.save'),
+    cancelLabel = t('common.cancel'),
     onconfirm,
     oncancel,
   } = $props();
@@ -49,7 +50,7 @@
       <p class="name-dialog-subtitle">{subtitle}</p>
     {/if}
     <label class="name-dialog-field">
-      <span>Name</span>
+      <span>{t('sheet.nameLabel')}</span>
       <input
         bind:this={input}
         bind:value={name}
