@@ -4,6 +4,11 @@ import { deriveMapName } from './mapName.js';
 const NOV_2023 = new Date(2023, 10, 14);
 
 describe('deriveMapName', () => {
+  it('strips the archive extensions', () => {
+    expect(deriveMapName('Old town plan.muap')).toBe('Old town plan');
+    expect(deriveMapName('Old town plan.byom')).toBe('Old town plan');
+  });
+
   it('strips the extension and turns separators into spaces', () => {
     expect(deriveMapName('harbour_walk.png')).toBe('Harbour walk');
     expect(deriveMapName('Lake-District.jpg')).toBe('Lake District');

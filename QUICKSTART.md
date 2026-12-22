@@ -1,4 +1,4 @@
-# muaps Quick Start Guide
+# Muaps Quick Start Guide
 
 ## What You Have Now
 

@@ -1,6 +1,6 @@
-# muaps - Troubleshooting Guide
+# Muaps - Troubleshooting Guide
 
-Common issues and solutions for the muaps (Maps usually are paper sheets) app.
+Common issues and solutions for the Muaps (Maps usually are paper sheets) app.
 
 ## Installation Issues
 
@@ -143,7 +143,7 @@ npm run dev -- --port 3000
 
 ### PDF import fails offline
 
-**Problem**: Adding a PDF shows "muaps couldn't load the PDF reader".
+**Problem**: Adding a PDF shows "Muaps couldn't load the PDF reader".
 
 **Why**: PDF.js and its worker are large files that are downloaded on the first
 PDF import and cached afterwards. A device that has never imported a PDF while

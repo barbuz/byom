@@ -1,6 +1,6 @@
-# muaps - Maps usually are paper sheets
+# Muaps - Maps usually are paper sheets
 
-*muaps* is short for **Maps usually are paper sheets**, and these are maps with **u** in it.
+*Muaps* is short for **Maps usually are paper sheets**, and these are maps with **u** in it.
 
 A Progressive Web App for georeferencing map photos and viewing your GPS location on them, even offline.
 
@@ -16,8 +16,8 @@ A Progressive Web App for georeferencing map photos and viewing your GPS locatio
 - 🎯 **High accuracy** - similarity, affine or moving-least-squares transform by point count
 - 🌐 **Optional coordinate grid** - overlay a real lat/lon graticule that refines as you zoom in
 - 🎨 **Per-map overlay color** - recolour the flags, grid and position marker when a map's imagery needs it
-- 📤 **Export a map as one file** - save a map and its reference points as a single `.muap` file to send to another muaps user
-- 📲 **Installable and shareable** - add muaps to your home screen for offline use; on Android, share a map file straight into the installed app
+- 📤 **Export a map as one file** - save a map and its reference points as a single `.muap` file to send to another Muaps user
+- 📲 **Installable and shareable** - add Muaps to your home screen for offline use; on Android, share a map file straight into the installed app
 - 🧪 **Try it without a map** - open the introduction demo (`#demo`) to place a point on a sample drawing and see your GPS dot on it; no map photo or saved data needed
 
 ## 🚀 Quick Start
@@ -39,15 +39,15 @@ npm run deploy
 For detailed setup instructions, see [QUICKSTART.md](QUICKSTART.md)
 
 ### Name and deployment
-The app is called **muaps** and is deployed from `barbuz/muaps` at `/muaps/`. The former `/byom/` path is not redirected. Maps and preferences live in origin-scoped browser storage, so an installed copy of the new path sees the same data; the old home-screen icon can be removed.
+The app is called **Muaps** and is deployed from `barbuz/muaps` at `/muaps/`. The former `/byom/` path is not redirected. Maps and preferences live in origin-scoped browser storage, so an installed copy of the new path sees the same data; the old home-screen icon can be removed.
 
 ### Install the app
-muaps is a PWA, so it can be installed from the browser. On Android and desktop Chromium the landing page offers **Install** once the browser reports the app is installable; on iOS Safari, use Share → **Add to Home Screen**. On Android Firefox, install from the browser menu. Installing keeps the app shell and your maps available offline, and it is required for the Android "share to muaps" and desktop "open with muaps" routes. The prompt can be dismissed.
+Muaps is a PWA, so it can be installed from the browser. On Android and desktop Chromium the landing page offers **Install** once the browser reports the app is installable; on iOS Safari, use Share → **Add to Home Screen**. On Android Firefox, install from the browser menu. Installing keeps the app shell and your maps available offline, and it is required for the Android "share to Muaps" and desktop "open with Muaps" routes. The prompt can be dismissed.
 
 ## 📖 How It Works
 
 ### Try the demo first
-The landing page's **See how it works** button opens a short introduction demo at `#demo` (the **?** button in the bottom-right corner opens the full guide, which links to the same tutorial). It draws a sample map with one known point and starts the location watch as soon as it opens; tap **Next**, and if a fix is already available the waiting step is skipped. The drawing opens fitted to the whole screen and does not zoom in when the fix arrives, so you can pan and zoom as you like. The known flag stays hidden until the "Add a reference point" step. On a computer, the demo notes that muaps is made for mobile GPS and that the location is often approximate and does not move. Once a fix arrives, tap the ring at the centre and choose **I'm here**: the demo opens the same point sheet as the viewer, adds your location as a second point, fits the map from the two, and puts your dot on the ring. The dot then moves with you. A single panel walks through a short sequence — the reference point, the dot, the two modes, what to do if the position looks off — and only at the end offers **Add a real map**. The modes step explains points mode and view mode, and the flag button unlocks after the fit so you can try it. The last message opens an in-app guide overlay (scrollable, with a close button) that explains what more points do and how to place them well. After the fit, tapping the map or a flag uses the viewer's normal add and edit flow, still in memory. The demo reuses the viewer's canvas, flags, menu and center-on-me button. The menu keeps Color and Grid, which act on the drawing, and leaves out the actions that need a saved map (Rename, Debug, Export). Nothing is written: the drawing and its points stay in memory, and **Add a real map**, **Quit** or **Exit** returns to the landing page.
+The landing page's **See how it works** button opens a short introduction demo at `#demo` (the **?** button in the bottom-right corner opens the full guide, which links to the same tutorial). It draws a sample map with one known point and starts the location watch as soon as it opens; tap **Next**, and if a fix is already available the waiting step is skipped. The drawing opens fitted to the whole screen and does not zoom in when the fix arrives, so you can pan and zoom as you like. The known flag stays hidden until the "Add a reference point" step. On a computer, the demo notes that Muaps is made for mobile GPS and that the location is often approximate and does not move. Once a fix arrives, tap the ring at the centre and choose **I'm here**: the demo opens the same point sheet as the viewer, adds your location as a second point, fits the map from the two, and puts your dot on the ring. The dot then moves with you. A single panel walks through a short sequence — the reference point, the dot, the two modes, what to do if the position looks off — and only at the end offers **Add a real map**. The modes step explains points mode and view mode, and the flag button unlocks after the fit so you can try it. The last message opens an in-app guide overlay (scrollable, with a close button) that explains what more points do and how to place them well. After the fit, tapping the map or a flag uses the viewer's normal add and edit flow, still in memory. The demo reuses the viewer's canvas, flags, menu and center-on-me button. The menu keeps Color and Grid, which act on the drawing, and leaves out the actions that need a saved map (Rename, Debug, Export). Nothing is written: the drawing and its points stay in memory, and **Add a real map**, **Quit** or **Exit** returns to the landing page.
 
 ### 1. Add a Map
 On the landing page, use the camera or file upload to add a map image or PDF. On an empty library, the **Add a photo of a map, or a PDF, to begin** prompt opens the same picker. A PDF is rasterised to an image when you add it; if it has more than one page, a preview with a page slider lets you pick the right one. Everything is stored locally in IndexedDB.
@@ -84,7 +84,7 @@ The **Export map** action in the viewer menu saves the map as a single `.muap` f
 
 Where the browser accepts a `.muap` file in its native share sheet (iOS Safari), **Export map** offers the sheet. Chrome and other Chromium browsers only pass a fixed list of file types through Web Share — images, audio, video, PDF, plain text and a few others — so they reject the archive and the app downloads it instead. On Android, send the downloaded file from Files or the download notification.
 
-To import one, add it like any other map (camera or files); muaps recognises the `.muap` file and stores the map and its points in one step. An **installed** muaps also registers as a share target on Android: share a `.muap`, image or PDF from Files, a chat app or Drive, and muaps opens and imports it. Because a `.muap` is a ZIP, Android may also offer muaps for ordinary ZIP files; muaps tells you when a file is not a muaps map. On desktop ChromeOS/macOS/Windows/Linux, an **installed** muaps registers as a handler for `.muap` files, so opening one from the file manager launches muaps and imports it directly (the File Handling API; it is desktop-only). iOS supports neither receiving route, so the file picker is the only import path there. A file written by a newer muaps still imports on a best-effort basis, with a warning. An archive is read defensively: each entry's CRC-32 and size are checked, entry names cannot escape the archive, and an oversized archive is refused before it is decompressed. Picking a file that is not a muaps archive at all gives a specific "not a muaps map file" message rather than a generic failure.
+To import one, add it like any other map (camera or files); Muaps recognises the `.muap` file and stores the map and its points in one step. An **installed** Muaps also registers as a share target on Android: share a `.muap`, image or PDF from Files, a chat app or Drive, and Muaps opens and imports it. Because a `.muap` is a ZIP, Android may also offer Muaps for ordinary ZIP files; Muaps tells you when a file is not a Muaps map. On desktop ChromeOS/macOS/Windows/Linux, an **installed** Muaps registers as a handler for `.muap` files, so opening one from the file manager launches Muaps and imports it directly (the File Handling API; it is desktop-only). iOS supports neither receiving route, so the file picker is the only import path there. A file written by a newer Muaps still imports on a best-effort basis, with a warning. An archive is read defensively: each entry's CRC-32 and size are checked, entry names cannot escape the archive, and an oversized archive is refused before it is decompressed. Picking a file that is not a Muaps archive at all gives a specific "not a Muaps map file" message rather than a generic failure.
 
 ## 🔬 Transform Methods
 
@@ -146,7 +146,7 @@ muaps/
 - **Desktop**: Chrome, Edge, Firefox, Safari (latest versions)
 - **Mobile**: iOS Safari 15+, Chrome Android 80+, Firefox for Android (GPS has [known browser bugs](#known-gps-issues))
 - **Required**: IndexedDB, Geolocation API, Canvas, Touch Events
-- **Exporting and receiving maps**: **Export map** saves a `.muap` file. iOS Safari may offer the native share sheet; Chrome and other Chromium browsers only pass a fixed list of file types through Web Share, so they download the file instead. Reading a `.muap` works everywhere. An installed muaps can receive files natively on Android (share target) and on desktop Chrome/Edge (ChromeOS, macOS, Windows, Linux; File Handling). iOS supports neither, so the file picker is the only import path there.
+- **Exporting and receiving maps**: **Export map** saves a `.muap` file. iOS Safari may offer the native share sheet; Chrome and other Chromium browsers only pass a fixed list of file types through Web Share, so they download the file instead. Reading a `.muap` works everywhere. An installed Muaps can receive files natively on Android (share target) and on desktop Chrome/Edge (ChromeOS, macOS, Windows, Linux; File Handling). iOS supports neither, so the file picker is the only import path there.
 
 ## 🐛 Known GPS issues
 

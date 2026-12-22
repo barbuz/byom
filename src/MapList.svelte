@@ -111,7 +111,7 @@
     }
   }
 
-  // An installed muaps can receive files two ways: desktop Chromium opens a
+  // An installed Muaps can receive files two ways: desktop Chromium opens a
   // `.muap` through File Handling, and Android hands one over through a share
   // target. Both deliver files here; the file input is the fallback elsewhere.
   onMount(() => {
@@ -335,7 +335,7 @@
       requestPersistentStorage();
     } catch (error) {
       console.error('Error processing file:', error);
-      // A file that is not a muaps archive at all (e.g. an ordinary `.zip`) gets
+      // A file that is not a Muaps archive at all (e.g. an ordinary `.zip`) gets
       // a specific message; a genuine bug in the import path stays generic.
       if (error instanceof NotMuapsError) {
         alert(`${file.name} is not a Muaps map file. Choose a map image, a PDF, or a .muap file.`);

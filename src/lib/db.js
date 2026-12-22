@@ -1,4 +1,4 @@
-// IndexedDB wrapper for muaps
+// IndexedDB wrapper for Muaps
 
 import { normalizeOverlayColor } from './overlayColor.js';
 

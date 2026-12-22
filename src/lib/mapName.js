@@ -15,7 +15,7 @@ const MAX_LENGTH = 80;
 
 const PAGE_SUFFIX = /\s*\(page\s+\d+\s*\/\s*\d+\)\s*$/i;
 // LEGACY(byom): `byom` is the app's former archive extension.
-const KNOWN_EXTENSION = /\.(?:jpe?g|png|webp|gif|bmp|heic|heif|avif|tiff?|svg|pdf|muaps|byom|zip|jfif)$/i;
+const KNOWN_EXTENSION = /\.(?:jpe?g|png|webp|gif|bmp|heic|heif|avif|tiff?|svg|pdf|muap|byom|zip|jfif)$/i;
 const SEPARATED_DATE = /(?<!\d)(\d{4})[-_. ](\d{2})[-_. ](\d{2})(?!\d)/;
 const COMPACT_DATE = /(?<!\d)(\d{4})(\d{2})(\d{2})(?!\d)/;
 const CLOCK_TIME = /\b\d{1,2}[.:-]\d{2}(?:[.:-]\d{2})?\b/g;

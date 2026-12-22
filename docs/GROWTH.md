@@ -1,4 +1,4 @@
-# muaps growth plan
+# Muaps growth plan
 
 **Status:** working draft — started December 2026, revised to follow the app's
 lean-code philosophy. Not definitive. Treat it as a living document: keep what
@@ -14,7 +14,7 @@ traffic to leak.
 
 ## Lean principles
 
-muaps is deliberately lean: no piece of code ships unless it serves the user's
+Muaps is deliberately lean: no piece of code ships unless it serves the user's
 task. Growth follows the same rule.
 
 1. **The app only grows by being better at its job.** Every runtime line must
@@ -35,7 +35,7 @@ task. Growth follows the same rule.
 
 ## The short diagnosis
 
-The product is not the bottleneck. muaps is unusually differentiated: it
+The product is not the bottleneck. Muaps is unusually differentiated: it
 georeferences **any** map photo/PDF, handles **not-to-scale** maps with an MLS
 warp, works **offline**, needs **no account**, and has a built-in **`.muap`**
 share format. That is a real wedge against Avenza, OruxMaps and Gaia.
@@ -50,7 +50,7 @@ This plan deliberately does **not** add analytics. Growth decisions are made
 from conversations, external platform signals, and the product's own sharing
 loop.
 
-One naming caution: "muaps" is short and pronounceable, but always pair it with
+One naming caution: "Muaps" is short and pronounceable, but always pair it with
 **"Maps usually are paper sheets"** in titles and metadata, and use a distinctive
 domain and icon so it is not confused with an unrelated product.
 
@@ -68,7 +68,7 @@ no account.*
 2. **Offline & private** — no server, no account, data stays on the device.
 3. **Free & open** — MIT, portable `.muap` files, no lock-in.
 
-**The sharpest honest comparison:** *"Avenza needs a georeferenced PDF. muaps
+**The sharpest honest comparison:** *"Avenza needs a georeferenced PDF. Muaps
 needs a photo."* That single line explains why the product exists and who it is
 for. Verify Avenza's current pricing and terms before publishing any comparison
 page, but the structural difference is real.
@@ -114,7 +114,7 @@ content, configuration and conversations.
 2. **Keep the first real map short.** A 3-step hint (*add a map → mark 2 places
    you know → walk*) and a "2 points is enough" line. No onboarding framework.
 3. **Make the `.muap` recipient path clear, statically first.** Add a short
-   "You have been sent a muaps map" page or section explaining install + open.
+   "You have been sent a Muaps map" page or section explaining install + open.
    Add in-app recipient code only if people report confusion.
 4. **Test iOS for real.** Installed PWAs on iOS have geolocation/storage quirks
    and no background GPS. Document "keep this tab open," recommend Chrome on
@@ -150,7 +150,7 @@ content, configuration and conversations.
 
 - [ ] Join 5 communities and participate without linking for a week
       (r/hiking, r/skiing, r/orienteering, r/gis, r/PWA). Then answer questions
-      where muaps is genuinely the answer, disclosing you are the maker.
+      where Muaps is genuinely the answer, disclosing you are the maker.
 - [ ] Write a useful article when there is something worth saying (not a weekly
       quota).
 - [ ] Outreach to 10–20 micro-creators/newsletters in hiking, skiing,
@@ -247,7 +247,7 @@ These are ideas, not a quota. Use whichever fits the moment.
 - "Your park's PDF map, with your location on it."
 - "How to georeference a map without GIS."
 - "Paper map + phone = the navigation app nobody built."
-- "Why your GPS dot is on the wrong side of a stylised map (and how muaps fixes it)."
+- "Why your GPS dot is on the wrong side of a stylised map (and how Muaps fixes it)."
 - "Georeference a campus map in 2 minutes."
 - "The map on the museum wall, in your pocket."
 - "What happens when you cross the antimeridian on a hand-drawn map."
@@ -311,7 +311,7 @@ pulls. No visitor or activation targets without instrumentation.
 - **Map copyright:** personal use of a photographed map is generally fine;
   redistributing it (`.muap`, public gallery) may not be. Add clear guidance and
   a takedown path. Only host maps with rights.
-- **Safety:** never position muaps as a replacement for avalanche, marine, or
+- **Safety:** never position Muaps as a replacement for avalanche, marine, or
   official navigation. Add a visible disclaimer, especially for
   ski/backcountry.
 - **iOS/PWA limits:** no background GPS, storage can be evicted, installed-PWA
@@ -386,7 +386,7 @@ Reference Point dialog → **Use GPS** → **Save Point** → real dot → "the 
 when you do" → **Next** → "that's all you need; add another point or fix one by
 tapping it" → **Next** → "keep playing or add a real map", with **Add a real map**
 and a button that opens the guide overlay. The known flag stays hidden until the
-place step. On a computer the panel notes that muaps is made for mobile GPS and
+place step. On a computer the panel notes that Muaps is made for mobile GPS and
 that the location is often approximate and does not move.
 
 **One panel:** the old top banner and its Skip button are gone; the bottom panel

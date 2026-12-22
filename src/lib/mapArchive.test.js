@@ -317,7 +317,7 @@ describe('buildMapArchive / readMapArchive', () => {
   });
 
   it('throws a NotMuapsError for an archive that is not a muaps file', async () => {
-    // A valid ZIP that is simply not a muaps archive (no map.json inside).
+    // A valid ZIP that is simply not a Muaps archive (no map.json inside).
     const zip = zipStore([{ name: 'holiday.txt', data: encoder.encode('hi') }]);
     const error = await readMapArchive(new Blob([zip])).catch((e) => e);
     expect(error).toBeInstanceOf(NotMuapsError);
@@ -325,7 +325,7 @@ describe('buildMapArchive / readMapArchive', () => {
   });
 
   it('does not flag a damaged muaps archive as NotMuapsError', async () => {
-    // map.json exists but is corrupt: a broken muaps file, not a different file
+    // map.json exists but is corrupt: a broken Muaps file, not a different file
     // type, so the caller keeps the generic failure path.
     const zip = zipStore([{ name: MAP_ENTRY_NAME, data: encoder.encode('{ not json') }]);
     const error = await readMapArchive(new Blob([zip])).catch((e) => e);
@@ -512,7 +512,7 @@ describe('isMuapsFile', () => {
     expect(await isMuapsFile({ name: 'map.muap', type: '' })).toBe(true);
   });
 
-  it('accepts the muaps MIME type only when the magic bytes agree', async () => {
+  it('accepts the muap MIME type only when the magic bytes agree', async () => {
     const zip = zipStore([{ name: 'a', data: new Uint8Array([1]) }]);
     const file = new Blob([zip], { type: 'application/x-muap' });
     file.name = 'map';
