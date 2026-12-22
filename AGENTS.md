@@ -130,8 +130,8 @@ call sites. When old archives and preferences no longer need to import:
 1. Delete `src/lib/legacy.js` and `src/lib/legacy.test.js`.
 2. `src/lib/mapArchive.js`: drop the legacy imports, the `LEGACY_ARCHIVE_FORMATS`
    set and its `validateDocument` arm; require `muaps-map`, and drop the former
-   `byom-map`/`muap-map` formats, the former extension from `isMuapsFile` and the
-   former MIME type from `ZIP_MAGIC_TYPES`.
+   `byom-map` format, the former extension from `isMuapsFile` and the former MIME
+   type from `ZIP_MAGIC_TYPES`.
 3. `src/lib/theme.js`, `src/lib/mapMode.js`, `src/lib/install.js`: drop the
    `legacyStorageKey(...)` fallback reads.
 4. `index.html`: drop the `?? localStorage.getItem('byom:theme')` fallback.

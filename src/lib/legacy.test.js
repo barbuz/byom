@@ -46,9 +46,9 @@ describe('legacy BYOM compatibility', () => {
     expect(await isMuapsFile(notZip)).toBe(false);
   });
 
-  it.each(['byom-map', 'muap-map'])('imports an archive with the %s format marker', async (format) => {
+  it('imports an archive with the former byom-map format marker', async () => {
     const doc = {
-      format,
+      format: 'byom-map',
       formatVersion: 1,
       map: { name: 'Legacy map', imageFile: 'image.png', imageMime: 'image/png' },
       referencePoints: [],

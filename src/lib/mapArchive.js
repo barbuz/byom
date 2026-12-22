@@ -37,9 +37,8 @@ export const MUAPS_EXTENSION = '.muap';
 export const ARCHIVE_MIME = 'application/x-muap';
 export const MAP_ENTRY_NAME = 'map.json';
 
-// LEGACY(byom): archives written before the rename still import. `muap-map`
-// is the intermediate name used before this rename.
-const LEGACY_ARCHIVE_FORMATS = new Set([LEGACY_ARCHIVE_FORMAT, 'muap-map']);
+// LEGACY(byom): archives written before the rename still import.
+const LEGACY_ARCHIVE_FORMATS = new Set([LEGACY_ARCHIVE_FORMAT]);
 
 // ZIP MIME types that may still arrive from desktop zip tools or older exports.
 const ZIP_MIME_TYPES = new Set(['application/zip', 'application/x-zip-compressed']);
