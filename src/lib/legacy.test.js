@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { zipSync } from 'fflate';
-import { isMuapFile, MAP_ENTRY_NAME, readMapArchive } from './mapArchive.js';
+import { isMuapsFile, MAP_ENTRY_NAME, readMapArchive } from './mapArchive.js';
 import { legacyStorageKey } from './legacy.js';
 import { readPointsMode } from './mapMode.js';
 import { isDismissed } from './install.js';
@@ -32,23 +32,23 @@ describe('legacy BYOM compatibility', () => {
   });
 
   it('accepts the former .byom extension', async () => {
-    expect(await isMuapFile({ name: 'map.byom', type: '' })).toBe(true);
+    expect(await isMuapsFile({ name: 'map.byom', type: '' })).toBe(true);
   });
 
   it('accepts the former MIME type only when the magic bytes agree', async () => {
     const zip = zipStore([{ name: 'a', data: new Uint8Array([1]) }]);
     const file = new File([zip], 'map', { type: 'application/x-byom' });
-    expect(await isMuapFile(file)).toBe(true);
+    expect(await isMuapsFile(file)).toBe(true);
 
     const notZip = new File([new Uint8Array([1, 2, 3, 4])], 'map', {
       type: 'application/x-byom',
     });
-    expect(await isMuapFile(notZip)).toBe(false);
+    expect(await isMuapsFile(notZip)).toBe(false);
   });
 
-  it('imports an archive with the former byom-map format marker', async () => {
+  it.each(['byom-map', 'muap-map'])('imports an archive with the %s format marker', async (format) => {
     const doc = {
-      format: 'byom-map',
+      format,
       formatVersion: 1,
       map: { name: 'Legacy map', imageFile: 'image.png', imageMime: 'image/png' },
       referencePoints: [],

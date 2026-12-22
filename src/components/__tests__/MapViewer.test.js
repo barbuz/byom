@@ -648,7 +648,7 @@ describe("MapViewer menu", () => {
       assert.ok(raw, "the log is written before the page opens");
       return JSON.parse(raw);
     });
-    assert.equal(stored.app, "muap");
+    assert.equal(stored.app, "muaps");
     assert.match(stored.text, /Build: v\d/);
     assert.match(stored.text, /GPS fix: 40\.500000, -73\.500000 \(±20 m\)/);
     assert.match(stored.text, /Drop the log on the feedback page/);
@@ -2775,12 +2775,12 @@ describe("MapViewer demo", () => {
     expect(screen.getByRole("button", { name: /Add a real map/ })).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: /here$/ }));
-    await screen.findByRole("dialog", { name: /Getting the best from muap/ });
+    await screen.findByRole("dialog", { name: /Getting the best from Muaps/ });
     expect(screen.getByText(/Two points: place, scale and rotate/)).toBeTruthy();
 
     fireEvent.keyDown(window, { key: "Escape" });
     await flushPromises();
-    expect(screen.queryByRole("dialog", { name: /Getting the best from muap/ })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: /Getting the best from Muaps/ })).toBeNull();
   });
 
   it("does not advance on movement; Next moves to the modes message", async () => {
@@ -2869,7 +2869,7 @@ describe("MapViewer demo", () => {
     ).toBe(false);
 
     // The demo writes nothing, not even the remembered mode.
-    expect(localStorage.getItem("muap:points-mode:demo")).toBeNull();
+    expect(localStorage.getItem("muaps:points-mode:demo")).toBeNull();
 
     // The wrap-up step does not assume points mode.
     fireEvent.click(demoButton(/Next/));

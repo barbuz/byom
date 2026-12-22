@@ -11,7 +11,7 @@
       <span class="app-footer__lockup" aria-hidden="true">{@html BARBUZ_LOCKUP}</span>
     </a>
     <span class="app-footer__dot" aria-hidden="true">·</span>
-    <a href="https://github.com/barbuz/muap">source <span aria-hidden="true">↗</span></a>
+    <a href="https://github.com/barbuz/muaps">source <span aria-hidden="true">↗</span></a>
     <span class="app-footer__dot" aria-hidden="true">·</span>
     <a href="https://donate.stripe.com/9B6eVd1madcF8Dt8yp1gs00">leave a tip <span aria-hidden="true">↗</span></a>
     {#if onReport}

@@ -1,9 +1,9 @@
 {
-  "name": "muap",
+  "name": "muaps",
   "version": "2026.12.49",
   "license": "MIT",
   "type": "module",
-  "description": "muap - Maps Usually Are Paper: georeference map photos and view GPS location offline",
+  "description": "muaps - Maps usually are paper sheets: georeference map photos and view GPS location offline",
   "scripts": {
     "dev": "vite",
     "build": "vite build",

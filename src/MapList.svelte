@@ -3,7 +3,7 @@
   import { getAllMaps, getAllReferencePoints, addMap, importMap, deleteMap, renameMap } from './lib/db.js';
   import { createPositionWatch } from './lib/geolocation.js';
   import { isPdfFile, loadPdf, renderPdfPageToBlob, PdfReaderUnavailableError } from './lib/pdf.js';
-  import { isMuapFile, readMapArchive, NotMuapError } from './lib/mapArchive.js';
+  import { isMuapsFile, readMapArchive, NotMuapsError } from './lib/mapArchive.js';
   import { consumeLaunchedFiles } from './lib/fileLaunch.js';
   import { consumeSharedFiles, clearShareTargetParam } from './lib/shareTarget.js';
   import { deriveMapName } from './lib/mapName.js';
@@ -111,7 +111,7 @@
     }
   }
 
-  // An installed muap can receive files two ways: desktop Chromium opens a
+  // An installed muaps can receive files two ways: desktop Chromium opens a
   // `.muap` through File Handling, and Android hands one over through a share
   // target. Both deliver files here; the file input is the fallback elsewhere.
   onMount(() => {
@@ -303,7 +303,7 @@
   // name, then store it.
   async function processFile(file) {
     try {
-      if (await isMuapFile(file)) {
+      if (await isMuapsFile(file)) {
         await importArchive(file);
         return;
       }
@@ -335,13 +335,13 @@
       requestPersistentStorage();
     } catch (error) {
       console.error('Error processing file:', error);
-      // A file that is not a muap archive at all (e.g. an ordinary `.zip`) gets
+      // A file that is not a muaps archive at all (e.g. an ordinary `.zip`) gets
       // a specific message; a genuine bug in the import path stays generic.
-      if (error instanceof NotMuapError) {
-        alert(`${file.name} is not a muap map file. Choose a map image, a PDF, or a .muap file.`);
+      if (error instanceof NotMuapsError) {
+        alert(`${file.name} is not a Muaps map file. Choose a map image, a PDF, or a .muap file.`);
       } else if (error instanceof PdfReaderUnavailableError) {
         alert(
-          "muap couldn't load the PDF reader. It is downloaded once and then cached, so it needs a connection the first time. Reconnect and try again, or add a screenshot of the page instead.",
+          "Muaps couldn't load the PDF reader. It is downloaded once and then cached, so it needs a connection the first time. Reconnect and try again, or add a screenshot of the page instead.",
         );
       } else if (isQuotaExceededError(error)) {
         alert('Not enough storage to add this map. Delete a map you no longer need and try again.');
@@ -520,7 +520,7 @@
   // `.muap` lets a shared map be picked like any other file; the generic zip
   // types are deliberately absent, so the dialog does not offer every `.zip` on
   // the device. A `.muap` whose extension was stripped still imports, because
-  // `isMuapFile` also matches a zip MIME with ZIP magic bytes. `.byom` in the
+  // `isMuapsFile` also matches a zip MIME with ZIP magic bytes. `.byom` in the
   // input's `accept` is LEGACY(byom): older archives remain importable.
   function openFilePicker() {
     fileInput.click();
@@ -532,8 +532,8 @@
     <div class="brand">
       <AppMark size={32} />
       <div class="brand-copy">
-        <h1>muap</h1>
-        <p>maps usually are paper</p>
+        <h1>Muaps</h1>
+        <p>Maps usually are paper sheets</p>
       </div>
     </div>
 

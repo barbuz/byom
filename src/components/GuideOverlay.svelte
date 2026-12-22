@@ -33,7 +33,7 @@
     bind:this={dialogEl}
   >
     <header class="guide-header">
-      <h2 id="guide-title">Getting the best from muap</h2>
+      <h2 id="guide-title">Getting the best from Muaps</h2>
       <button class="guide-close" onclick={onclose} aria-label="Close guide">
         <Icon name="x" size={20} />
       </button>
@@ -42,7 +42,7 @@
     <div class="guide-body">
       {#if showTutorial}
         <div class="guide-tutorial">
-          <p class="guide-tutorial-title">New to muap?</p>
+          <p class="guide-tutorial-title">New to Muaps?</p>
           <p>
             For the basics, try the <a href="#demo">short tutorial</a>. It takes less
             than a minute.
@@ -51,9 +51,9 @@
       {/if}
 
       <p class="guide-lead">
-        muap ties a picture to the real world with reference points: places you mark on
+        Muaps ties a picture to the real world with reference points: places you mark on
         the picture and give real coordinates. Two points are enough to start. More
-        points let muap follow a stretched or bent map more closely. Here is what each
+        points let Muaps follow a stretched or bent map more closely. Here is what each
         point adds, and how to place them well.
       </p>
 
@@ -70,7 +70,7 @@
       <section>
         <h3>Two points: place, scale and rotate</h3>
         <p>
-          Two reference points fit a similarity. muap uses them to position, scale and
+          Two reference points fit a similarity. Muaps uses them to position, scale and
           rotate the picture. This is the demo's fit, and it is enough for a flat map.
         </p>
       </section>
@@ -78,7 +78,7 @@
       <section>
         <h3>Three points: allow a stretch</h3>
         <p>
-          A third point lets muap stretch the picture independently in two directions
+          A third point lets Muaps stretch the picture independently in two directions
           (an affine fit). Use it when a scan or a photo is slightly stretched, for
           example a map photographed at an angle or printed at a different aspect ratio.
         </p>
@@ -87,7 +87,7 @@
       <section>
         <h3>Four or more: follow the paper</h3>
         <p>
-          With four or more points muap bends the picture locally to follow the paper
+          With four or more points Muaps bends the picture locally to follow the paper
           (a moving least-squares warp). Use more points when the map is folded, curved
           or distorted, or when you want the best accuracy near a particular place. Four
           to six well-spread points are usually enough. More points add local accuracy,
@@ -132,7 +132,7 @@
         <h3>If the position looks off</h3>
         <p>
           Tap a reference point to edit it. Add another point if the map is large or
-          distorted. muap warns you when the points are nearly in a straight line or when
+          distorted. Muaps warns you when the points are nearly in a straight line or when
           the map folds; both usually mean a point is misplaced or the layout needs one
           more point off the line.
         </p>

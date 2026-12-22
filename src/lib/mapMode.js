@@ -9,7 +9,7 @@
 
 import { legacyStorageKey } from './legacy.js';
 
-const KEY_PREFIX = 'muap:points-mode:';
+const KEY_PREFIX = 'muaps:points-mode:';
 
 /** Resolve a storage object, tolerating browsers where localStorage throws. */
 function resolveStorage(storage) {

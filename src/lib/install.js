@@ -9,7 +9,7 @@
 
 import { legacyStorageKey } from './legacy.js';
 
-const DISMISS_KEY = 'muap:install-dismissed';
+const DISMISS_KEY = 'muaps:install-dismissed';
 
 function standaloneFor(win, nav) {
   const media =

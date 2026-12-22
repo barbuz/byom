@@ -2,7 +2,7 @@
 import { get, writable } from 'svelte/store';
 import { legacyStorageKey } from './legacy.js';
 
-const THEME_KEY = 'muap:theme';
+const THEME_KEY = 'muaps:theme';
 
 export const THEMES = {
   LIGHT: 'light',

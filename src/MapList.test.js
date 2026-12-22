@@ -135,7 +135,7 @@ describe('MapList sections', () => {
     await screen.findByText('Downtown');
 
     fireEvent.click(screen.getByRole('button', { name: /how it works/i }));
-    await screen.findByRole('dialog', { name: /getting the best from muap/i });
+    await screen.findByRole('dialog', { name: /getting the best from Muaps/i });
     expect(screen.getByRole('link', { name: /short tutorial/i }).getAttribute('href')).toBe('#demo');
   });
 
@@ -745,7 +745,7 @@ describe('MapList add map', () => {
     expect(accept).toContain('.muap');
     expect(accept).toContain('.byom');
     // The dialog must not offer every .zip on the device; a stripped-extension
-    // archive still imports via isMuapFile's zip-magic check.
+    // archive still imports via isMuapsFile's zip-magic check.
     expect(accept).not.toContain('application/zip');
   });
 });
@@ -800,7 +800,7 @@ describe('MapList .muap imports', () => {
 
     // A newer-version archive still parses; the picker imports it best-effort.
     const doc = {
-      format: 'muap-map',
+      format: 'muaps-map',
       formatVersion: 99,
       map: { name: 'From the future', imageFile: 'image.png', imageMime: 'image/png', imageWidth: 800, imageHeight: 600 },
       referencePoints: [{ u: 0.1, v: 0.2, lon: 8.0, lat: 47.0 }],
@@ -817,7 +817,7 @@ describe('MapList .muap imports', () => {
     expect(alertSpy).toHaveBeenCalledWith(expect.stringMatching(/newer version/i));
   });
 
-  it('gives a specific message when a file is not a muap archive', async () => {
+  it('gives a specific message when a file is not a muaps archive', async () => {
     const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     dbMocks.getAllMaps.mockResolvedValue([]);
@@ -829,14 +829,14 @@ describe('MapList .muap imports', () => {
     selectFiles([bogus]);
 
     await waitFor(() => expect(alertSpy).toHaveBeenCalledWith(
-      expect.stringMatching(/broken\.muap is not a muap map file/),
+      expect.stringMatching(/broken\.muap is not a Muaps map file/),
     ));
     expect(dbMocks.importMap).not.toHaveBeenCalled();
     expect(dbMocks.addMap).not.toHaveBeenCalled();
     errorSpy.mockRestore();
   });
 
-  it('explains that an ordinary .zip is not a muap map', async () => {
+  it('explains that an ordinary .zip is not a muaps map', async () => {
     const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     dbMocks.getAllMaps.mockResolvedValue([]);
@@ -844,19 +844,19 @@ describe('MapList .muap imports', () => {
     render(MapList);
     await screen.findByText(/no maps yet/i);
 
-    // A valid ZIP that simply is not a muap archive (no map.json inside).
+    // A valid ZIP that simply is not a muaps archive (no map.json inside).
     const zip = zipStore([{ name: 'holiday.txt', data: new TextEncoder().encode('hi') }]);
     selectFiles([new File([zip], 'holiday-photos.zip', { type: 'application/zip' })]);
 
     await waitFor(() => expect(alertSpy).toHaveBeenCalledWith(
-      expect.stringMatching(/holiday-photos\.zip is not a muap map file/),
+      expect.stringMatching(/holiday-photos\.zip is not a Muaps map file/),
     ));
     expect(dbMocks.importMap).not.toHaveBeenCalled();
     expect(dbMocks.addMap).not.toHaveBeenCalled();
     errorSpy.mockRestore();
   });
 
-  it('keeps the generic message for a damaged muap archive', async () => {
+  it('keeps the generic message for a damaged muaps archive', async () => {
     const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     dbMocks.getAllMaps.mockResolvedValue([]);
@@ -864,8 +864,8 @@ describe('MapList .muap imports', () => {
     render(MapList);
     await screen.findByText(/no maps yet/i);
 
-    // map.json is present but corrupt: a broken muap file, not a wrong file
-    // type, so the message stays generic rather than claiming it is not muap.
+    // map.json is present but corrupt: a broken muaps file, not a wrong file
+    // type, so the message stays generic rather than claiming it is not muaps.
     const zip = zipStore([{ name: 'map.json', data: new TextEncoder().encode('{ not json') }]);
     selectFiles([new File([zip], 'damaged.muap', { type: 'application/zip' })]);
 
@@ -938,9 +938,9 @@ describe('MapList feedback', () => {
       expect(raw).toBeTruthy();
       return JSON.parse(raw);
     });
-    expect(stored.app).toBe('muap');
+    expect(stored.app).toBe('muaps');
     expect(stored.label).toBe('library log');
-    expect(stored.text).toContain('muap — library log');
+    expect(stored.text).toContain('Muaps — library log');
     expect(stored.text).toContain('Maps: 3');
     expect(stored.text).toContain('Sections: here 1 · incomplete 1 · other 1');
     expect(stored.text).toContain('Downtown');

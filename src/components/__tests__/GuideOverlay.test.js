@@ -8,7 +8,7 @@ describe("GuideOverlay", () => {
     render(GuideOverlay, { props: { onclose } });
 
     expect(
-      screen.getByRole("dialog", { name: /Getting the best from muap/ }),
+      screen.getByRole("dialog", { name: /Getting the best from Muaps/ }),
     ).toBeTruthy();
     expect(screen.getByText(/Two points: place, scale and rotate/)).toBeTruthy();
     expect(screen.getByText(/Points mode and view mode/)).toBeTruthy();

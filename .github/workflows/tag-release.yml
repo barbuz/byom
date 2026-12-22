@@ -85,7 +85,7 @@ jobs:
           tag="v${{ steps.version.outputs.version }}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -a "$tag" -m "muap $tag"
+          git tag -a "$tag" -m "muaps $tag"
           git push origin "$tag"
           echo "tag=${tag}" >> "$GITHUB_OUTPUT"
 

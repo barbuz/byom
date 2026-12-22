@@ -25,12 +25,12 @@
 </script>
 
 {#if visible}
-  <div class="install-prompt" role="region" aria-label="Install muap">
+  <div class="install-prompt" role="region" aria-label="Install Muaps">
     <div class="install-prompt__copy">
       {#if state.canPrompt}
-        <p><strong>Install muap</strong> to keep your maps on this device and use them offline.</p>
+        <p><strong>Install Muaps</strong> to keep your maps on this device and use them offline.</p>
       {:else}
-        <p><strong>Install muap:</strong> tap Share, then <strong>Add to Home Screen</strong>.</p>
+        <p><strong>Install Muaps:</strong> tap Share, then <strong>Add to Home Screen</strong>.</p>
       {/if}
     </div>
     {#if state.canPrompt}

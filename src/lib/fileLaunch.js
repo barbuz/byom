@@ -1,4 +1,4 @@
-// File Handling API glue: when an *installed* muap is registered as the handler
+// File Handling API glue: when an *installed* muaps is registered as the handler
 // for `.muap` files (see `file_handlers` in public/manifest.json), the OS
 // launches the app with the file and the browser delivers it through
 // `window.launchQueue`. This is Chromium-only and, per Chrome's own docs,

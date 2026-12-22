@@ -1950,7 +1950,7 @@
         {#if isDesktop}
           <p class="demo-text demo-text-note">
             <Icon name="lightbulb" size={14} className="icon-inline" />
-            muap is made for mobile GPS. On a computer, your location is approximate and
+            Muaps is made for mobile GPS. On a computer, your location is approximate and
             may not move.
           </p>
         {/if}
@@ -2055,7 +2055,7 @@
         {#if isDesktop}
           <p class="demo-text demo-text-note">
             <Icon name="lightbulb" size={14} className="icon-inline" />
-            muap is made for mobile GPS. On a computer, your location is approximate and
+            Muaps is made for mobile GPS. On a computer, your location is approximate and
             may not move.
           </p>
         {/if}

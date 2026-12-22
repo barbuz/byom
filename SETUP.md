@@ -1,4 +1,4 @@
-# Instructions for Setting Up muap
+# Instructions for Setting Up muaps
 
 ## Icon Setup
 

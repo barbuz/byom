@@ -1,5 +1,5 @@
 /**
- * The muap mark: barbuz's "b" (public/barbuz-mark.svg) flipped upside down,
+ * The muaps mark: barbuz's "b" (public/barbuz-mark.svg) flipped upside down,
  * with its bowl as a pennant. The bowl's own curve forms the pennant's top
  * edge and is mirrored below the tip, so the flag points sideways at
  * mid-height instead of down — using the bowl as the whole sail read as a

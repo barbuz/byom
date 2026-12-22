@@ -1,4 +1,4 @@
-# muap Quick Start Guide
+# muaps Quick Start Guide
 
 ## What You Have Now
 
@@ -34,7 +34,7 @@ A complete Progressive Web App for georeferencing map photos! Here's what's been
 ### 1. Install Dependencies
 
 ```powershell
-cd c:\Users\z5154862\muap
+cd c:\Users\z5154862\muaps
 npm install
 ```
 
@@ -108,7 +108,7 @@ That writes the favicon, the `any` and `maskable` PNGs, the iOS touch icon and `
 
 ### 2. Update Repository Name
 
-If your GitHub repo isn't named "muap", update these files:
+If your GitHub repo isn't named "muaps", update these files:
 
 **vite.config.js:**
 ```js

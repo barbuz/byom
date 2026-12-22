@@ -1,6 +1,6 @@
-# muap - Troubleshooting Guide
+# muaps - Troubleshooting Guide
 
-Common issues and solutions for the muap (Maps Usually Are Paper) app.
+Common issues and solutions for the muaps (Maps usually are paper sheets) app.
 
 ## Installation Issues
 
@@ -143,7 +143,7 @@ npm run dev -- --port 3000
 
 ### PDF import fails offline
 
-**Problem**: Adding a PDF shows "muap couldn't load the PDF reader".
+**Problem**: Adding a PDF shows "muaps couldn't load the PDF reader".
 
 **Why**: PDF.js and its worker are large files that are downloaded on the first
 PDF import and cached afterwards. A device that has never imported a PDF while
@@ -199,7 +199,7 @@ npm run build
 
 1. **Base path**: Ensure `vite.config.js` base matches repo name:
    ```js
-   base: '/muap/',  // Must match GitHub repo name
+   base: '/muaps/',  // Must match GitHub repo name
    ```
 
 2. **Check paths**: All assets should use relative or base-aware paths
@@ -248,7 +248,7 @@ the cache is missing or the worker is not controlling the launch.
    or fail, so the previous worker keeps serving the previous shell until it
    succeeds.
 2. **Check the caches**: DevTools → Application → Cache Storage should list
-   `muap-shell-<APP_VERSION>-<BUILD_ID>` (the HTML and icons) and `muap-assets`
+   `muaps-shell-<APP_VERSION>-<BUILD_ID>` (the HTML and icons) and `muaps-assets`
    (the hashed JS/CSS). If the shell cache is empty, storage was evicted.
 3. **Check the worker**: DevTools → Application → Service Workers should show
    the worker as *activated* and the page as *controlled*. If it is not, reload
@@ -272,7 +272,7 @@ the cache is missing or the worker is not controlling the launch.
 
 3. **Check the deployed build id**:
    The cache name is generated at build time as
-   `muap-shell-<APP_VERSION>-<BUILD_ID>`, where `BUILD_ID` is the deployed commit
+   `muaps-shell-<APP_VERSION>-<BUILD_ID>`, where `BUILD_ID` is the deployed commit
    SHA. If the old shell is still being served, confirm the deployed `sw.js`
    contains a new value (see Versioning in README.md). There is nothing to edit
    by hand — if the app shell is not updating, the build did not run the
@@ -296,7 +296,7 @@ IndexedDB, while the service worker only manages cached responses.
 
 2. **Check paths**: Icon paths in manifest.json must be absolute:
    ```json
-   "/muap/icon-192.png"
+   "/muaps/icon-192.png"
    ```
 
 3. **Clear cache**: PWA icons are aggressively cached
