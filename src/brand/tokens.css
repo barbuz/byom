@@ -78,9 +78,9 @@
   --danger: #b91c1c;
   --shadow: 0 18px 44px rgba(70, 58, 34, 0.12);
   --shadow-accent: 0 12px 30px rgba(29, 78, 216, 0.24);
-  --font-display: 'Instrument Serif', Georgia, serif;
+  --font-display: 'Fraunces', Georgia, serif;
   --font-body: 'Instrument Sans', system-ui, sans-serif;
-  --font-display-weight: 400;
+  --font-display-weight: 560;
   --c-text: #1b1a17;
   --c-line: #e6dfd1;
   --c-accent: #1d4ed8;

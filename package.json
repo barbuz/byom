@@ -1,6 +1,6 @@
 {
   "name": "muaps",
-  "version": "2026.12.49",
+  "version": "2026.12.50",
   "license": "MIT",
   "type": "module",
   "description": "Muaps - Maps usually are paper sheets: georeference map photos and view GPS location offline",
