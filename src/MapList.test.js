@@ -745,7 +745,7 @@ describe('MapList add map', () => {
     expect(accept).toContain('.muap');
     expect(accept).toContain('.byom');
     // The dialog must not offer every .zip on the device; a stripped-extension
-    // archive still imports via isByomFile's zip-magic check.
+    // archive still imports via isMuapFile's zip-magic check.
     expect(accept).not.toContain('application/zip');
   });
 });

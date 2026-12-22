@@ -135,10 +135,12 @@ call sites. When old archives and preferences no longer need to import:
    `legacyStorageKey(...)` fallback reads.
 4. `index.html`: drop the `?? localStorage.getItem('byom:theme')` fallback.
 5. `src/lib/mapName.js`: remove `byom` from `KNOWN_EXTENSION`.
-6. `src/MapList.svelte`: remove `.byom` from the file input's `accept`.
+6. `src/MapList.svelte`: remove `.byom` from the file input's `accept`, and the
+   matching assertion in `src/MapList.test.js`.
 7. `public/manifest.json` (JSON cannot carry the marker): remove `.byom` from
    `file_handlers` and `application/x-byom` from `share_target`.
-8. `public/sw.js`: remove `LEGACY_CACHE_PREFIX` and its filter arm.
+8. `public/sw.js`: remove `LEGACY_CACHE_PREFIX` and its filter arm, and the
+   former-cache case in `src/sw.test.js`.
 9. `src/lib/db.js`: do not rename `byom-db` without a migration. Copy the old
    database into `muap-db` first, or every stored map is orphaned.
 
