@@ -17,6 +17,7 @@ A Progressive Web App for georeferencing map photos and viewing your GPS locatio
 - 🌐 **Optional coordinate grid** - overlay a real lat/lon graticule that refines as you zoom in
 - 🎨 **Per-map overlay color** - recolour the flags, grid and position marker when a map's imagery needs it
 - 📤 **Export a map as one file** - save a map and its reference points as a single `.muap` file to send to another Muaps user
+- 📦 **Export the whole library** - pack every map into one file, for moving a collection to another device or a new address
 - 📲 **Installable and shareable** - add Muaps to your home screen for offline use; on Android, share a map file straight into the installed app
 - 🧪 **Try it without a map** - open the introduction demo (`#demo`) to place a point on a sample drawing and see your GPS dot on it; no map photo or saved data needed
 
@@ -86,6 +87,8 @@ Where the browser accepts a `.muap` file in its native share sheet (iOS Safari),
 
 To import one, add it like any other map (camera or files); Muaps recognises the `.muap` file and stores the map and its points in one step. The message points at [barbuz.github.io/muaps/#add-muap](https://barbuz.github.io/muaps/#add-muap), which opens Muaps already asking for the file, so a recipient installs and reads nothing first. An **installed** Muaps also registers as a share target on Android: share a `.muap`, image or PDF from Files, a chat app or Drive, and Muaps opens and imports it. Because a `.muap` is a ZIP, Android may also offer Muaps for ordinary ZIP files; Muaps tells you when a file is not a Muaps map. On desktop ChromeOS/macOS/Windows/Linux, an **installed** Muaps registers as a handler for `.muap` files, so opening one from the file manager launches Muaps and imports it directly (the File Handling API; it is desktop-only). iOS supports neither receiving route, so the file picker is the only import path there. A file written by a newer Muaps still imports on a best-effort basis, with a warning. An archive is read defensively: each entry's CRC-32 and size are checked, entry names cannot escape the archive, and an oversized archive is refused before it is decompressed. Picking a file that is not a Muaps archive at all gives a specific "not a Muaps map file" message rather than a generic failure.
 
+The whole library can travel as one file: **export all maps** in the landing page's footer builds a single `.muap` holding every map, each as a complete archive of its own, so a zip tool shows ordinary `.muap` files inside and each one imports through the same path as a single map. A progress pill reports which map is being packed. Add the file with **Add a map** and every map in it is imported; a map that fails is reported and the rest still land. A library is capped at 200 maps and 256 MB, and **Export map** in the viewer stays the way to send one map to somebody.
+
 ## 🔬 Transform Methods
 
 The app uses different mathematical transformations based on the number of reference points. The first two share the same representation - a 3x3 homogeneous matrix mapping image pixels to local east/north metres, plus the metric plane's origin - and are fitted in that metric plane rather than raw degrees, so they stay accurate at any latitude and map rotation. A single `Georeference` object (built by `createGeoreference`) exposes `geoToUV`/`uvToGeo` plus a footprint extent and a fold check, so every consumer holds one shape whether the map is projective or not.
@@ -113,6 +116,8 @@ muaps/
 │       ├── db.js                     # IndexedDB wrapper
 │       ├── transforms.js             # Transform algorithms
 │       ├── mapArchive.js             # `.muap` share format (ZIP read/write)
+│       ├── libraryArchive.js         # Whole-library archive (many `.muap` in one)
+│       ├── saveFile.js               # Share-sheet-or-download for a generated file
 │       ├── legacy.js                 # Compatibility with the former BYOM name
 │       ├── mapMatch.js               # Landing-page containment/classification
 │       ├── mapName.js                # Readable default names for imports

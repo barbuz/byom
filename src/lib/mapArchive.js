@@ -65,7 +65,7 @@ const ZIP_METHOD_DEFLATE = 8;
 
 // Bounds that keep a hostile or corrupt file from exhausting memory.
 const MAX_ENTRIES = 32;
-const MAX_TOTAL_UNCOMPRESSED_BYTES = 256 * 1024 * 1024;
+export const MAX_ARCHIVE_BYTES = 256 * 1024 * 1024;
 const MAX_REFERENCE_POINTS = 10000;
 
 // Thrown when a file is not a Muaps archive at all (a random ZIP, a wrong file
@@ -140,9 +140,10 @@ function assertSafeEntryName(name) {
  * declared sizes and methods are read here to reject a decompression bomb
  * *before* handing the bytes to fflate.
  * @param {Uint8Array} bytes
+ * @param {number} [maxEntries]
  * @returns {Map<string, {crc: number, size: number}>}
  */
-function declaredEntries(bytes) {
+function declaredEntries(bytes, maxEntries = MAX_ENTRIES) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const maxComment = 0xffff;
   const earliest = Math.max(0, bytes.byteLength - 22 - maxComment);
@@ -153,7 +154,7 @@ function declaredEntries(bytes) {
   if (eocd < 0) throw notMuaps('Not a Muaps archive: not a ZIP file');
 
   const entryCount = view.getUint16(eocd + 10, true);
-  if (entryCount > MAX_ENTRIES) {
+  if (entryCount > maxEntries) {
     throw new Error(`Invalid Muaps archive: too many entries (${entryCount})`);
   }
 
@@ -182,7 +183,7 @@ function declaredEntries(bytes) {
     }
 
     totalDeclared += size;
-    if (totalDeclared > MAX_TOTAL_UNCOMPRESSED_BYTES) {
+    if (totalDeclared > MAX_ARCHIVE_BYTES) {
       throw new Error('Invalid Muaps archive: uncompressed size is too large');
     }
     entries.set(name, { crc, size });
@@ -196,10 +197,12 @@ function declaredEntries(bytes) {
  * the inflating; this verifies each entry's name, declared size and CRC-32, so
  * truncation and corruption are still caught.
  * @param {Uint8Array} bytes
+ * @param {{maxEntries?: number}} [options] - a library container holds one entry
+ *   per map, so it raises the single-map entry cap.
  * @returns {Map<string, Uint8Array>}
  */
-export function unzip(bytes) {
-  const declared = declaredEntries(bytes);
+export function unzip(bytes, { maxEntries = MAX_ENTRIES } = {}) {
+  const declared = declaredEntries(bytes, maxEntries);
 
   let raw;
   try {

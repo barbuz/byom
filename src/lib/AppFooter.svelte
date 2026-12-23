@@ -1,7 +1,7 @@
 <script>
   import BARBUZ_LOCKUP from './barbuz-lockup.svg?raw';
 
-  let { version = '', onReport = null } = $props();
+  let { version = '', onReport = null, onExportAll = null } = $props();
 </script>
 
 <footer class="app-footer">
@@ -14,6 +14,12 @@
     <a href="https://github.com/barbuz/muaps">source <span aria-hidden="true">↗</span></a>
     <span class="app-footer__dot" aria-hidden="true">·</span>
     <a href="https://donate.stripe.com/9B6eVd1madcF8Dt8yp1gs00">leave a tip <span aria-hidden="true">↗</span></a>
+    {#if onExportAll}
+      <span class="app-footer__dot" aria-hidden="true">·</span>
+      <button type="button" class="app-footer__report" onclick={onExportAll}>
+        export all maps
+      </button>
+    {/if}
     {#if onReport}
       <span class="app-footer__dot" aria-hidden="true">·</span>
       <button type="button" class="app-footer__report" onclick={onReport}>
