@@ -65,6 +65,22 @@
   let summaries = $state([]);
   let loading = $state(true);
 
+  let { addMapIntent = false } = $props();
+  // A `#add-muap` link is what a sender's share text carries, so a recipient lands
+  // already asking for the file instead of hunting for the button. The prompt is
+  // dismissed by importing something or by asking for the ordinary list.
+  let addMapDismissed = $state(false);
+  // While the prompt is up, the empty state's own "add a map" hint would be a
+  // second, competing way to do the same thing.
+  const addMapPromptVisible = $derived(addMapIntent && !addMapDismissed);
+
+  function dismissAddMapPrompt() {
+    addMapDismissed = true;
+    // Drop the route with it, so a reload does not ask again; replaceState keeps
+    // the list from being asked to re-render a view it is already showing.
+    history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+  }
+
   // Pending PDF page choice. While non-null, a modal asks which page to import;
   // `resolve` settles the promise that processFile is awaiting.
   let pdfPicker = $state(null);
@@ -74,6 +90,7 @@
   let namePrompt = $state(null);
 
   let fileInput = $state(null);
+  let mapFileInput = $state(null);
   let helpOpen = $state(false);
 
   let userPosition = $state(null);
@@ -295,6 +312,9 @@
     }
 
     await loadMaps();
+    // An import that failed has already told the user why; leave the prompt up
+    // so the retry is still one tap away.
+    if (addMapIntent && summaries.length > 0) dismissAddMapPrompt();
     event.target.value = ''; // Reset input
   }
 
@@ -525,6 +545,15 @@
   function openFilePicker() {
     fileInput.click();
   }
+
+  // The received-file prompt asks for one archive, so it gets its own input
+  // rather than the library's: an `accept` that also lists images puts the
+  // camera and the photo picker in front of a recipient who needs the document.
+  // Extensions alone, because `.muap` has no registered MIME type; `isMuapsFile`
+  // still catches a file whose name lost its extension.
+  function openMapFilePicker() {
+    mapFileInput.click();
+  }
 </script>
 
 <div class="container">
@@ -554,9 +583,33 @@
       onchange={handleFileSelect}
       style="display: none;"
     />
+
+    <input
+      bind:this={mapFileInput}
+      type="file"
+      accept=".muap,.byom"
+      onchange={handleFileSelect}
+      style="display: none;"
+    />
   </header>
 
   <main class="content">
+  {#if addMapPromptVisible}
+    <section class="receive-card">
+      <h2>Open the map you were sent</h2>
+      <p>
+        Choose the <code>.muap</code> file from your downloads or messages. It
+        carries its own reference points, so there is nothing to set up.
+      </p>
+      <div class="receive-actions">
+        <button class="upload-btn" onclick={openMapFilePicker}>Choose the map file</button>
+        <button class="receive-dismiss" onclick={dismissAddMapPrompt}>
+          Show my maps
+        </button>
+      </div>
+    </section>
+  {/if}
+
   <InstallPrompt />
 
   {#if pdfPicker}
@@ -584,16 +637,18 @@
   {#if loading}
     <div class="loading">Loading maps...</div>
   {:else if summaries.length === 0}
-    <div class="empty-state">
-      <AppMark size={64} />
-      <p class="empty-title">No maps yet</p>
-      <button class="empty-hint" onclick={openFilePicker}>
-        Add a photo of a map, or a PDF, to begin.
-      </button>
-      <button class="empty-demo" onclick={() => (window.location.hash = '#demo')}>
-        See how it works
-      </button>
-    </div>
+    {#if !addMapPromptVisible}
+      <div class="empty-state">
+        <AppMark size={64} />
+        <p class="empty-title">No maps yet</p>
+        <button class="empty-hint" onclick={openFilePicker}>
+          Add a photo of a map, or a PDF, to begin.
+        </button>
+        <button class="empty-demo" onclick={() => (window.location.hash = '#demo')}>
+          See how it works
+        </button>
+      </div>
+    {/if}
   {:else}
     <section class="map-section">
       <div class="section-header">

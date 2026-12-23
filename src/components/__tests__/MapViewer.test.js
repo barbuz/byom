@@ -2428,6 +2428,13 @@ describe("MapViewer export", () => {
     assert.ok(shared.files[0] instanceof File);
     assert.equal(shared.files[0].name, "Old town plan.muap");
     assert.equal(shared.files[0].type, "application/x-muap");
+    // The file cannot carry a link, so the message text is the only thing that
+    // tells the recipient where to open it. The base prefix comes from the
+    // deployment, so only the route is asserted here.
+    assert.ok(shared.text.includes("Open this map in Muaps:"));
+    assert.match(shared.text, /#add-muap$/);
+    // The sheet carries the message itself, so there is nothing to copy.
+    assert.equal(screen.queryByRole("button", { name: "Copy message" }), null);
   });
 
   it("falls back to a download when the file type cannot be shared", async () => {
@@ -2451,6 +2458,61 @@ describe("MapViewer export", () => {
     assert.equal(share.mock.calls.length, 0);
     assert.equal(clicks.length, 1);
     assert.equal(clicks[0].download, "Old town plan.muap");
+    // The download says nothing on its own, so the toast does the talking.
+    await screen.findByText(/Saved Old town plan\.muap/);
+    screen.getByRole("button", { name: "Copy message" });
+
+    HTMLAnchorElement.prototype.click = originalClick;
+  });
+
+  it("puts the message on the clipboard from the download toast", async () => {
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal("navigator", {
+      ...navigator,
+      canShare: () => false,
+      clipboard: { writeText },
+    });
+
+    const originalClick = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function () {};
+
+    stubExportableMap();
+    getReferencePoints.mockResolvedValue(REF_POINTS);
+    await mountViewer();
+    await sleep(30);
+
+    fireEvent.click(exportButton());
+    await sleep(30);
+    fireEvent.click(await screen.findByRole("button", { name: "Copy message" }));
+    await sleep(0);
+
+    // The same words the share sheet would have carried, so the two paths out
+    // cannot drift apart.
+    assert.equal(writeText.mock.calls.length, 1);
+    assert.match(writeText.mock.calls[0][0], /^Open this map in Muaps: .*#add-muap$/);
+
+    HTMLAnchorElement.prototype.click = originalClick;
+  });
+
+  it("shows the message when there is no clipboard to write to", async () => {
+    // Explicitly absent: `stubGlobal` is not reset between tests, so a spread
+    // would inherit the previous test's clipboard.
+    vi.stubGlobal("navigator", { ...navigator, canShare: () => false, clipboard: undefined });
+
+    const originalClick = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function () {};
+
+    stubExportableMap();
+    getReferencePoints.mockResolvedValue(REF_POINTS);
+    await mountViewer();
+    await sleep(30);
+
+    fireEvent.click(exportButton());
+    await sleep(30);
+    fireEvent.click(await screen.findByRole("button", { name: "Copy message" }));
+    await sleep(0);
+
+    await screen.findByText(/Open this map in Muaps: .*#add-muap$/);
 
     HTMLAnchorElement.prototype.click = originalClick;
   });

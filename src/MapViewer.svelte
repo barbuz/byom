@@ -46,6 +46,21 @@
   const TAP_SLOP = 5;
   const ZOOM_ANIMATION_MS = 220;
 
+  // A received `.muap` arrives as a bare file, and nothing inside a ZIP is
+  // visible on a phone, so the way in can only travel in the message the sender
+  // writes. The link opens the app already asking for the file — one tap from the
+  // picker — because an explainer page would be one detour further. Derived from
+  // the deployment base, so it follows the app.
+  const sharedMapOpenUrl = () =>
+    `${new URL(import.meta.env.BASE_URL, location.origin).href}#add-muap`;
+
+  // One message for both ways out: the share sheet carries it as the sheet's
+  // text, and the download fallback puts the same words on the clipboard, since
+  // Chrome refuses to share the archive and leaves the sender to attach the file
+  // by hand. Identical wording on both paths, so what a recipient reads does not
+  // depend on which browser the sender happened to use.
+  const sharedMapMessage = () => `Open this map in Muaps: ${sharedMapOpenUrl()}`;
+
   let { mapId = null, demo = false } = $props();
 
   let map = $state(null);
@@ -852,7 +867,11 @@
 
       if (navigator.canShare?.({ files: [file] })) {
         try {
-          await navigator.share({ files: [file], title: map.name });
+          await navigator.share({
+            files: [file],
+            title: map.name,
+            text: sharedMapMessage(),
+          });
           return;
         } catch (error) {
           // A user who cancels the sheet is not an error worth reporting; only
@@ -862,6 +881,13 @@
       }
 
       downloadBlob(archive, file.name);
+      // The download is silent: the file lands in Downloads with nothing said,
+      // and the message the recipient needs is not in it. Offer the words the
+      // share sheet would have carried.
+      showToast(`Saved ${file.name}`, {
+        actionLabel: 'Copy message',
+        onAction: copySharedMapMessage,
+      });
     } catch (error) {
       console.error('Error exporting map:', error);
       alert('Failed to export map');
@@ -881,6 +907,19 @@
     // Revoke on a later tick: revoking synchronously can cancel the download in
     // some browsers before it has started.
     setTimeout(() => URL.revokeObjectURL(url), 0);
+  }
+
+  // The clipboard needs a user gesture, and the toast action is one. Where it is
+  // missing (a non-secure origin, an older browser) the message is short enough
+  // to read, so it goes in the toast rather than failing without a word.
+  async function copySharedMapMessage() {
+    const message = sharedMapMessage();
+    try {
+      await navigator.clipboard.writeText(message);
+      showToast('Message copied');
+    } catch {
+      showToast(message);
+    }
   }
 
   function centerOnUser() {
