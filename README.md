@@ -40,10 +40,10 @@ npm run deploy
 For detailed setup instructions, see [QUICKSTART.md](QUICKSTART.md)
 
 ### Name and deployment
-The app is called **Muaps** and is deployed from `barbuz/muaps` at `muaps.app`. The former `barbuz.github.io/muaps/` and `/byom/` paths are not redirected. Maps and preferences live in origin-scoped browser storage, so the move to the custom domain starts with an empty library on a device that used the old URL; export a `.muap` and import it again to carry a map across.
+The app is called **Muaps** and is deployed from `barbuz/muaps` at `muaps.app`. The former `barbuz.github.io/muaps/` address redirects to the custom domain; the older `/byom/` path is not redirected. Maps and preferences live in origin-scoped browser storage, so a device that used the old address starts with an empty library on the new one: use **export all maps** in the old app's footer, add that file on `muaps.app`, then install from there.
 
 ### Install the app
-Muaps is a PWA, so it can be installed from the browser. On Android and desktop Chromium the landing page offers **Install** once the browser reports the app is installable; on iOS Safari, use Share → **Add to Home Screen**. On Android Firefox, install from the browser menu. Installing keeps the app shell and your maps available offline, and it is required for the Android "share to Muaps" and desktop "open with Muaps" routes. The prompt can be dismissed.
+Muaps is a PWA, so it can be installed from the browser. On Android and desktop Chromium the landing page offers **Install** once the browser reports the app is installable; on iOS Safari, use Share → **Add to Home Screen**. On Android Firefox, install from the browser menu. Installing keeps the app shell and your maps available offline, and it is required for the Android "share to Muaps" and desktop "open with Muaps" routes. On iOS it matters for a second reason: Safari removes a site's stored data when it has not been used for about a week, and a site added to the home screen is exempt, so installing is what keeps your saved maps. The prompt can be dismissed.
 
 ## 📖 How It Works
 

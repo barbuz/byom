@@ -47,6 +47,9 @@ describe('InstallPrompt', () => {
     render(InstallPrompt);
 
     expect(screen.getByText(/Add to Home Screen/)).toBeTruthy();
+    // The reason, not just the steps: Safari evicts storage for sites that are
+    // not on the home screen, so installing is what keeps the maps.
+    expect(screen.getByText(/keep your saved maps/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Install' })).toBeNull();
   });
 
