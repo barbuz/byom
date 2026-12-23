@@ -172,11 +172,20 @@ Three independent identifiers — do not conflate them:
 - **Build id**: commit SHA (`GITHUB_SHA`), injected into `public/sw.js` by the
   `muaps:service-worker-versioning` Vite plugin. Never hand-edited; local builds
   fall back to a timestamp. This is what makes the browser pick up a new shell.
-  `src/main.js` registers the worker with `updateViaCache: 'none'`, so the
-  update check fetches `sw.js` past the browser's HTTP cache: GitHub Pages
-  serves it with `max-age=600`, and a fresh deploy would otherwise go unnoticed
-  for up to ten minutes. The check is background, and a failed one leaves the
-  current worker in place.
+  `src/main.js` registers the worker on every load. With an unchanged script URL
+  and options that call resolves from the existing registration and makes no
+  network request, so it is not what makes a deploy visible: the update check is
+  the browser's own, run for any non-subresource request, so every navigation to
+  an in-scope page checks `sw.js` and a deploy lands on the next launch. The call
+  still installs the worker on a first visit and repairs a registration the
+  browser has dropped. `updateViaCache: 'none'` does not affect `sw.js` itself:
+  the default (`'imports'`) already fetches the worker script with `no-cache`,
+  and only `importScripts` consults the HTTP cache, so GitHub Pages'
+  `max-age=600` can pin an import but never the worker. The option is kept as a
+  guard for a future import. Measured in Chromium 156: an unchanged `register()`
+  made no request, each navigation and `registration.update()` made one, and
+  `updateViaCache: 'all'` made none while `max-age=600` was fresh. The check is
+  background, and a failed one leaves the current worker in place.
 - **`DB_VERSION`** (`src/lib/db.js`): IndexedDB schema only. Unrelated to
   releases; bump it just for schema migrations, with a migration in
   `onupgradeneeded`.

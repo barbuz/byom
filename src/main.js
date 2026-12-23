@@ -13,11 +13,14 @@ const app = mount(App, {
 
 export default app;
 
-// Register service worker for PWA. `updateViaCache: 'none'` makes the update
-// check fetch sw.js past the HTTP cache: GitHub Pages serves it with a
-// 10-minute max-age, so without this a fresh deploy can go unnoticed for that
-// long. The check is background, and a failed one leaves the current worker in
-// place.
+// Register the worker on every load: a first visit has nothing registered yet,
+// and the call repairs a registration the browser has dropped. With an
+// unchanged script URL and options it resolves from the existing registration
+// without a network request — the per-launch update check comes from the
+// navigation itself, not from here. `updateViaCache: 'none'` does not affect
+// sw.js (the default already revalidates the worker script; only importScripts
+// follows the HTTP cache), and is kept so a future import cannot be pinned by
+// GitHub Pages' max-age.
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/muaps/sw.js', { updateViaCache: 'none' })

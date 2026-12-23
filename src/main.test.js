@@ -33,7 +33,7 @@ describe("main bootstrap", () => {
     expect(target.textContent).toContain("Maps usually are paper sheets");
   });
 
-  it("registers the worker past the HTTP cache so deploys are noticed promptly", async () => {
+  it("registers the worker on load with the documented options", async () => {
     const register = vi.fn(async () => ({}));
     Object.defineProperty(navigator, "serviceWorker", {
       configurable: true,
