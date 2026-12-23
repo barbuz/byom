@@ -34,23 +34,23 @@ const LEGACY_CACHE_PREFIX = 'byom-';
 
 // Must match the constants in src/lib/shareTarget.js (the worker is a plain
 // script outside the bundle graph, so the key shape is duplicated).
-const SHARE_TARGET_PATH = '/muaps/share-target';
-const SHARE_TARGET_PREFIX = '/muaps/__share-target/';
+const SHARE_TARGET_PATH = '/share-target';
+const SHARE_TARGET_PREFIX = '/__share-target/';
 const MAX_SHARED_FILES = 10;
 const MAX_SHARED_FILE_BYTES = 50 * 1024 * 1024;
 const MAX_SHARED_TOTAL_BYTES = 100 * 1024 * 1024;
 
-const OFFLINE_URL = '/muaps/index.html';
+const OFFLINE_URL = '/index.html';
 const SHELL_ASSETS = [
-  '/muaps/',
+  '/',
   OFFLINE_URL,
-  '/muaps/manifest.json',
-  '/muaps/favicon.svg',
-  '/muaps/apple-touch-icon.png',
-  '/muaps/icon-192.png',
-  '/muaps/icon-192-maskable.png',
-  '/muaps/icon-512.png',
-  '/muaps/icon-512-maskable.png',
+  '/manifest.json',
+  '/favicon.svg',
+  '/apple-touch-icon.png',
+  '/icon-192.png',
+  '/icon-192-maskable.png',
+  '/icon-512.png',
+  '/icon-512-maskable.png',
 ];
 
 // Public files keep fixed URLs, so they belong in the versioned shell cache: a
@@ -58,15 +58,15 @@ const SHELL_ASSETS = [
 // build stamps the release onto these URLs (see vite.config.js), but the
 // pathname is what decides the cache, so a stale query never pins an old file.
 const SHELL_PATHS = new Set([
-  '/muaps/',
-  '/muaps/index.html',
-  '/muaps/manifest.json',
-  '/muaps/favicon.svg',
-  '/muaps/apple-touch-icon.png',
-  '/muaps/icon-192.png',
-  '/muaps/icon-192-maskable.png',
-  '/muaps/icon-512.png',
-  '/muaps/icon-512-maskable.png',
+  '/',
+  '/index.html',
+  '/manifest.json',
+  '/favicon.svg',
+  '/apple-touch-icon.png',
+  '/icon-192.png',
+  '/icon-192-maskable.png',
+  '/icon-512.png',
+  '/icon-512-maskable.png',
 ]);
 
 // PDF.js runs its parser in a worker, which the browser fetches with
@@ -150,7 +150,7 @@ async function serveShell(request) {
 
 function shareRedirect(status) {
   return Response.redirect(
-    new URL(`/muaps/?share-target=${status}`, self.location.origin).href,
+    new URL(`/?share-target=${status}`, self.location.origin).href,
     303,
   );
 }

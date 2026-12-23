@@ -23,7 +23,7 @@ export default app;
 // GitHub Pages' max-age.
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/muaps/sw.js', { updateViaCache: 'none' })
+    navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
       .then(registration => {
         console.log('ServiceWorker registered:', registration);
       })

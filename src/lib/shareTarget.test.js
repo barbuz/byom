@@ -54,8 +54,8 @@ describe('parseShareTargetKey', () => {
 
   it('rejects unrelated keys', () => {
     expect(parseShareTargetKey('https://example.test/other')).toBeNull();
-    expect(parseShareTargetKey('https://example.test/muaps/__share-target/a/b')).toBeNull();
-    expect(parseShareTargetKey('https://example.test/muaps/__share-target/a/nope/c')).toBeNull();
+    expect(parseShareTargetKey('https://example.test/__share-target/a/b')).toBeNull();
+    expect(parseShareTargetKey('https://example.test/__share-target/a/nope/c')).toBeNull();
   });
 });
 
@@ -139,17 +139,17 @@ describe('consumeSharedFiles', () => {
 
 describe('clearShareTargetParam', () => {
   it('removes only the share marker', () => {
-    window.history.replaceState({}, '', '/muaps/?share-target=1&keep=2#demo');
+    window.history.replaceState({}, '', '/?share-target=1&keep=2#demo');
     clearShareTargetParam();
-    expect(window.location.pathname).toBe('/muaps/');
+    expect(window.location.pathname).toBe('/');
     expect(window.location.search).toBe('?keep=2');
     expect(window.location.hash).toBe('#demo');
   });
 
   it('leaves an ordinary URL alone', () => {
-    window.history.replaceState({}, '', '/muaps/');
+    window.history.replaceState({}, '', '/');
     clearShareTargetParam();
-    expect(window.location.pathname).toBe('/muaps/');
+    expect(window.location.pathname).toBe('/');
     expect(window.location.search).toBe('');
   });
 });

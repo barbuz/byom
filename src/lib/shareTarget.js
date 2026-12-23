@@ -4,11 +4,11 @@
 //
 // The cache name and key shape are duplicated in public/sw.js, which is not
 // bundled, so keep the two in sync. Keys look like
-// `/muaps/__share-target/<id>/<index>/<encoded name>`, where <id> starts with the
+// `/__share-target/<id>/<index>/<encoded name>`, where <id> starts with the
 // stash timestamp so stale entries can be swept.
 
 export const SHARE_TARGET_CACHE = 'muaps-share-target';
-export const SHARE_TARGET_PREFIX = '/muaps/__share-target/';
+export const SHARE_TARGET_PREFIX = '/__share-target/';
 export const SHARE_TARGET_PARAM = 'share-target';
 
 const MAX_AGE_MS = 60 * 60 * 1000;
