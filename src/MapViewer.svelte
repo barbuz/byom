@@ -6,6 +6,7 @@
   import { buildGraticule } from './lib/grid.js';
   import { drawGraticule, drawPendingPoint, drawReferencePoints } from './lib/draw.js';
   import { buildMapArchive, suggestedArchiveName, ARCHIVE_MIME } from './lib/mapArchive.js';
+  import { shareOrDownload } from './lib/saveFile.js';
   import { createPositionWatch } from './lib/geolocation.js';
   import { DEFAULT_OVERLAY_COLOR, normalizeOverlayColor } from './lib/overlayColor.js';
   import { isStandalone } from './lib/install.js';
@@ -855,38 +856,25 @@
   }
 
   // Export the map as a `.muap` archive. The native share sheet is only offered
-  // where the platform accepts this file type (iOS Safari); Chrome's Web Share
-  // implementation permits a fixed list of extensions and MIME types, and
-  // `.muap` is not on it, so Chrome downloads instead.
+  // where the platform accepts this file type (iOS Safari); Chrome downloads.
   async function exportMap() {
     if (!map || exporting) return;
     exporting = true;
     try {
       const archive = await buildMapArchive({ map, referencePoints, imageBlob: map.imageBlob });
       const file = new File([archive], suggestedArchiveName(map.name), { type: ARCHIVE_MIME });
-
-      if (navigator.canShare?.({ files: [file] })) {
-        try {
-          await navigator.share({
-            files: [file],
-            title: map.name,
-            text: sharedMapMessage(),
+      await shareOrDownload(file, {
+        title: map.name,
+        text: sharedMapMessage(),
+        onDownloaded: () => {
+          // The download is silent: the file lands in Downloads with nothing
+          // said, and the message the recipient needs is not in it. Offer the
+          // words the share sheet would have carried.
+          showToast(`Saved ${file.name}`, {
+            actionLabel: 'Copy message',
+            onAction: copySharedMapMessage,
           });
-          return;
-        } catch (error) {
-          // A user who cancels the sheet is not an error worth reporting; only
-          // a genuine failure falls through to the download.
-          if (error?.name === 'AbortError') return;
-        }
-      }
-
-      downloadBlob(archive, file.name);
-      // The download is silent: the file lands in Downloads with nothing said,
-      // and the message the recipient needs is not in it. Offer the words the
-      // share sheet would have carried.
-      showToast(`Saved ${file.name}`, {
-        actionLabel: 'Copy message',
-        onAction: copySharedMapMessage,
+        },
       });
     } catch (error) {
       console.error('Error exporting map:', error);
@@ -894,19 +882,6 @@
     } finally {
       exporting = false;
     }
-  }
-
-  function downloadBlob(blob, filename) {
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = filename;
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    // Revoke on a later tick: revoking synchronously can cancel the download in
-    // some browsers before it has started.
-    setTimeout(() => URL.revokeObjectURL(url), 0);
   }
 
   // The clipboard needs a user gesture, and the toast action is one. Where it is

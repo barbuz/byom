@@ -3,7 +3,9 @@
   import { getAllMaps, getAllReferencePoints, addMap, importMap, deleteMap, renameMap } from './lib/db.js';
   import { createPositionWatch } from './lib/geolocation.js';
   import { isPdfFile, loadPdf, renderPdfPageToBlob, PdfReaderUnavailableError } from './lib/pdf.js';
-  import { isMuapsFile, readMapArchive, NotMuapsError } from './lib/mapArchive.js';
+  import { isMuapsFile, readMapArchive, NotMuapsError, ARCHIVE_MIME } from './lib/mapArchive.js';
+  import { buildLibraryArchive, readLibraryArchive } from './lib/libraryArchive.js';
+  import { shareOrDownload } from './lib/saveFile.js';
   import { consumeLaunchedFiles } from './lib/fileLaunch.js';
   import { consumeSharedFiles, clearShareTargetParam } from './lib/shareTarget.js';
   import { deriveMapName } from './lib/mapName.js';
@@ -92,6 +94,11 @@
   let fileInput = $state(null);
   let mapFileInput = $state(null);
   let helpOpen = $state(false);
+
+  // A library export or import runs over several maps, so the landing page
+  // shows what it is working on instead of freezing without a word.
+  let libraryProgress = $state(null);
+  let exportingLibrary = $state(false);
 
   let userPosition = $state(null);
   // The fix the current classification was built from; plain state, not $state,
@@ -324,6 +331,9 @@
   async function processFile(file) {
     try {
       if (await isMuapsFile(file)) {
+        // A library container is a `.muap` too; it is detected by its manifest
+        // and falls back to the single-map reader when it is not one.
+        if (await importLibrary(file)) return;
         await importArchive(file);
         return;
       }
@@ -375,7 +385,51 @@
   // locally rather than trusted from the archive, and the map plus its points
   // are stored in one transaction so a failure leaves nothing half-imported.
   async function importArchive(file) {
-    const { map, referencePoints, imageBlob, warnings } = await readMapArchive(file);
+    const parsed = await readMapArchive(file);
+    await storeArchive(parsed);
+    if (parsed.warnings.length > 0) alert(parsed.warnings.join('\n\n'));
+  }
+
+  // A library archive holds several `.muap` archives in one file. Each map goes
+  // through the same store path as a single import, so a map that fails does
+  // not lose the ones already written. Returns whether the file was a library,
+  // so the caller can fall back to the single-map reader.
+  async function importLibrary(file) {
+    const library = await readLibraryArchive(file);
+    if (!library) return false;
+
+    const total = library.maps.length;
+    const failures = [];
+    try {
+      for (const [position, entry] of library.maps.entries()) {
+        libraryProgress = { label: `Importing map ${position + 1} of ${total}…` };
+        try {
+          await storeArchive(entry);
+        } catch (error) {
+          console.error('Error importing a map from the library:', error);
+          failures.push(error);
+          if (isQuotaExceededError(error)) break;
+        }
+      }
+    } finally {
+      libraryProgress = null;
+    }
+
+    const messages = [...new Set(library.maps.flatMap((entry) => entry.warnings))];
+    if (failures.length > 0) {
+      const outOfSpace = failures.some((error) => isQuotaExceededError(error));
+      messages.unshift(
+        outOfSpace
+          ? `Imported ${total - failures.length} of ${total} maps. There is not enough storage for the rest: delete a map you no longer need and import this file again.`
+          : `Imported ${total - failures.length} of ${total} maps from ${file.name}.`,
+      );
+    }
+    if (messages.length > 0) alert(messages.join('\n\n'));
+
+    return true;
+  }
+
+  async function storeArchive({ map, referencePoints, imageBlob }) {
     const { thumbnail, width, height } = await createThumbnail(imageBlob);
 
     await importMap(
@@ -391,8 +445,6 @@
       referencePoints,
     );
     requestPersistentStorage();
-
-    if (warnings.length > 0) alert(warnings.join('\n\n'));
   }
 
   async function rasterisePdf(file) {
@@ -532,6 +584,50 @@
     window.location.hash = `#map/${mapId}`;
   }
 
+  // Export the whole library as one archive. Moving to another origin (a
+  // custom domain) starts with an empty IndexedDB, so this is the way to carry
+  // every map across in one file; each map inside is a normal `.muap`.
+  async function exportAllMaps() {
+    if (exportingLibrary) return;
+    exportingLibrary = true;
+    try {
+      const maps = await getAllMaps();
+      if (maps.length === 0) return;
+
+      const pointsByMap = new Map();
+      for (const point of await getAllReferencePoints()) {
+        const points = pointsByMap.get(point.mapId);
+        if (points) points.push(point);
+        else pointsByMap.set(point.mapId, [point]);
+      }
+
+      const archive = await buildLibraryArchive(
+        maps.map((map) => ({
+          map,
+          referencePoints: pointsByMap.get(map.id) ?? [],
+          imageBlob: map.imageBlob,
+        })),
+        {
+          onProgress: (done, total) => {
+            libraryProgress = { label: `Preparing map ${Math.min(done + 1, total)} of ${total}…` };
+          },
+        },
+      );
+      libraryProgress = { label: 'Saving…' };
+
+      const file = new File([archive], 'muaps-library.muap', { type: ARCHIVE_MIME });
+      await shareOrDownload(file, { title: 'Muaps library' });
+    } catch (error) {
+      console.error('Error exporting maps:', error);
+      // The two size limits are actionable; anything else stays generic.
+      const actionable = /too large|more than \d+ maps/.test(error?.message ?? '');
+      alert(actionable ? error.message : 'Failed to export maps');
+    } finally {
+      exportingLibrary = false;
+      libraryProgress = null;
+    }
+  }
+
   // Open the picker directly. A single input already lets the platform offer
   // camera and file sources in one native chooser, so a pre-menu (and any
   // capture hint) only duplicates the platform's own choice. PDF is included
@@ -611,6 +707,10 @@
   {/if}
 
   <InstallPrompt />
+
+  {#if libraryProgress}
+    <div class="library-progress" role="status" aria-live="polite">{libraryProgress.label}</div>
+  {/if}
 
   {#if pdfPicker}
     <PdfPagePicker
@@ -713,7 +813,7 @@
 
   </main>
 
-  <AppFooter version={APP_VERSION} onReport={reportBug} />
+  <AppFooter version={APP_VERSION} onReport={reportBug} onExportAll={summaries.length > 0 ? exportAllMaps : null} />
 
   <button class="help-btn" onclick={() => (helpOpen = true)} aria-label="How it works">?</button>
 </div>

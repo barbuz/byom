@@ -71,6 +71,9 @@ export default defineConfig({
         'src/components/GroundingMap.svelte': { lines: 90 },
         'src/lib/pdf.js': { lines: 100 },
         'src/lib/mapArchive.js': { lines: 100 },
+        // The writer's >256 MB guard would need 256 MB of test data.
+        'src/lib/libraryArchive.js': { lines: 98 },
+        'src/lib/saveFile.js': { lines: 100 },
         'src/lib/fileLaunch.js': { lines: 100 },
         'src/MapViewer.svelte': { lines:  94 },
         'src/MapList.svelte': { lines:  95 },

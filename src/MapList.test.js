@@ -3,6 +3,7 @@ import { render, fireEvent, screen, waitFor } from '@testing-library/svelte';
 import { zipSync } from 'fflate';
 import { flushPromises, FakeImage } from '../tests/setup.js';
 import { buildMapArchive } from './lib/mapArchive.js';
+import { buildLibraryArchive, readLibraryArchive } from './lib/libraryArchive.js';
 import MapList from './MapList.svelte';
 
 const OriginalImage = globalThis.Image;
@@ -1019,5 +1020,100 @@ describe('MapList feedback', () => {
     renderList();
     await screen.findByText('Downtown');
     expect(window.localStorage.getItem('barbuz_feedback_attachment')).toBe(null);
+  });
+});
+
+describe('MapList library archive', () => {
+  const PNG = new Uint8Array([137, 80, 78, 71]);
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  function selectFiles(files) {
+    const input = document.querySelector('input[type="file"]');
+    Object.defineProperty(input, 'files', { value: files, configurable: true });
+    fireEvent.change(input);
+    return input;
+  }
+
+  function exportableMaps() {
+    return [
+      { id: 1, name: 'Downtown', imageBlob: new Blob([PNG], { type: 'image/png' }), imageWidth: 800, imageHeight: 600, timestamp: 1700000000000 },
+      { id: 2, name: 'Harbor', imageBlob: new Blob([PNG], { type: 'image/png' }), imageWidth: 640, imageHeight: 480, timestamp: 1600000000000 },
+    ];
+  }
+
+  async function libraryFile() {
+    const blob = await buildLibraryArchive(
+      ['Downtown', 'Harbor'].map((name) => ({
+        map: { name, imageWidth: 800, imageHeight: 600, overlayColor: '#047857' },
+        referencePoints: [{ u: 0.1, v: 0.2, lon: 8, lat: 47, accuracy: 5 }],
+        imageBlob: new Blob([PNG], { type: 'image/png' }),
+      })),
+    );
+    return new File([blob], 'muaps-library.muap', { type: 'application/x-muap' });
+  }
+
+  it('imports every map in a library archive', async () => {
+    dbMocks.getAllMaps.mockResolvedValue([]);
+    dbMocks.getAllReferencePoints.mockResolvedValue([]);
+    globalThis.Image = FakeImage;
+    render(MapList);
+    await screen.findByText(/no maps yet/i);
+
+    selectFiles([await libraryFile()]);
+
+    await waitFor(() => expect(dbMocks.importMap).toHaveBeenCalledTimes(2));
+    const calls = dbMocks.importMap.mock.calls;
+    expect(calls.map(([map]) => map.name)).toEqual(['Downtown', 'Harbor']);
+    expect(calls[0][1]).toHaveLength(1);
+    expect(calls[0][0].overlayColor).toBe('#047857');
+    expect(dbMocks.addMap).not.toHaveBeenCalled();
+  });
+
+  it('keeps the maps that did import and says how many failed', async () => {
+    const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
+    dbMocks.getAllMaps.mockResolvedValue([]);
+    dbMocks.getAllReferencePoints.mockResolvedValue([]);
+    dbMocks.importMap.mockRejectedValueOnce(new Error('boom'));
+    globalThis.Image = FakeImage;
+    render(MapList);
+    await screen.findByText(/no maps yet/i);
+
+    selectFiles([await libraryFile()]);
+
+    await waitFor(() =>
+      expect(alertSpy).toHaveBeenCalledWith(expect.stringMatching(/Imported 1 of 2 maps/)),
+    );
+    expect(dbMocks.importMap).toHaveBeenCalledTimes(2);
+  });
+
+  it('exports the whole library from the footer', async () => {
+    const share = vi.fn(async () => {});
+    vi.stubGlobal('navigator', { ...navigator, share, canShare: () => true });
+    dbMocks.getAllMaps.mockResolvedValue(exportableMaps());
+    dbMocks.getAllReferencePoints.mockResolvedValue([
+      { id: 1, mapId: 1, u: 0.1, v: 0.2, lon: 8, lat: 47, timestamp: 1 },
+    ]);
+    render(MapList);
+    await screen.findByText('Downtown');
+
+    fireEvent.click(screen.getByRole('button', { name: /export all maps/i }));
+
+    await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
+    const file = share.mock.calls[0][0].files[0];
+    expect(file.name).toBe('muaps-library.muap');
+    expect(file.type).toBe('application/x-muap');
+
+    const library = await readLibraryArchive(file);
+    expect(library.maps.map((entry) => entry.map.name)).toEqual(['Downtown', 'Harbor']);
+    expect(library.maps[0].referencePoints).toHaveLength(1);
+  });
+
+  it('does not offer the export when there is nothing to export', async () => {
+    dbMocks.getAllMaps.mockResolvedValue([]);
+    dbMocks.getAllReferencePoints.mockResolvedValue([]);
+    render(MapList);
+    await screen.findByText(/no maps yet/i);
+    expect(screen.queryByRole('button', { name: /export all maps/i })).toBeNull();
   });
 });
