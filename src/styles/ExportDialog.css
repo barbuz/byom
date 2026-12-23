@@ -1,0 +1,118 @@
+.export-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgba(0, 0, 0, 0.62);
+  overscroll-behavior: contain;
+}
+
+.export-dialog {
+  width: min(30rem, 100%);
+  max-height: calc(100% - 2rem);
+  overflow-y: auto;
+  padding: 1.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+
+.export-dialog:focus {
+  outline: none;
+}
+
+.export-icon {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin-bottom: 0.85rem;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.export-dialog h2 {
+  margin: 0 0 0.6rem;
+  font-size: 1.45rem;
+  line-height: 1.2;
+}
+
+.export-lead,
+.export-note,
+.export-copy-status {
+  margin: 0;
+  line-height: 1.6;
+}
+
+.export-message {
+  margin: 0.9rem 0;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.export-note {
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+
+.export-copy-status {
+  margin-top: 0.6rem;
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+
+.export-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1.25rem;
+}
+
+.export-actions button {
+  padding: 0.55rem 1.1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.export-actions button:hover {
+  border-color: var(--accent);
+}
+
+.export-actions .primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.export-actions .primary:hover {
+  filter: brightness(1.06);
+}
+
+@media (max-width: 480px) {
+  .export-backdrop {
+    padding: 0.75rem;
+  }
+
+  .export-dialog {
+    padding: 1.25rem;
+  }
+}

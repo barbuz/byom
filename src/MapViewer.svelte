@@ -28,6 +28,7 @@
   import PointMoveBar from './components/PointMoveBar.svelte';
   import GroundingPanel from './components/GroundingPanel.svelte';
   import GuideOverlay from './components/GuideOverlay.svelte';
+  import ExportDialog from './components/ExportDialog.svelte';
   import Icon from './lib/Icon.svelte';
   import {
     GROUNDING_STACK_BREAKPOINT,
@@ -174,6 +175,9 @@
   let toastActionLabel = $state(null);
   let toastAction = null;
   let toastTimer = null;
+  // The export result modal. Only the download fallback sets it: the native
+  // share sheet has already explained itself.
+  let exportedMap = $state(null);
 
   // Demo-only state. The demo never writes to IndexedDB: the drawing and its
   // reference points live in memory for the life of the route.
@@ -852,17 +856,16 @@
     try {
       const archive = await buildMapArchive({ map, referencePoints, imageBlob: map.imageBlob });
       const file = new File([archive], suggestedArchiveName(map.name), { type: ARCHIVE_MIME });
+      const message = sharedMapMessage();
       await shareOrDownload(file, {
         title: map.name,
-        text: sharedMapMessage(),
+        text: message,
         onDownloaded: () => {
           // The download is silent: the file lands in Downloads with nothing
-          // said, and the message the recipient needs is not in it. Offer the
-          // words the share sheet would have carried.
-          showToast(`Saved ${file.name}`, {
-            actionLabel: 'Copy message',
-            onAction: copySharedMapMessage,
-          });
+          // said, and the message the recipient needs is not in it. The modal
+          // explains what happened and shows the words the share sheet would
+          // have carried, from the same builder.
+          exportedMap = { fileName: file.name, message };
         },
       });
     } catch (error) {
@@ -870,19 +873,6 @@
       alert('Failed to export map');
     } finally {
       exporting = false;
-    }
-  }
-
-  // The clipboard needs a user gesture, and the toast action is one. Where it is
-  // missing (a non-secure origin, an older browser) the message is short enough
-  // to read, so it goes in the toast rather than failing without a word.
-  async function copySharedMapMessage() {
-    const message = sharedMapMessage();
-    try {
-      await navigator.clipboard.writeText(message);
-      showToast('Message copied');
-    } catch {
-      showToast(message);
     }
   }
 
@@ -2295,6 +2285,14 @@
         <button type="button" class="toast-action" onclick={runToastAction}>{toastActionLabel}</button>
       {/if}
     </div>
+  {/if}
+
+  {#if exportedMap}
+    <ExportDialog
+      fileName={exportedMap.fileName}
+      message={exportedMap.message}
+      onclose={() => { exportedMap = null; }}
+    />
   {/if}
 
   {#if editingColor}
