@@ -11,7 +11,7 @@
   import { DEFAULT_OVERLAY_COLOR, normalizeOverlayColor } from './lib/overlayColor.js';
   import { isStandalone } from './lib/install.js';
   import { writeFeedbackAttachment } from './lib/feedback.js';
-  import { defaultPointsMode, readPointsMode, writePointsMode } from './lib/mapMode.js';
+  import { defaultPointsMode } from './lib/mapMode.js';
   import { formatCoordinateExamples, formatCoordinatePair, parseCoordinatePair } from './lib/coordinates.js';
   import {
     DEMO_EXTENT_M,
@@ -116,7 +116,7 @@
   let menuOpen = $state(false);
   // Points mode shows the reference flags and allows adding/editing them. In
   // view mode the map is only panned and zoomed, so a tap cannot add a point by
-  // accident. The choice is remembered per map (not in the map record/export).
+  // accident. The mode is not persisted: every open starts from the default.
   let pointsMode = $state(false);
   let modeInitializedFor = null;
   let hoverPointIndex = $state(-1);
@@ -203,7 +203,7 @@
   $effect(() => {
     const id = mapId;
     const isDemo = demo;
-    // A new map gets its own remembered mode; reloads of the same map keep the
+    // A new map starts from its default mode; reloads of the same map keep the
     // current one so adding a point never flips the viewer to view mode.
     modeInitializedFor = null;
 
@@ -260,12 +260,11 @@
       referencePoints = await getReferencePoints(parseInt(id));
       updateGeoTransform();
 
-      // Open in the mode the user last chose for this map, or a sensible
-      // default on first open. Only the first load of a map initializes it, so
-      // the reload after adding a point keeps points mode on.
+      // Only the first load of a map initializes the mode, so the reload after
+      // adding a point keeps points mode on. Nothing is persisted: reopening
+      // the map starts from the default again.
       if (modeInitializedFor !== id) {
-        const stored = readPointsMode(id);
-        pointsMode = stored === null ? defaultPointsMode(Boolean(geoTransform)) === 'points' : stored === 'points';
+        pointsMode = defaultPointsMode(Boolean(geoTransform)) === 'points';
         modeInitializedFor = id;
       }
 
@@ -940,12 +939,9 @@
 
   function togglePointsMode() {
     // The demo needs points mode until its fit is complete, then it uses the
-    // toggle like the real viewer. Nothing is persisted: the demo is in memory.
+    // toggle like the real viewer. The choice is in memory only.
     if (demo && !demoPlaced) return;
     pointsMode = !pointsMode;
-    if (!demo && map?.id != null) {
-      writePointsMode(map.id, pointsMode ? 'points' : 'view');
-    }
     if (!pointsMode) {
       hoverPointIndex = -1;
       exitMoveMode();
