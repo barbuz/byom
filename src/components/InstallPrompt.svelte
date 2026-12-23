@@ -30,7 +30,7 @@
       {#if state.canPrompt}
         <p><strong>Install Muaps</strong> to keep your maps on this device and use them offline.</p>
       {:else}
-        <p><strong>Install Muaps:</strong> tap Share, then <strong>Add to Home Screen</strong>.</p>
+        <p><strong>Install Muaps</strong> to keep your saved maps: tap Share, then <strong>Add to Home Screen</strong>.</p>
       {/if}
     </div>
     {#if state.canPrompt}
