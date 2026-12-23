@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect, vi } from 'vitest';
 import { zipSync } from 'fflate';
 import { buildMapArchive, unzip } from './mapArchive.js';
