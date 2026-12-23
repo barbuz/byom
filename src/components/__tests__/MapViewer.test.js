@@ -2451,14 +2451,19 @@ describe("MapViewer export", () => {
     assert.equal(share.mock.calls.length, 0);
     assert.equal(clicks.length, 1);
     assert.equal(clicks[0].download, "Old town plan.muap");
-    // The download says nothing on its own, so the toast does the talking.
-    await screen.findByText(/Saved Old town plan\.muap/);
+    // The download says nothing on its own, so the dialog explains what landed
+    // and how the file and its link travel together.
+    await screen.findByRole("dialog", { name: "Map exported" });
+    screen.getByText("Old town plan.muap");
+    screen.getByText(/Open this map in Muaps: .*#add-muap$/);
+    screen.getByText(/asks for the file, so the other person needs both/);
     screen.getByRole("button", { name: "Copy message" });
+    screen.getByRole("button", { name: "Close" });
 
     HTMLAnchorElement.prototype.click = originalClick;
   });
 
-  it("puts the message on the clipboard from the download toast", async () => {
+  it("puts the message on the clipboard from the export dialog", async () => {
     const writeText = vi.fn(async () => {});
     vi.stubGlobal("navigator", {
       ...navigator,
@@ -2483,6 +2488,7 @@ describe("MapViewer export", () => {
     // cannot drift apart.
     assert.equal(writeText.mock.calls.length, 1);
     assert.match(writeText.mock.calls[0][0], /^Open this map in Muaps: .*#add-muap$/);
+    await screen.findByText("Message copied.");
 
     HTMLAnchorElement.prototype.click = originalClick;
   });
@@ -2502,10 +2508,47 @@ describe("MapViewer export", () => {
 
     fireEvent.click(exportButton());
     await sleep(30);
+    // The message is on screen whether or not the copy can work, so the reader
+    // can select it by hand.
+    await screen.findByText(/Open this map in Muaps: .*#add-muap$/);
     fireEvent.click(await screen.findByRole("button", { name: "Copy message" }));
     await sleep(0);
 
-    await screen.findByText(/Open this map in Muaps: .*#add-muap$/);
+    await screen.findByText(/Select the message above and copy it/);
+
+    HTMLAnchorElement.prototype.click = originalClick;
+  });
+
+  it("closes the export dialog from its button, the backdrop and Escape", async () => {
+    vi.stubGlobal("navigator", { ...navigator, canShare: () => false });
+
+    const originalClick = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function () {};
+
+    stubExportableMap();
+    getReferencePoints.mockResolvedValue(REF_POINTS);
+    await mountViewer();
+    await sleep(30);
+
+    fireEvent.click(exportButton());
+    await sleep(30);
+    fireEvent.click(await screen.findByRole("button", { name: "Close" }));
+    assert.equal(screen.queryByRole("dialog", { name: "Map exported" }), null);
+
+    fireEvent.click(exportButton());
+    await sleep(30);
+    // A click inside the dialog must not dismiss it.
+    fireEvent.click(await screen.findByRole("dialog", { name: "Map exported" }));
+    screen.getByRole("dialog", { name: "Map exported" });
+    fireEvent.click(document.querySelector(".export-backdrop"));
+    assert.equal(screen.queryByRole("dialog", { name: "Map exported" }), null);
+
+    fireEvent.click(exportButton());
+    await sleep(30);
+    fireEvent.keyDown(await screen.findByRole("dialog", { name: "Map exported" }), {
+      key: "Escape",
+    });
+    assert.equal(screen.queryByRole("dialog", { name: "Map exported" }), null);
 
     HTMLAnchorElement.prototype.click = originalClick;
   });
