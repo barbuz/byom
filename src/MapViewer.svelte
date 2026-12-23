@@ -118,7 +118,6 @@
   // view mode the map is only panned and zoomed, so a tap cannot add a point by
   // accident. The mode is not persisted: every open starts from the default.
   let pointsMode = $state(false);
-  let modeInitializedFor = null;
   let hoverPointIndex = $state(-1);
   // The debug overlay is a dev tool now: `?debug` opens it, the menu does not.
   // Its numbers are what a bug report carries, so the two stay in step.
@@ -203,9 +202,6 @@
   $effect(() => {
     const id = mapId;
     const isDemo = demo;
-    // A new map starts from its default mode; reloads of the same map keep the
-    // current one so adding a point never flips the viewer to view mode.
-    modeInitializedFor = null;
 
     if (isDemo) {
       // The demo starts the viewer's watch with the intro, so a fix may already
@@ -224,6 +220,9 @@
         // setupCanvas reads imageUrl, which loadMapData resolves asynchronously;
         // awaiting here keeps the image source from being set to null.
         await loadMapData(id);
+        // Initialize once per open, not in loadMapData: the reload after adding
+        // a point must keep points mode on even though the map is now fitted.
+        pointsMode = defaultPointsMode(Boolean(geoTransform)) === 'points';
         setupCanvas();
       })();
     }
@@ -260,14 +259,6 @@
       referencePoints = await getReferencePoints(parseInt(id));
       updateGeoTransform();
 
-      // Only the first load of a map initializes the mode, so the reload after
-      // adding a point keeps points mode on. Nothing is persisted: reopening
-      // the map starts from the default again.
-      if (modeInitializedFor !== id) {
-        pointsMode = defaultPointsMode(Boolean(geoTransform)) === 'points';
-        modeInitializedFor = id;
-      }
-
     } catch (error) {
       console.error('Error loading map:', error);
       alert('Failed to load map');
@@ -290,7 +281,6 @@
     demoPointSeq = 0;
     guideOpen = false;
     pointsMode = true;
-    modeInitializedFor = 'demo';
     updateGeoTransform();
   }
 
