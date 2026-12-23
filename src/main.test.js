@@ -46,6 +46,6 @@ describe("main bootstrap", () => {
     await import("./main.js");
     window.dispatchEvent(new Event("load"));
 
-    expect(register).toHaveBeenCalledWith("/muaps/sw.js", { updateViaCache: "none" });
+    expect(register).toHaveBeenCalledWith("/sw.js", { updateViaCache: "none" });
   });
 });

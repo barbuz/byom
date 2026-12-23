@@ -106,26 +106,13 @@ npm run icons
 
 That writes the favicon, the `any` and `maskable` PNGs, the iOS touch icon and `og.png` into `public/`.
 
-### 2. Update Repository Name
+### 2. Custom domain
 
-If your GitHub repo isn't named "muaps", update these files:
-
-**vite.config.js:**
-```js
-base: '/your-repo-name/',
-```
-
-**src/main.js:**
-```js
-navigator.serviceWorker.register('/your-repo-name/sw.js')
-```
-
-**public/manifest.json:**
-```json
-"start_url": "/your-repo-name/",
-```
-
-And update icon paths in manifest.json.
+The app is served from the root of `muaps.app`, so the build uses `base: '/'`
+and the paths in `src/main.js`, `public/manifest.json` and `public/sw.js` are
+root-relative. Renaming the repository does not change any of them. Pointing a
+different domain at the site does — see the Custom Domain section of
+[SETUP.md](SETUP.md).
 
 ### 3. Deploy
 

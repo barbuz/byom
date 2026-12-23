@@ -40,7 +40,7 @@ npm run deploy
 For detailed setup instructions, see [QUICKSTART.md](QUICKSTART.md)
 
 ### Name and deployment
-The app is called **Muaps** and is deployed from `barbuz/muaps` at `/muaps/`. The former `/byom/` path is not redirected. Maps and preferences live in origin-scoped browser storage, so an installed copy of the new path sees the same data; the old home-screen icon can be removed.
+The app is called **Muaps** and is deployed from `barbuz/muaps` at `muaps.app`. The former `barbuz.github.io/muaps/` and `/byom/` paths are not redirected. Maps and preferences live in origin-scoped browser storage, so the move to the custom domain starts with an empty library on a device that used the old URL; export a `.muap` and import it again to carry a map across.
 
 ### Install the app
 Muaps is a PWA, so it can be installed from the browser. On Android and desktop Chromium the landing page offers **Install** once the browser reports the app is installable; on iOS Safari, use Share → **Add to Home Screen**. On Android Firefox, install from the browser menu. Installing keeps the app shell and your maps available offline, and it is required for the Android "share to Muaps" and desktop "open with Muaps" routes. The prompt can be dismissed.

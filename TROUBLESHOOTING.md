@@ -197,9 +197,9 @@ npm run build
 
 **Solutions**:
 
-1. **Base path**: Ensure `vite.config.js` base matches repo name:
+1. **Base path**: Ensure `vite.config.js` base matches where the site is served:
    ```js
-   base: '/muaps/',  // Must match GitHub repo name
+   base: '/',  // Root of the custom domain
    ```
 
 2. **Check paths**: All assets should use relative or base-aware paths
@@ -217,9 +217,10 @@ npm run build
 1. **Enable GitHub Pages**:
    - Settings → Pages → Source: "GitHub Actions"
 
-2. **Base path**: Update vite.config.js:
+2. **Base path**: `vite.config.js` should keep `base: '/'` when the site is served
+   from the custom domain's root:
    ```js
-   base: '/repository-name/',
+   base: '/',
    ```
 
 3. **Update all paths**:
@@ -296,7 +297,7 @@ IndexedDB, while the service worker only manages cached responses.
 
 2. **Check paths**: Icon paths in manifest.json must be absolute:
    ```json
-   "/muaps/icon-192.png"
+   "/icon-192.png"
    ```
 
 3. **Clear cache**: PWA icons are aggressively cached

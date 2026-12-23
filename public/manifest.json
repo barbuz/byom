@@ -2,34 +2,34 @@
   "name": "Muaps — Maps usually are paper sheets",
   "short_name": "Muaps",
   "description": "Georeference a photo of a map, then navigate it offline.",
-  "id": "/muaps/",
-  "start_url": "/muaps/",
-  "scope": "/muaps/",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#faf8f3",
   "theme_color": "#faf8f3",
   "orientation": "any",
   "icons": [
     {
-      "src": "/muaps/icon-192.png",
+      "src": "/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/muaps/icon-512.png",
+      "src": "/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/muaps/icon-192-maskable.png",
+      "src": "/icon-192-maskable.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "maskable"
     },
     {
-      "src": "/muaps/icon-512-maskable.png",
+      "src": "/icon-512-maskable.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
@@ -41,7 +41,7 @@
   ],
   "file_handlers": [
     {
-      "action": "/muaps/",
+      "action": "/",
       "accept": {
         "application/zip": [
           ".muap",
@@ -51,7 +51,7 @@
     }
   ],
   "share_target": {
-    "action": "/muaps/share-target",
+    "action": "/share-target",
     "method": "POST",
     "enctype": "multipart/form-data",
     "params": {

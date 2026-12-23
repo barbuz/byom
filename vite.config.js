@@ -5,7 +5,7 @@ import { existsSync, readFileSync, writeFileSync } from 'fs';
 
 const pkg = JSON.parse(readFileSync(resolve(__dirname, 'package.json'), 'utf8'));
 
-const BASE = '/muaps/'; // Update this to match your GitHub repo name
+const BASE = '/'; // Served from the root of the custom domain (muaps.app)
 const SW_SOURCE = resolve(__dirname, 'public/sw.js');
 
 const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -14,6 +14,13 @@ const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // the repo cannot silently leave the offline bundle unprecached.
 const ENTRY_ASSET_PATTERN = new RegExp(
   `(?:src|href)="(${escapeRegExp(BASE)}assets/[^"?]+)"`,
+  'g',
+);
+
+// The fixed-URL public files the built index.html links, with or without the
+// base prefix (Vite writes the base in, so both forms are matched).
+const PUBLIC_ASSET_PATTERN = new RegExp(
+  `href="(${escapeRegExp(BASE)}|\\/)?(favicon\\.svg|apple-touch-icon\\.png|manifest\\.json)"`,
   'g',
 );
 
@@ -103,7 +110,7 @@ function publicAssetVersioning() {
 
     transformIndexHtml(html) {
       return html.replace(
-        /href="(\/muaps\/|\/)?(favicon\.svg|apple-touch-icon\.png|manifest\.json)"/g,
+        PUBLIC_ASSET_PATTERN,
         (_match, prefix = '', file) => `href="${withVersion(`${prefix}${file}`)}"`,
       );
     },

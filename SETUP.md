@@ -11,34 +11,32 @@ npm run icons
 
 That writes the favicon, the `any` and `maskable` PNGs, the iOS touch icon and `og.png` into `public/`. Edit the generator or the icon script and re-run them rather than touching those files.
 
-## GitHub Pages Configuration
+## Custom Domain
 
-Before deploying, update `vite.config.js`:
+The app is served from the root of `muaps.app`: a GitHub Pages project site with
+a custom domain serves at the domain root, not at `/<repo>/`. That is why
+`vite.config.js` uses `base: '/'` and every path in `src/main.js`,
+`public/manifest.json` and `public/sw.js` is root-relative. Deploying to a bare
+`github.io/<repo>/` path again would mean changing all of them together.
 
-1. Change the `base` path to match your repository name:
-   ```js
-   base: '/your-repo-name/',
-   ```
+To point a domain at the site:
 
-2. Update `src/main.js` service worker path to match:
-   ```js
-   navigator.serviceWorker.register('/your-repo-name/sw.js')
-   ```
+1. At the DNS provider, create A records for the apex pointing at
+   `185.199.108.153`, `185.199.109.153`, `185.199.110.153` and
+   `185.199.111.153`, and optionally AAAA records pointing at
+   `2606:50c0:8000::153`, `2606:50c0:8001::153`, `2606:50c0:8002::153` and
+   `2606:50c0:8003::153`. Add a `www` CNAME to `barbuz.github.io`. On Cloudflare,
+   every one of these must stay **DNS only** — the proxy breaks GitHub's
+   certificate issuance.
+2. Settings → Pages → Custom domain: enter the domain and save. With a custom
+   Actions workflow no `CNAME` file is created or needed.
+3. Wait for the certificate to be issued, then tick **Enforce HTTPS**.
 
-3. Update `public/manifest.json` paths:
-   ```json
-   "start_url": "/your-repo-name/",
-   "icons": [
-     {
-       "src": "/your-repo-name/icon-192.png",
-       ...
-     },
-     {
-       "src": "/your-repo-name/icon-512.png",
-       ...
-     }
-   ]
-   ```
+Because the origin changes, an installed copy on the old URL keeps its own
+IndexedDB and starts empty on the new one. Before switching, use **export all
+maps** in the old URL's landing page footer to pack the whole collection into one
+`.muap`, then add that file on the new origin: every map and its reference points
+imports in one step.
 
 ## Deploying to GitHub Pages
 
