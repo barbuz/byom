@@ -14,7 +14,7 @@ npm install          # Install dependencies
 npm run dev          # Start Vite dev server (HTTPS, host: true - see Build Notes)
 npm run build        # Production build to dist/
 npm run preview       # Preview production build
-npm test             # vitest run (jsdom)
+npm test             # vitest run (jsdom; DOM-free files opt into node)
 npm run test:watch   # vitest watch mode
 npm run test:coverage # vitest run --coverage (per-file thresholds)
 npm run mark         # Regenerate src/lib/brand-mark.svg (the sheet height lives here)
@@ -58,6 +58,8 @@ public/
 ## Testing
 
 Run tests: `npm test` or `npm run test:coverage`. Test glob: `src/**/*.test.js` (`vitest.config.js`).
+- Environment: jsdom is the default, but every test that does not touch a DOM global starts with `// @vitest-environment node` (all pure `src/lib` tests plus `src/sw.test.js`). A jsdom environment costs about a second to create per file, which dominated the suite's wall-clock; node environments are nearly free. If a test starts using `document`/`window`/`HTMLCanvasElement`, drop the docblock rather than mocking around it. `tests/setup.js` detects a missing DOM (`hasDOM`) and skips its DOM stubs, so the same setup file serves both environments.
+- Waiting in `MapViewer.test.js`: never `sleep()`. `settle()` resolves on the animation frame the viewer's scheduled draw runs on (two frames when an animated transition schedules its own draw), and a test that asserts only the final transform stubs `prefersReducedMotion` (`stubReducedMotion()`) so the app applies it in one step — that removed ~3 s of waiting without weakening an assertion. Only the tests that assert a *mid*-transition state wait on the animation itself, and they poll until the view stops moving rather than assuming the 220 ms duration.
 `tests/setup.js` installs jsdom replacements used by tests:
   - Canvas 2D: recorded stub; assert via `globalThis.__canvasTestUtil.getCtxCalls()`, reset `.reset()`.
   - `Image`: use `FakeImage`; `src` setter fires `onload` on a microtask; subclass to set `width`/`height`.

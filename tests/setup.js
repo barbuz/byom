@@ -110,10 +110,16 @@ export function stubCanvasToBlob(handler) {
   canvasToBlobHandler = handler;
 }
 
-HTMLCanvasElement.prototype.toBlob = function (cb, type, quality) {
-  if (canvasToBlobHandler) return canvasToBlobHandler(cb, this, type, quality);
-  cb(new Blob(['png'], { type: 'image/png' }));
-};
+// `node`-environment tests (pure logic, marked with @vitest-environment node)
+// have no DOM, so every jsdom-specific stub below is conditional.
+const hasDOM = typeof document !== 'undefined';
+
+if (hasDOM) {
+  HTMLCanvasElement.prototype.toBlob = function (cb, type, quality) {
+    if (canvasToBlobHandler) return canvasToBlobHandler(cb, this, type, quality);
+    cb(new Blob(['png'], { type: 'image/png' }));
+  };
+}
 
 export function installCanvasStub() {
   const originalGetContext = HTMLCanvasElement.prototype.getContext;
@@ -240,7 +246,7 @@ const originalCreateObjectURL = URL.createObjectURL;
 
 beforeEach(() => {
   canvasToBlobHandler = null;
-  const resetCanvas = installCanvasStub();
+  const resetCanvas = hasDOM ? installCanvasStub() : () => {};
 
   // jsdom has no URL.createObjectURL; provide a stable fake so MapViewer
   // can create/revoke blob URLs without relying on real browser APIs.
@@ -250,22 +256,25 @@ beforeEach(() => {
   }
 
   // Reset DOM
-  document.body.innerHTML = "";
-  window.confirm = vi.fn(() => true);
-  window.alert = vi.fn();
+  if (hasDOM) {
+    document.body.innerHTML = "";
+    window.confirm = vi.fn(() => true);
+    window.alert = vi.fn();
 
-  const geo = installGeolocationStub();
-  const geoUtils = {};
-  Object.entries(geo).forEach(([key, value]) => {
-    if (key.startsWith("emit") || key === "getWatchers") {
-      geoUtils[key] = value;
-    }
-  });
-  globalThis.__geolocationTestUtil = geoUtils;
+    const geo = installGeolocationStub();
+    const geoUtils = {};
+    Object.entries(geo).forEach(([key, value]) => {
+      if (key.startsWith("emit") || key === "getWatchers") {
+        geoUtils[key] = value;
+      }
+    });
+    globalThis.__geolocationTestUtil = geoUtils;
+  }
   globalThis.__canvasTestUtil = { reset: resetCanvas, getCtxCalls };
 });
 
 afterEach(() => {
+  if (!hasDOM) return;
   if (window.confirm && window.confirm.mockRestore) {
     window.confirm.mockRestore();
   }
