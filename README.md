@@ -181,7 +181,7 @@ There are two independent identifiers, and one you should leave alone:
 
 | Identifier | Where | Meaning | Changes |
 | --- | --- | --- | --- |
-| App version | `package.json` → `version` | Release identity, shown in the UI footer | On each user-facing release |
+| App version | `package.json` → `version` | Release identity, shown in the UI footer | Once per user-facing PR |
 | Build id | Commit SHA, read by `vite.config.js` | Cache-busting key for the app shell | Automatically, every deploy |
 | `DB_VERSION` | `src/lib/db.js` | IndexedDB schema version | Only with a schema migration |
 
@@ -198,24 +198,35 @@ starting at `0` each month and incrementing for subsequent releases that month:
 CalVer suits a continuously deployed app with no public API: the version tells
 you *when* rather than inventing a compatibility guarantee nobody consumes.
 
-**Every user-facing change bumps the version in the same PR.** A change is
+**A user-facing PR bumps the version exactly once, in that PR.** A change is
 user-facing if it alters what a user can see or do — UI, behaviour, rendering,
 georeferencing results, offline/service-worker behaviour. Internal-only changes
-(tests, docs, CI, refactors with no behaviour change) do not. Bump `version` in
-`package.json` and keep `package-lock.json` in sync (`npm install
---package-lock-only` updates both `version` fields). Take the number from the
-release date, not the size of the change.
+(tests, docs, CI, refactors with no behaviour change) do not bump. Keep the bump
+to one commit — amend it rather than adding a second. Its position in the PR
+does not matter for merge commits and squash merges, because the resulting
+commit differs from the previous `main` either way. A rebase merge (or a direct
+multi-commit push) is the exception: the workflow compares the new tip with its
+parent, so it needs the bump in the last commit. Choose the next free patch
+number when the PR is ready to merge: if another PR merged first, increment
+again. Keep `package-lock.json` in sync (`npm install --package-lock-only`
+updates both `version` fields). Take the number from the release date, not the
+size of the change.
 
-Do not rely on CI to catch a missed bump: the
-[`tag-release` workflow](.github/workflows/tag-release.yml) compares the version
-against its parent commit and *skips silently* when it is unchanged, so the
-change ships with no tag and no GitHub Release. When the version does change,
-the workflow tags the merge commit on `main` automatically and publishes a
-GitHub Release — you do not run `git tag` by hand.
+One bump per PR is what makes the patch counter count releases. A second bump
+inside a branch jumps the number and leaves values that never get a tag, which
+is how `2026.12.40` became `2026.12.47` across a single release.
+
+The [`tag-release` workflow](.github/workflows/tag-release.yml) compares the
+version against its parent commit, so it tags the merge commit of the PR that
+carried the bump and publishes a Release with notes generated from everything
+since the previous release. A user-facing PR that merges without a bump ships
+untagged and is never counted. You do not run `git tag` by hand.
 
 Because the version is mapped to `__APP_VERSION__` at build time
-(see `vite.config.js`), it is rendered in the MapList footer, which makes it
-easy to confirm which release a device is actually running.
+(see `vite.config.js`), it is rendered in the MapList footer. It names the last
+release, not the exact deploy: a deploy whose PR did not bump (an internal-only
+change) still shows that release's number. The commit SHA in the service-worker
+cache name identifies the deploy.
 
 **Automated tagging.** On every push to `main` that touches `package.json`, the
 `tag-release` workflow compares the version against its parent commit's. If it
@@ -228,7 +239,7 @@ It is safe to re-run. A tag that already exists is detected and skipped, so a
 retry or a manual `workflow_dispatch` cannot produce a duplicate tag or a
 duplicate Release, and runs are serialized by a `tag-release` concurrency
 group. Because the version is checked against the *previous* commit, tags
-appear once per release rather than on every merge.
+appear once per version bump rather than on every merge.
 
 **Build id — the commit SHA, never hand-edited.** `vite.config.js` substitutes
 it into `public/sw.js`, producing a cache name of the form
