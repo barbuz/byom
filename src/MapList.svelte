@@ -103,6 +103,10 @@
   // The fix the current classification was built from; plain state, not $state,
   // because it only gates recomputation and never needs to render.
   let lastClassifiedPosition = null;
+  // The landing page only needs a fix to classify maps it can show. A brand-new
+  // visitor has none, so asking for location before their first map would be a
+  // permission prompt with nothing behind it.
+  let positionWatch = null;
 
   // Each section holds its own sort key and direction. Defaults come from
   // mapMatch so the initial order matches classifyMaps' own default ordering.
@@ -144,8 +148,9 @@
     });
   });
 
-  onMount(() => {
-    const watch = createPositionWatch({
+  function startPositionWatch() {
+    if (positionWatch) return;
+    positionWatch = createPositionWatch({
       onChange: (position) => {
         // While the page is hidden, leave the classification alone; the next
         // visible fix is compared against the pre-hide position.
@@ -159,9 +164,16 @@
         }
       },
     });
+  }
 
-    return () => watch.stop();
-  });
+  function stopPositionWatch() {
+    positionWatch?.stop();
+    positionWatch = null;
+    lastClassifiedPosition = null;
+    userPosition = null;
+  }
+
+  onMount(() => stopPositionWatch);
 
   const classified = $derived(classifyMaps(summaries, userPosition));
   const nearMaps = $derived(sortSection(classified.near, sortState.near, userPosition));
@@ -251,6 +263,13 @@
       }
 
       summaries = buildMapSummaries(maps, pointsByMap);
+
+      // An empty library has nothing to classify, so a first visit never asks
+      // for location; the request waits until a map exists, or until the
+      // viewer or the demo needs a fix. Deleting the last map also stops the
+      // watch instead of leaving it running unseen.
+      if (summaries.length > 0) startPositionWatch();
+      else stopPositionWatch();
     } catch (error) {
       console.error('Error loading maps:', error);
       if (isStorageUnavailableError(error)) {

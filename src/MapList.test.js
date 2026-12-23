@@ -86,7 +86,7 @@ function emitPosition(coords) {
   globalThis.__geolocationTestUtil.emitWatchPosition(ids[ids.length - 1], coords);
 }
 
-function renderList({ withPosition = true } = {}) {
+async function renderList({ withPosition = true } = {}) {
   dbMocks.getAllMaps.mockResolvedValue(maps.map((m) => ({ ...m })));
   dbMocks.getAllReferencePoints.mockResolvedValue([
     ...POINTS_NEAR,
@@ -95,6 +95,11 @@ function renderList({ withPosition = true } = {}) {
   ]);
   const result = render(MapList);
   if (withPosition) {
+    // The watch starts only once the loaded library proves there is something
+    // to classify, so wait for it before emitting the fix.
+    await waitFor(() =>
+      expect(globalThis.__geolocationTestUtil.getWatchers().size).toBeGreaterThan(0),
+    );
     emitPosition({ latitude: 46.995, longitude: 8.005, accuracy: 10 });
   }
   return result;
@@ -107,6 +112,15 @@ describe('MapList sections', () => {
     render(MapList);
     await screen.findByText(/no maps yet/i);
     expect(screen.getByRole('button', { name: /add a map/i })).toBeTruthy();
+  });
+
+  it('does not ask for location before there is a map to classify', async () => {
+    dbMocks.getAllMaps.mockResolvedValue([]);
+    dbMocks.getAllReferencePoints.mockResolvedValue([]);
+    render(MapList);
+    await screen.findByText(/no maps yet/i);
+    // A brand-new visitor gets the empty state, not a permission prompt.
+    expect(globalThis.__geolocationTestUtil.getWatchers().size).toBe(0);
   });
 
   it('offers the introduction demo from the empty state', async () => {
@@ -132,7 +146,7 @@ describe('MapList sections', () => {
   });
 
   it('opens the full guide from the help button with the tutorial link', async () => {
-    renderList();
+    await renderList();
     await screen.findByText('Downtown');
 
     fireEvent.click(screen.getByRole('button', { name: /how it works/i }));
@@ -163,7 +177,7 @@ describe('MapList sections', () => {
   });
 
   it('renders the three sections with correct membership', async () => {
-    renderList();
+    await renderList();
     await screen.findByText('Downtown');
     // Map 1 contains the fix; map 2 is georeferenced but far; map 3 has too few
     // points to georeference.
@@ -183,8 +197,14 @@ describe('MapList sections', () => {
     expect(screen.getByText(/waiting for your location/i)).toBeTruthy();
   });
 
+  it('starts watching the position once there are maps to classify', async () => {
+    await renderList({ withPosition: false });
+    await screen.findByText('Downtown');
+    expect(globalThis.__geolocationTestUtil.getWatchers().size).toBe(1);
+  });
+
   it('shows the distance to the map centre without an "On this map" claim', async () => {
-    renderList();
+    await renderList();
     await screen.findByText('Downtown');
     // The near map's badge is a plain centre distance, not a containment claim.
     expect(screen.queryByText(/on this map/i)).toBeNull();
@@ -192,7 +212,7 @@ describe('MapList sections', () => {
   });
 
   it('renders map cards with name, date and delete button', async () => {
-    renderList();
+    await renderList();
     await screen.findByText('Downtown');
     const card = screen.getByRole('button', { name: /open map downtown/i });
     expect(card.hasAttribute('tabindex')).toBe(true);
@@ -202,7 +222,7 @@ describe('MapList sections', () => {
   });
 
   it('opens a map when the card is clicked or Enter is pressed', async () => {
-    renderList();
+    await renderList();
     await screen.findByText('Downtown');
     const card = screen.getByRole('button', { name: /open map downtown/i });
 
@@ -214,7 +234,7 @@ describe('MapList sections', () => {
   });
 
   it('renders the injected app version', async () => {
-    renderList();
+    await renderList();
     await screen.findByText('Downtown');
     expect(screen.getByText(`v${__APP_VERSION__}`)).toBeTruthy();
   });
@@ -253,7 +273,7 @@ describe('MapList sections', () => {
 
 describe('MapList sorting', () => {
   it('exposes the documented default sort options and direction', async () => {
-    renderList();
+    await renderList();
     await screen.findByText('Downtown');
 
     const nearSort = screen.getByLabelText(/sort maps here/i);
@@ -348,6 +368,10 @@ describe('MapList sorting', () => {
     ];
     dbMocks.getAllReferencePoints.mockResolvedValue([...wide, ...tight]);
     render(MapList);
+    // The watch starts after the library loads; emit only once it exists.
+    await waitFor(() =>
+      expect(globalThis.__geolocationTestUtil.getWatchers().size).toBeGreaterThan(0),
+    );
     emitPosition({ latitude: 46.995, longitude: 8.0, accuracy: 10 });
     await screen.findByText('Wide');
 
@@ -604,8 +628,24 @@ describe('MapList PDF uploads', () => {
 });
 
 describe('MapList delete', () => {
+  it('stops watching the position when the last map is deleted', async () => {
+    dbMocks.getAllMaps.mockResolvedValue([{ ...maps[0] }]);
+    dbMocks.getAllReferencePoints.mockResolvedValue([...POINTS_NEAR]);
+    render(MapList);
+    await screen.findByText('Downtown');
+    expect(globalThis.__geolocationTestUtil.getWatchers().size).toBe(1);
+
+    dbMocks.getAllMaps.mockResolvedValue([]);
+    dbMocks.getAllReferencePoints.mockResolvedValue([]);
+    window.confirm = vi.fn(() => true);
+    fireEvent.click(screen.getByRole('button', { name: /delete map/i }));
+
+    await screen.findByText(/no maps yet/i);
+    expect(globalThis.__geolocationTestUtil.getWatchers().size).toBe(0);
+  });
+
   it('deletes a map from the delete button without opening it', async () => {
-    renderList();
+    await renderList();
     await screen.findByText('Downtown');
     const deleteBtn = screen
       .getAllByRole('button')
@@ -618,7 +658,7 @@ describe('MapList delete', () => {
   });
 
   it('does not delete when confirm is cancelled', async () => {
-    renderList();
+    await renderList();
     await screen.findByText('Downtown');
     const deleteBtn = screen.getAllByRole('button').find((b) => b.getAttribute('aria-label') === 'Delete map');
     window.confirm = vi.fn(() => false);
@@ -629,7 +669,7 @@ describe('MapList delete', () => {
 
   it('alerts when deleting fails', async () => {
     const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
-    renderList();
+    await renderList();
     await screen.findByText('Downtown');
     const deleteBtn = screen.getAllByRole('button').find((b) => b.getAttribute('aria-label') === 'Delete map');
     window.confirm = vi.fn(() => true);
@@ -646,7 +686,7 @@ describe('MapList rename', () => {
   }
 
   it('renames a map from the card without opening it', async () => {
-    renderList();
+    await renderList();
     await screen.findByText('Downtown');
 
     // Make the next loadMaps reflect the rename, so the card updates.
@@ -672,7 +712,7 @@ describe('MapList rename', () => {
   });
 
   it('does not write when the rename is cancelled', async () => {
-    renderList();
+    await renderList();
     await screen.findByText('Downtown');
 
     fireEvent.click(renameButton('Downtown'));
@@ -684,7 +724,7 @@ describe('MapList rename', () => {
   });
 
   it('does not write when the name is unchanged', async () => {
-    renderList();
+    await renderList();
     await screen.findByText('Downtown');
 
     fireEvent.click(renameButton('Downtown'));
@@ -696,7 +736,7 @@ describe('MapList rename', () => {
 
   it('alerts when renaming fails', async () => {
     const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
-    renderList();
+    await renderList();
     await screen.findByText('Downtown');
     dbMocks.renameMap.mockRejectedValue(new Error('nope'));
 
@@ -709,7 +749,7 @@ describe('MapList rename', () => {
   });
 
   it('does not open the map when Enter is pressed on a card action', async () => {
-    renderList();
+    await renderList();
     await screen.findByText('Downtown');
 
     fireEvent.keyDown(renameButton('Downtown'), { key: 'Enter' });
@@ -725,7 +765,7 @@ describe('MapList rename', () => {
 describe('MapList add map', () => {
   it('opens the file picker directly without a second chooser', async () => {
     const inputSpy = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {});
-    renderList();
+    await renderList();
     await screen.findByText('Downtown');
 
     const addBtn = screen.getByRole('button', { name: /add a map/i });
@@ -739,7 +779,7 @@ describe('MapList add map', () => {
   });
 
   it('offers .muap files in the picker but not generic zips', async () => {
-    renderList();
+    await renderList();
     await screen.findByText('Downtown');
     const input = document.querySelector('input[type="file"]');
     const accept = input.getAttribute('accept');
@@ -765,7 +805,7 @@ describe('MapList received-file prompt', () => {
   });
 
   it('stays out of the way on an ordinary visit', async () => {
-    renderList();
+    await renderList();
     await screen.findByText('Downtown');
     expect(screen.queryByText('Open the map you were sent')).toBeNull();
   });
@@ -994,7 +1034,7 @@ describe('MapList .muap imports', () => {
 describe('MapList feedback', () => {
   it('reports a bug from the footer with the library log, not a map log', async () => {
     window.localStorage.clear();
-    renderList();
+    await renderList();
     await screen.findByText('Downtown');
 
     fireEvent.click(screen.getByRole('button', { name: /report a bug/i }));
@@ -1016,7 +1056,7 @@ describe('MapList feedback', () => {
 
   it('leaves no log on the page until the link is used', async () => {
     window.localStorage.clear();
-    renderList();
+    await renderList();
     await screen.findByText('Downtown');
     expect(window.localStorage.getItem('barbuz_feedback_attachment')).toBe(null);
   });
