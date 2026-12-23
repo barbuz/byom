@@ -6,7 +6,7 @@ let conn;
 async function resetDB() {
   vi.resetModules();
   await new Promise((resolve) => {
-    const req = indexedDB.deleteDatabase('byom-db');
+    const req = indexedDB.deleteDatabase('muaps-db');
     req.onsuccess = () => resolve();
     req.onerror = () => resolve();
     req.onblocked = () => resolve();

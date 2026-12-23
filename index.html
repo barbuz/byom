@@ -22,8 +22,7 @@
     // Resolve day/night before first paint so a night reader never sees a light flash.
     (function () {
       var stored = null;
-      // LEGACY(byom): the second key keeps a theme chosen before the rename.
-      try { stored = localStorage.getItem('muaps:theme') ?? localStorage.getItem('byom:theme'); } catch (e) { /* storage blocked */ }
+      try { stored = localStorage.getItem('muaps:theme'); } catch (e) { /* storage blocked */ }
       var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
       var theme = stored === 'dark' || (stored !== 'light' && prefersDark) ? 'dark' : 'light';
       document.documentElement.dataset.theme = theme;

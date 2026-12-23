@@ -26,11 +26,8 @@ const ASSET_CACHE = 'muaps-assets';
 const SHARE_TARGET_CACHE = 'muaps-share-target';
 
 // Anything cached under a `muaps-` prefix that is no longer current is cleared
-// on activate. The app's former `byom-` caches are swept too, so the rename
-// does not leave an old shell (or the legacy un-split `byom-v1`) behind.
+// on activate.
 const CURRENT_CACHES = [SHELL_CACHE, ASSET_CACHE, SHARE_TARGET_CACHE];
-// LEGACY(byom): the app's former cache prefix; kept so activate can sweep it.
-const LEGACY_CACHE_PREFIX = 'byom-';
 
 // Must match the constants in src/lib/shareTarget.js (the worker is a plain
 // script outside the bundle graph, so the key shape is duplicated).
@@ -103,9 +100,7 @@ self.addEventListener('activate', (event) => {
       return Promise.all(
         cacheNames
           .filter(
-            (name) =>
-              (name.startsWith('muaps-') || name.startsWith(LEGACY_CACHE_PREFIX)) &&
-              !CURRENT_CACHES.includes(name)
+            (name) => name.startsWith('muaps-') && !CURRENT_CACHES.includes(name)
           )
           .map((name) => caches.delete(name))
       );

@@ -157,7 +157,7 @@ npm run deploy
 
 ### Storage Schema
 
-**IndexedDB Database: `byom-db`** (kept from the app's former name; do not rename it)
+**IndexedDB Database: `muaps-db`**
 
 **Maps Store:**
 ```js

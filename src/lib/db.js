@@ -2,9 +2,8 @@
 
 import { normalizeOverlayColor } from './overlayColor.js';
 
-// LEGACY(byom): kept as `byom-db`; renaming it would orphan every stored map
-// until a migration copies the old database into the new name.
-const DB_NAME = 'byom-db';
+// Renaming this database needs a migration: every stored map lives here.
+const DB_NAME = 'muaps-db';
 const DB_VERSION = 1;
 const MAPS_STORE = 'maps';
 const POINTS_STORE = 'referencePoints';
