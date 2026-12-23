@@ -130,20 +130,29 @@ Run tests: `npm test` or `npm run test:coverage`. Test glob: `src/**/*.test.js` 
 Three independent identifiers — do not conflate them:
 
 - **App version**: CalVer `YYYY.M.PATCH` in `package.json` (e.g. `2026.10.0`).
-  **Every user-facing change must bump this in the same PR.** A change is
+  **A user-facing PR bumps it exactly once, in that PR.** A change is
   user-facing if it alters what a user can see or do — UI, behaviour, rendering,
   georeferencing results, offline/service-worker behaviour. Internal-only
-  changes (tests, docs, CI, pure refactors with no behaviour change) do not.
-  Keep `package-lock.json` in sync (`npm install --package-lock-only` updates
-  both `version` fields). Pick the number from the release date, not the size of
-  the change: `YYYY` = release year, `M` = release month (no zero padding),
-  `PATCH` = 0 for the first release that month, then 1, 2, … for later releases
-  that same month. **If the bump is missing, nothing fails loudly**: the
-  `tag-release` workflow compares `HEAD` to `HEAD^` and simply skips an
-  unchanged version, so the change ships with no tag and no GitHub Release.
-  Surfaced in the UI via the `__APP_VERSION__` define, which is set in **both**
-  `vite.config.js` and `vitest.config.js` — keep those two in sync. Tagging is
-  automated by `.github/workflows/tag-release.yml`; never tag by hand.
+  changes (tests, docs, CI, pure refactors with no behaviour change) do not bump.
+  Keep the bump in a single commit — amend it rather than adding a second.
+  Where in the PR it sits does not matter for merge-commit and squash merges,
+  whose result differs from the previous `main`; a rebase merge (or a direct
+  multi-commit push) would need it in the last commit. Choose the next free patch
+  number when the PR is ready to merge: if another PR merged first, increment
+  again. Keep `package-lock.json` in sync (`npm install --package-lock-only`
+  updates both `version` fields). Pick the number from the release date, not the
+  size of the change: `YYYY` = release year, `M` = release month (no zero
+  padding), `PATCH` = 0 for the first release that month, then 1, 2, … for later
+  releases that same month. **One bump per PR is what makes the patch counter
+  count releases**: a second bump inside a branch jumps the number and leaves
+  values that never get a tag. The `tag-release` workflow compares `HEAD` to
+  `HEAD^` and tags the merge commit when the version changed, so a user-facing PR
+  that merges without a bump ships untagged and is never counted. Surfaced in the
+  UI via the `__APP_VERSION__` define, which is set in **both** `vite.config.js`
+  and `vitest.config.js` — keep those two in sync. The footer names the last
+  release rather than the exact deploy; the commit SHA (`BUILD_ID`) in the
+  service-worker cache name identifies a deploy. Tagging is automated by
+  `.github/workflows/tag-release.yml`; never tag by hand.
 - **Build id**: commit SHA (`GITHUB_SHA`), injected into `public/sw.js` by the
   `muaps:service-worker-versioning` Vite plugin. Never hand-edited; local builds
   fall back to a timestamp. This is what makes the browser pick up a new shell.
