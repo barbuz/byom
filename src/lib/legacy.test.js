@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { zipSync } from 'fflate';
 import { isMuapsFile, MAP_ENTRY_NAME, readMapArchive } from './mapArchive.js';
 import { legacyStorageKey } from './legacy.js';
-import { readPointsMode } from './mapMode.js';
 import { isDismissed } from './install.js';
 
 // Every test here covers the app's former name. Delete this file together with
@@ -28,7 +27,6 @@ function fakeStorage(initial = {}) {
 describe('legacy BYOM compatibility', () => {
   it('builds the former localStorage keys', () => {
     expect(legacyStorageKey('theme')).toBe('byom:theme');
-    expect(legacyStorageKey('points-mode:7')).toBe('byom:points-mode:7');
   });
 
   it('accepts the former .byom extension', async () => {
@@ -59,10 +57,6 @@ describe('legacy BYOM compatibility', () => {
     ]);
     const result = await readMapArchive(new Blob([zip]));
     expect(result.map.name).toBe('Legacy map');
-  });
-
-  it('reads a points-mode preference stored under the former key', () => {
-    expect(readPointsMode(4, fakeStorage({ 'byom:points-mode:4': 'view' }))).toBe('view');
   });
 
   it('reads an install dismissal stored under the former key', () => {

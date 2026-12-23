@@ -9,7 +9,6 @@
   import { consumeLaunchedFiles } from './lib/fileLaunch.js';
   import { consumeSharedFiles, clearShareTargetParam } from './lib/shareTarget.js';
   import { deriveMapName } from './lib/mapName.js';
-  import { clearPointsMode } from './lib/mapMode.js';
   import { isStandalone } from './lib/install.js';
   import { formatLibraryLog, writeFeedbackAttachment } from './lib/feedback.js';
   import InstallPrompt from './components/InstallPrompt.svelte';
@@ -572,7 +571,6 @@
 
     try {
       await deleteMap(mapId);
-      clearPointsMode(mapId);
       await loadMaps();
     } catch (error) {
       console.error('Error deleting map:', error);

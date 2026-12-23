@@ -2024,7 +2024,7 @@ describe("MapViewer points mode", () => {
     assert.equal(screen.queryByText(/Edit reference point/), null);
   });
 
-  it("remembers the chosen mode across remounts of the same map", async () => {
+  it("resets to the default mode when the map is reopened", async () => {
     getReferencePoints.mockResolvedValue(REF_POINTS);
     const { unmount } = await mountViewer();
     await sleep(30);
@@ -2037,26 +2037,19 @@ describe("MapViewer points mode", () => {
     unmount();
     await mountViewer();
     await sleep(30);
-    assert.equal(pointsModeButton().getAttribute("aria-pressed"), "true");
+    assert.equal(pointsModeButton().getAttribute("aria-pressed"), "false");
   });
 
-  it("keeps the remembered mode per map", async () => {
-    getMap.mockImplementation(async (id) => ({ id, imageBlob: { blob: true } }));
+  it("does not write the chosen mode to storage", async () => {
+    localStorage.removeItem("muaps:points-mode:1");
     getReferencePoints.mockResolvedValue(REF_POINTS);
-
-    const first = render(MapViewer, { props: { mapId: "1" } });
-    await flushPromises();
+    await mountViewer();
     await sleep(30);
+
     fireEvent.click(pointsModeButton());
     await flushPromises();
-    first.unmount();
 
-    // Map 2 has no stored mode, so the calibrated default (view) applies.
-    const second = render(MapViewer, { props: { mapId: "2" } });
-    await flushPromises();
-    await sleep(30);
-    assert.equal(pointsModeButton().getAttribute("aria-pressed"), "false");
-    second.unmount();
+    expect(localStorage.getItem("muaps:points-mode:1")).toBeNull();
   });
 });
 
@@ -2930,7 +2923,7 @@ describe("MapViewer demo", () => {
       globalThis.__canvasTestUtil.getCtxCalls().some(([method]) => method === "quadraticCurveTo"),
     ).toBe(false);
 
-    // The demo writes nothing, not even the remembered mode.
+    // The demo writes nothing.
     expect(localStorage.getItem("muaps:points-mode:demo")).toBeNull();
 
     // The wrap-up step does not assume points mode.
