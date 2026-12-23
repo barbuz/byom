@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#faf8f3">
+  <meta name="description" content="Muaps turns a photo of a paper map into an offline map with your position on it. Two reference points and you are on the map. Free, open source, no account, no server.">
+  <link rel="canonical" href="https://barbuz.github.io/muaps/intro/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Muaps — your paper map, with your position on it">
+  <meta property="og:description" content="Photograph a map, tap two places you can find on the ground, and see where you are on it — offline.">
+  <meta property="og:url" content="https://barbuz.github.io/muaps/intro/">
+  <meta property="og:image" content="https://barbuz.github.io/muaps/og.png">
+  <meta property="og:image:width" content="512">
+  <meta property="og:image:height" content="512">
+  <meta property="og:image:alt" content="The Muaps app icon.">
+  <meta name="twitter:card" content="summary">
+  <script>
+    // Resolve day/night before first paint so a night reader never sees a light
+    // flash. Same keys as index.html, so a preference chosen in the app is kept.
+    (function () {
+      var stored = null;
+      // LEGACY(byom): the second key keeps a theme chosen before the rename.
+      try { stored = localStorage.getItem('muaps:theme') ?? localStorage.getItem('byom:theme'); } catch (e) { /* storage blocked */ }
+      var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      var theme = stored === 'dark' || (stored !== 'light' && prefersDark) ? 'dark' : 'light';
+      document.documentElement.dataset.theme = theme;
+      var meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute('content', theme === 'dark' ? '#0a0e17' : '#faf8f3');
+    })();
+  </script>
+  <link rel="icon" type="image/svg+xml" href="/muaps/favicon.svg">
+  <link rel="apple-touch-icon" sizes="180x180" href="/muaps/apple-touch-icon.png">
+  <!-- Linking the manifest makes this page an install surface whose start_url is
+       the app, so installing from here opens Muaps rather than this page. -->
+  <link rel="manifest" href="/muaps/manifest.json">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Fraunces:SOFT,WONK,opsz,wght@0..100,0..1,9..144,100..900&family=Instrument+Sans:wght@400;500;600&display=swap"
+    rel="stylesheet"
+    media="print"
+    onload="this.media='all'"
+  >
+  <noscript>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:SOFT,WONK,opsz,wght@0..100,0..1,9..144,100..900&family=Instrument+Sans:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    >
+  </noscript>
+  <title>Muaps — your paper map, with your position on it</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #faf8f3;
+      --surface: #ffffff;
+      --surface-2: #f5f2ea;
+      --text: #1b1a17;
+      --muted: #6e6a5f;
+      --line: #e6dfd1;
+      --accent: #1d4ed8;
+      --accent-ink: #ffffff;
+      --radius-md: 1rem;
+      --radius-pill: 999px;
+      --font-display: 'Fraunces', Georgia, serif;
+      --font-body: 'Instrument Sans', system-ui, -apple-system, sans-serif;
+      --shadow: 0 18px 44px rgba(70, 58, 34, 0.12);
+    }
+
+    :root[data-theme='dark'] {
+      color-scheme: dark;
+      --bg: #0a0e17;
+      --surface: #111726;
+      --surface-2: #161d2e;
+      --text: #e7eaf2;
+      --muted: #8a94aa;
+      --line: #232c40;
+      --accent: #3d7bff;
+      --accent-ink: #06090f;
+      --shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-body);
+      font-size: 1.0625rem;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    main {
+      max-width: 44rem;
+      margin: 0 auto;
+      padding: clamp(1.5rem, 5vw, 3rem) clamp(1.25rem, 5vw, 2rem) 4rem;
+    }
+
+    h1, h2, h3 {
+      font-family: var(--font-display);
+      font-weight: 560;
+      letter-spacing: -0.015em;
+      line-height: 1.15;
+      margin: 0;
+      text-wrap: balance;
+    }
+
+    h1 { font-size: clamp(1.9rem, 6vw, 2.9rem); }
+    h2 { font-size: clamp(1.35rem, 4vw, 1.7rem); margin-bottom: 0.75rem; }
+    h3 { font-size: 1.0625rem; margin-bottom: 0.25rem; }
+    p { margin: 0 0 1rem; }
+
+    a { color: var(--accent); }
+
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+      border-radius: 4px;
+    }
+
+    .hero { padding-top: 0.5rem; }
+
+    .mark {
+      display: block;
+      width: 6rem;
+      height: 6rem;
+      border-radius: 1.4rem;
+      box-shadow: var(--shadow);
+      margin-bottom: 1.5rem;
+    }
+
+    .eyebrow {
+      font-size: 0.8125rem;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 0.75rem;
+    }
+
+    .lead {
+      font-size: clamp(1.0625rem, 2.6vw, 1.1875rem);
+      max-width: 34rem;
+      margin-top: 1rem;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      margin: 1.5rem 0 0.75rem;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 2.875rem;
+      padding: 0 1.25rem;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-pill);
+      background: var(--surface);
+      color: var(--text);
+      font-weight: 600;
+      text-decoration: none;
+      transition: transform 0.15s ease;
+    }
+
+    .btn--primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--accent-ink);
+      box-shadow: 0 12px 30px rgba(29, 78, 216, 0.24);
+    }
+
+    .btn:active { transform: translateY(1px); }
+
+    .hint {
+      color: var(--muted);
+      font-size: 0.9375rem;
+    }
+
+    section {
+      margin-top: clamp(2.5rem, 7vw, 3.5rem);
+      padding-top: clamp(2rem, 5vw, 2.5rem);
+      border-top: 1px solid var(--line);
+    }
+
+    .steps {
+      list-style: none;
+      counter-reset: step;
+      margin: 1.25rem 0 0;
+      padding: 0;
+      display: grid;
+      gap: 1rem;
+    }
+
+    .steps li {
+      counter-increment: step;
+      position: relative;
+      padding-left: 2.75rem;
+    }
+
+    .steps li::before {
+      content: counter(step);
+      position: absolute;
+      left: 0;
+      top: 0;
+      display: grid;
+      place-items: center;
+      width: 1.875rem;
+      height: 1.875rem;
+      border-radius: var(--radius-pill);
+      background: var(--surface-2);
+      border: 1px solid var(--line);
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    .steps p { margin: 0; color: var(--muted); }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.9375em;
+      padding: 0.1em 0.35em;
+      border-radius: 0.35rem;
+      background: var(--surface-2);
+      border: 1px solid var(--line);
+    }
+
+    #received {
+      background: var(--surface-2);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-md);
+      padding: clamp(1.25rem, 4vw, 1.75rem);
+    }
+
+    #received .steps li::before { background: var(--surface); }
+
+    footer {
+      margin-top: 3rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 0.9375rem;
+    }
+
+    footer p { margin: 0; }
+
+    @media (prefers-reduced-motion: reduce) {
+      .btn { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header class="hero">
+      <img class="mark" src="/muaps/icon-512.png" alt="" width="512" height="512">
+      <p class="eyebrow">Muaps — maps usually are paper sheets</p>
+      <h1>Your paper map, on your phone, with your position on it.</h1>
+      <p class="lead">
+        Photograph a map, tap two places you can find on the ground, and Muaps shows
+        where you are on it — even with no signal. No account, no server, nothing
+        uploaded.
+      </p>
+      <p class="actions">
+        <a class="btn btn--primary" href="/muaps/#demo">Try the demo</a>
+        <a class="btn" href="/muaps/">Open Muaps</a>
+      </p>
+      <p class="hint">The demo needs only your location — no map, no sign-in.</p>
+    </header>
+
+    <!-- The recorded capture belongs here: photograph a map, tap two points, the
+         dot appears. One short <video> above the heading, poster set to a still. -->
+
+    <section aria-labelledby="offline">
+      <h2 id="offline">Open it once. Then it works offline.</h2>
+      <p>
+        Muaps is built for the places maps are still paper: a printed topo sheet, a
+        trailhead board, a crag topo in a guidebook. The only thing that needs a
+        connection is opening the site once — after that the app is cached on your
+        device, and you can photograph a map, mark its points and follow your
+        position with no signal at all.
+      </p>
+      <p>
+        Only two optional things need the network: the online map you can open while
+        placing a point, and the first PDF import, which downloads the PDF reader.
+      </p>
+      <ol class="steps">
+        <li>
+          <h3>Capture the map</h3>
+          <p>Photograph it, or import a PDF and pick the page. It is stored on your device, not uploaded.</p>
+        </li>
+        <li>
+          <h3>Mark two places</h3>
+          <p>Tap two features you can identify on the ground — a junction, a summit, a gate — and say where each one is. Two points are enough; a third and fourth make the position more precise.</p>
+        </li>
+        <li>
+          <h3>Go</h3>
+          <p>Your position appears on the map and keeps up as you move, with no connection needed.</p>
+        </li>
+      </ol>
+    </section>
+
+    <section id="received" aria-labelledby="received-heading">
+      <h2 id="received-heading">Sent a Muaps map?</h2>
+      <p>
+        A <code>.muap</code> file is one map in one file: the image and its
+        reference points together. It carries its own calibration, so it works as
+        soon as it is open — and it only opens in Muaps.
+      </p>
+      <ol class="steps">
+        <li>
+          <h3>Open it</h3>
+          <p>In Muaps, tap <strong>Add a map</strong> and choose the file. It appears in your library with its points already in place.</p>
+        </li>
+        <li>
+          <h3>Nothing to calibrate</h3>
+          <p>The points travel with the map, so there is no setup: your position appears as soon as you have a fix.</p>
+        </li>
+      </ol>
+      <p class="actions">
+        <a class="btn btn--primary" href="/muaps/#add-muap">Choose the file</a>
+        <a class="btn" href="/muaps/">Open Muaps</a>
+      </p>
+    </section>
+
+    <section aria-labelledby="privacy">
+      <h2 id="privacy">Nothing leaves your device</h2>
+      <p>
+        There is no account and no server. Your maps, their reference points and
+        your position live in this browser's storage, and they are never uploaded.
+      </p>
+      <p>Muaps is free and open source, under the MIT licence.</p>
+    </section>
+
+    <footer>
+      <p>
+        <a href="/muaps/">Open Muaps</a> ·
+        <a href="https://github.com/barbuz/muaps">Source</a> ·
+        MIT
+      </p>
+    </footer>
+  </main>
+</body>
+</html>

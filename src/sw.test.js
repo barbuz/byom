@@ -43,13 +43,14 @@ class FakeCache {
   }
 }
 
-function createWorker({ bundleAssets = BUNDLE_ASSETS } = {}) {
+function createWorker({ bundleAssets = BUNDLE_ASSETS, failFor = [] } = {}) {
   const fetchCalls = [];
   const cacheStorage = new Map();
 
   const fakeFetch = async (request) => {
     const url = typeof request === 'string' ? request : request.url;
     fetchCalls.push(url);
+    if (failFor.some((path) => url.endsWith(path))) throw new Error(`fetch failed: ${url}`);
     return new Response(url, { status: 200 });
   };
 
@@ -191,6 +192,39 @@ describe('service worker', () => {
 
     expect(await response.text()).toBe(`${ORIGIN}/muaps/index.html`);
     expect(worker.fetchCalls).toEqual([]);
+  });
+
+  it('precaches the intro page and serves it offline, not the app shell', async () => {
+    const worker = createWorker();
+    await worker.dispatch('install', request('/muaps/sw.js', { mode: 'same-origin' }));
+
+    expect(worker.fetchCalls).toContain(`${ORIGIN}/muaps/intro/`);
+
+    worker.fetchCalls.length = 0;
+    const response = await worker.dispatch('fetch', request('/muaps/intro/'));
+
+    expect(await response.text()).toBe(`${ORIGIN}/muaps/intro/`);
+    expect(worker.fetchCalls).toEqual([]);
+  });
+
+  it('sends an uncached intro page to the network rather than the shell', async () => {
+    const worker = createWorker();
+    await install(worker);
+
+    // The shortest form of the URL is not the precached key: it must redirect,
+    // so handing it the shell would show the app instead of the page.
+    const response = await worker.dispatch('fetch', request('/muaps/intro'));
+
+    expect(await response.text()).toBe(`${ORIGIN}/muaps/intro`);
+    expect(worker.fetchCalls).toEqual([`${ORIGIN}/muaps/intro`]);
+  });
+
+  it('still installs when the intro page cannot be fetched', async () => {
+    const worker = createWorker({ failFor: ['/muaps/intro/'] });
+    await worker.dispatch('install', request('/muaps/sw.js', { mode: 'same-origin' }));
+
+    const shell = await (await worker.caches.open(SHELL_CACHE)).match('/muaps/');
+    expect(await shell.text()).toBe(`${ORIGIN}/muaps/`);
   });
 
   it('serves release-versioned public files from the shell cache', async () => {

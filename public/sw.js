@@ -41,6 +41,12 @@ const MAX_SHARED_FILE_BYTES = 50 * 1024 * 1024;
 const MAX_SHARED_TOTAL_BYTES = 100 * 1024 * 1024;
 
 const OFFLINE_URL = '/muaps/index.html';
+
+// A static page beside the app (the intro). It is a navigation target in its
+// own right, so the shell fallback below must never answer it with the app.
+const INTRO_URL = '/muaps/intro/';
+const STATIC_PAGES = new Set([INTRO_URL, '/muaps/intro']);
+
 const SHELL_ASSETS = [
   '/muaps/',
   OFFLINE_URL,
@@ -60,6 +66,7 @@ const SHELL_ASSETS = [
 const SHELL_PATHS = new Set([
   '/muaps/',
   '/muaps/index.html',
+  INTRO_URL,
   '/muaps/manifest.json',
   '/muaps/favicon.svg',
   '/muaps/apple-touch-icon.png',
@@ -79,6 +86,10 @@ self.addEventListener('install', (event) => {
     (async () => {
       const shell = await caches.open(SHELL_CACHE);
       await shell.addAll(SHELL_ASSETS);
+
+      // Best effort: addAll is all-or-nothing, and a page that only introduces
+      // the app must never be able to break the app's own install.
+      await shell.add(INTRO_URL).catch(() => {});
 
       // The shell HTML alone is not the app: without the hashed JS/CSS it
       // references, the launch would still wait on the network. Cache the entry
@@ -140,10 +151,19 @@ async function cacheFirst(request, cacheName, matchOptions = {}) {
 // still hit the cache. Only a missing shell (evicted storage, a first load
 // before install finished) falls through to the network.
 async function serveShell(request) {
-  const cached =
-    (await caches.match(request, { cacheName: SHELL_CACHE, ignoreSearch: true })) ||
-    (await caches.match(OFFLINE_URL, { cacheName: SHELL_CACHE }));
+  const cached = await caches.match(request, {
+    cacheName: SHELL_CACHE,
+    ignoreSearch: true,
+  });
   if (cached) return cached;
+
+  // A static page beside the app is its own document rather than a hash route.
+  // Answering it with the app shell would show the app instead of the page, so
+  // let the network have it (and follow its redirects, if any).
+  if (STATIC_PAGES.has(new URL(request.url).pathname)) return fetch(request);
+
+  const shell = await caches.match(OFFLINE_URL, { cacheName: SHELL_CACHE });
+  if (shell) return shell;
 
   return fetch(request);
 }
