@@ -69,7 +69,7 @@ npm run dev -- --port 3000
 4. **Clear storage**:
    ```js
    // In browser console
-   indexedDB.deleteDatabase('byom-db')
+   indexedDB.deleteDatabase('muaps-db')
    location.reload()
    ```
 
@@ -126,7 +126,7 @@ npm run dev -- --port 3000
 3. **Blob issues**:
    ```js
    // In browser console, check if blob stored correctly
-   const db = await indexedDB.open('byom-db', 1)
+   const db = await indexedDB.open('muaps-db', 1)
    // Inspect maps store
    ```
 
@@ -360,7 +360,7 @@ IndexedDB, while the service worker only manages cached responses.
 
 ```js
 // In browser console
-const request = indexedDB.open('byom-db', 1);
+const request = indexedDB.open('muaps-db', 1);
 request.onsuccess = () => {
   const db = request.result;
   const tx = db.transaction(['maps'], 'readonly');

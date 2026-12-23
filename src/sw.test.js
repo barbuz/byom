@@ -223,22 +223,18 @@ describe('service worker', () => {
     expect(worker.dispatch('fetch', request('/', { method: 'POST' }))).toBeUndefined();
   });
 
-  it('purges stale muaps caches and the former byom caches on activate', async () => {
+  it('purges stale muaps caches on activate and leaves other caches alone', async () => {
     const worker = createWorker();
     await worker.caches.open('muaps-shell-0.0.1-old');
     await worker.caches.open(ASSET_CACHE);
     await worker.caches.open('muaps-share-target');
-    await worker.caches.open('byom-shell-0.0.1-old');
-    await worker.caches.open('byom-assets');
-    await worker.caches.open('byom-share-target');
+    await worker.caches.open('other-app-assets');
 
     await worker.dispatch('activate', request('/sw.js', { mode: 'same-origin' }));
 
     expect(worker.cacheStorage.has('muaps-shell-0.0.1-old')).toBe(false);
     expect(worker.cacheStorage.has(ASSET_CACHE)).toBe(true);
     expect(worker.cacheStorage.has('muaps-share-target')).toBe(true);
-    expect(worker.cacheStorage.has('byom-shell-0.0.1-old')).toBe(false);
-    expect(worker.cacheStorage.has('byom-assets')).toBe(false);
-    expect(worker.cacheStorage.has('byom-share-target')).toBe(false);
+    expect(worker.cacheStorage.has('other-app-assets')).toBe(true);
   });
 });

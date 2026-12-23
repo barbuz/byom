@@ -744,7 +744,6 @@ describe('MapList add map', () => {
     const input = document.querySelector('input[type="file"]');
     const accept = input.getAttribute('accept');
     expect(accept).toContain('.muap');
-    expect(accept).toContain('.byom');
     // The dialog must not offer every .zip on the device; a stripped-extension
     // archive still imports via isMuapsFile's zip-magic check.
     expect(accept).not.toContain('application/zip');
@@ -793,7 +792,7 @@ describe('MapList received-file prompt', () => {
     const choose = await screen.findByRole('button', { name: /choose the map file/i });
     fireEvent.click(choose);
     expect(clicked).toHaveLength(1);
-    expect(clicked[0].getAttribute('accept')).toBe('.muap,.byom');
+    expect(clicked[0].getAttribute('accept')).toBe('.muap');
   });
 
   it('leaves the library picker able to take photos and PDFs', async () => {

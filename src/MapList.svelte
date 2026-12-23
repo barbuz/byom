@@ -634,8 +634,7 @@
   // `.muap` lets a shared map be picked like any other file; the generic zip
   // types are deliberately absent, so the dialog does not offer every `.zip` on
   // the device. A `.muap` whose extension was stripped still imports, because
-  // `isMuapsFile` also matches a zip MIME with ZIP magic bytes. `.byom` in the
-  // input's `accept` is LEGACY(byom): older archives remain importable.
+  // `isMuapsFile` also matches a zip MIME with ZIP magic bytes.
   function openFilePicker() {
     fileInput.click();
   }
@@ -673,7 +672,7 @@
     <input
       bind:this={fileInput}
       type="file"
-      accept="image/*,application/pdf,.muap,.byom"
+      accept="image/*,application/pdf,.muap"
       onchange={handleFileSelect}
       style="display: none;"
     />
@@ -681,7 +680,7 @@
     <input
       bind:this={mapFileInput}
       type="file"
-      accept=".muap,.byom"
+      accept=".muap"
       onchange={handleFileSelect}
       style="display: none;"
     />

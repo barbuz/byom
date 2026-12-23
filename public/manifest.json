@@ -44,8 +44,7 @@
       "action": "/",
       "accept": {
         "application/zip": [
-          ".muap",
-          ".byom"
+          ".muap"
         ]
       }
     }
@@ -60,7 +59,6 @@
           "name": "files",
           "accept": [
             "application/x-muap",
-            "application/x-byom",
             "application/zip",
             "application/octet-stream",
             "application/pdf",

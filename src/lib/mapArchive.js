@@ -21,11 +21,6 @@
 import { unzipSync, zipSync } from 'fflate';
 import { wrapLongitude } from './transforms.js';
 import { normalizeOverlayColor } from './overlayColor.js';
-import {
-  LEGACY_ARCHIVE_FORMAT,
-  LEGACY_ARCHIVE_EXTENSION,
-  LEGACY_ARCHIVE_MIME,
-} from './legacy.js';
 
 export const ARCHIVE_FORMAT = 'muaps-map';
 export const ARCHIVE_FORMAT_VERSION = 1;
@@ -37,9 +32,6 @@ export const MUAPS_EXTENSION = '.muap';
 export const ARCHIVE_MIME = 'application/x-muap';
 export const MAP_ENTRY_NAME = 'map.json';
 
-// LEGACY(byom): archives written before the rename still import.
-const LEGACY_ARCHIVE_FORMATS = new Set([LEGACY_ARCHIVE_FORMAT]);
-
 // ZIP MIME types that may still arrive from desktop zip tools or older exports.
 const ZIP_MIME_TYPES = new Set(['application/zip', 'application/x-zip-compressed']);
 
@@ -49,7 +41,6 @@ const ZIP_MIME_TYPES = new Set(['application/zip', 'application/x-zip-compressed
 // rather than rejected outright.
 const ZIP_MAGIC_TYPES = new Set([
   ARCHIVE_MIME,
-  LEGACY_ARCHIVE_MIME, // LEGACY(byom)
   ...ZIP_MIME_TYPES,
   'application/octet-stream',
   '',
@@ -267,7 +258,7 @@ function validateDocument(doc) {
   if (!doc || typeof doc !== 'object') {
     throw new Error('Not a Muaps archive: map.json is not an object');
   }
-  if (doc.format !== ARCHIVE_FORMAT && !LEGACY_ARCHIVE_FORMATS.has(doc.format)) {
+  if (doc.format !== ARCHIVE_FORMAT) {
     throw new Error('Not a Muaps archive: unexpected format');
   }
   const version = doc.formatVersion;
@@ -352,8 +343,7 @@ export function suggestedArchiveName(name) {
 export async function isMuapsFile(file) {
   if (!file) return false;
   const name = (file.name ?? '').toLowerCase();
-  // LEGACY(byom): older exports keep their extension.
-  if (name.endsWith(MUAPS_EXTENSION) || name.endsWith(LEGACY_ARCHIVE_EXTENSION)) return true;
+  if (name.endsWith(MUAPS_EXTENSION)) return true;
   if (!ZIP_MAGIC_TYPES.has(file.type)) return false;
   if (typeof file.slice !== 'function') return true;
   const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());

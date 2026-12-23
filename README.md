@@ -40,7 +40,7 @@ npm run deploy
 For detailed setup instructions, see [QUICKSTART.md](QUICKSTART.md)
 
 ### Name and deployment
-The app is called **Muaps** and is deployed from `barbuz/muaps` at `muaps.app`. The former `barbuz.github.io/muaps/` address redirects to the custom domain; the older `/byom/` path is not redirected. Maps and preferences live in origin-scoped browser storage, so a device that used the old address starts with an empty library on the new one: use **export all maps** in the old app's footer, add that file on `muaps.app`, then install from there.
+The app is called **Muaps** and is deployed from `barbuz/muaps` at `muaps.app`. The former `barbuz.github.io/muaps/` address redirects to the custom domain. Maps and preferences live in origin-scoped browser storage, so a device that used the old address starts with an empty library on the new one: use **export all maps** in the old app's footer, add that file on `muaps.app`, then install from there.
 
 ### Install the app
 Muaps is a PWA, so it can be installed from the browser. On Android and desktop Chromium the landing page offers **Install** once the browser reports the app is installable; on iOS Safari, use Share → **Add to Home Screen**. On Android Firefox, install from the browser menu. Installing keeps the app shell and your maps available offline, and it is required for the Android "share to Muaps" and desktop "open with Muaps" routes. On iOS it matters for a second reason: Safari removes a site's stored data when it has not been used for about a week, and a site added to the home screen is exempt, so installing is what keeps your saved maps. The prompt can be dismissed.
@@ -81,7 +81,7 @@ The **Grid** button overlays a real latitude/longitude graticule on the map. Lin
 On the landing page, maps are grouped into three sections: **Maps here** (maps whose footprint contains your current location), **Incomplete** (fewer than two points, so not yet georeferenced), and **Other maps**. Each section is labelled **Sort by** and offers distance, map size, last modified and name, with an ascending/descending toggle. Options that cannot work for a section's maps are disabled: size and distance need a georeferenced footprint, so they are greyed out in **Incomplete**. The distance on a card is always measured to the map's centre ("… from map centre") — the same distance the "Distance" sort uses, so a card's badge and its position always agree — and it is shown on every georeferenced card rather than as a containment claim. The page updates as you move.
 
 ### 4. Export a Map
-The **Export map** action in the viewer menu saves the map as a single `.muap` file: the original image plus every reference point. The file is a plain ZIP holding the image and a `map.json`, and it never stores the fitted transform — that is recomputed from the reference points on import, so a map always reopens with the current georeferencing. The `map.json` is compressed and the image is stored as-is (it is already a compressed format). New exports use the `.muap` extension; archives written before the rename use `.byom` and still import unchanged.
+The **Export map** action in the viewer menu saves the map as a single `.muap` file: the original image plus every reference point. The file is a plain ZIP holding the image and a `map.json`, and it never stores the fitted transform — that is recomputed from the reference points on import, so a map always reopens with the current georeferencing. The `map.json` is compressed and the image is stored as-is (it is already a compressed format). Archives use the `.muap` extension.
 
 Where the browser accepts a `.muap` file in its native share sheet (iOS Safari), **Export map** offers the sheet, carrying the message that tells the recipient how to open it. Chrome and other Chromium browsers only pass a fixed list of file types through Web Share — images, audio, video, PDF, plain text and a few others — so they reject the archive and the app downloads it instead, then shows a toast with **Copy message**, which puts that same message on the clipboard ready to paste alongside the file. On Android, send the downloaded file from Files or the download notification.
 
@@ -118,7 +118,6 @@ muaps/
 │       ├── mapArchive.js             # `.muap` share format (ZIP read/write)
 │       ├── libraryArchive.js         # Whole-library archive (many `.muap` in one)
 │       ├── saveFile.js               # Share-sheet-or-download for a generated file
-│       ├── legacy.js                 # Compatibility with the former BYOM name
 │       ├── mapMatch.js               # Landing-page containment/classification
 │       ├── mapName.js                # Readable default names for imports
 │       └── geolocation.js            # Shared GPS watch
