@@ -1,6 +1,6 @@
 # Muaps - Maps usually are paper sheets
 
-*Muaps* is short for **Maps usually are paper sheets**, and these are maps with **u** in it.
+*Muaps* is short for **Maps usually are paper sheets**, and these are maps with **u** in them.
 
 A Progressive Web App for georeferencing map photos and viewing your GPS location on them, even offline.
 
