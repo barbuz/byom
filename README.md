@@ -234,11 +234,17 @@ SHA is unique per deploy by construction, so there is no counter to forget;
 local builds fall back to a timestamp, and each dev server run gets its own id
 so development never serves a stale shell.
 
-The registration in `src/main.js` passes `updateViaCache: 'none'`, so the
-browser's update check fetches `sw.js` past its HTTP cache. GitHub Pages serves
-`sw.js` with `max-age=600`; without the option a deploy can go unnoticed for up
-to ten minutes. The check runs in the background on every launch, and if it
-fails (for example offline) the current worker keeps serving the app.
+The registration in `src/main.js` runs on every load. When the script URL and
+options are unchanged it resolves from the existing registration without a
+network request, so it is not what makes a deploy visible: the browser checks
+for a new worker on every navigation to a page in scope, and a deploy is picked
+up on the next launch. The call is still what installs the worker on a first
+visit and what repairs a registration the browser has dropped.
+`updateViaCache: 'none'` is kept as a guard for a future import. It does not
+affect `sw.js` itself — the default already revalidates the worker script, and
+only `importScripts` follows the HTTP cache, so GitHub Pages' `max-age=600` can
+pin an import but never the worker. The check is background, and if it fails
+(for example offline) the current worker keeps serving the app.
 
 The app uses **two** caches, and the distinction matters:
 
