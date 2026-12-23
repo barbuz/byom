@@ -36,6 +36,9 @@
     if (hash === '#demo') {
       currentView = 'demo';
       currentMapId = null;
+    } else if (hash === '#add-muap') {
+      currentView = 'add-muap';
+      currentMapId = null;
     } else if (hash.startsWith('#map/')) {
       const mapId = hash.substring(5);
       currentMapId = mapId;
@@ -49,6 +52,8 @@
 
 {#if currentView === 'list'}
   <MapList />
+{:else if currentView === 'add-muap'}
+  <MapList addMapIntent={true} />
 {:else if currentView === 'demo'}
   <MapViewer demo={true} />
 {:else if currentView === 'viewer' && currentMapId}

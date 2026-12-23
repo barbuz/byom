@@ -750,6 +750,72 @@ describe('MapList add map', () => {
   });
 });
 
+describe('MapList received-file prompt', () => {
+  // A sender's share text links to #add-muap, so a recipient should land one tap
+  // from the picker rather than having to find the button themselves.
+  function renderIntent() {
+    dbMocks.getAllMaps.mockResolvedValue(maps.map((m) => ({ ...m })));
+    dbMocks.getAllReferencePoints.mockResolvedValue([...POINTS_NEAR]);
+    return render(MapList, { props: { addMapIntent: true } });
+  }
+
+  it('asks for the file when the intent is set', async () => {
+    renderIntent();
+    await screen.findByText('Open the map you were sent');
+  });
+
+  it('stays out of the way on an ordinary visit', async () => {
+    renderList();
+    await screen.findByText('Downtown');
+    expect(screen.queryByText('Open the map you were sent')).toBeNull();
+  });
+
+  it('replaces the empty state rather than offering a second way to add a map', async () => {
+    dbMocks.getAllMaps.mockResolvedValue([]);
+    dbMocks.getAllReferencePoints.mockResolvedValue([]);
+    render(MapList, { props: { addMapIntent: true } });
+    await screen.findByText('Open the map you were sent');
+    expect(screen.queryByText('No maps yet')).toBeNull();
+    // Suppressing the empty state must not fall through to the section list,
+    // which would show an empty "Maps here" with a location placeholder.
+    expect(screen.queryByText('Maps here')).toBeNull();
+  });
+
+  it('opens an archive-only picker from the prompt', async () => {
+    // The library's input also accepts photos and PDFs, which would put the
+    // camera in front of a recipient who was sent one `.muap`.
+    const clicked = [];
+    vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(function () {
+      clicked.push(this);
+    });
+    renderIntent();
+    const choose = await screen.findByRole('button', { name: /choose the map file/i });
+    fireEvent.click(choose);
+    expect(clicked).toHaveLength(1);
+    expect(clicked[0].getAttribute('accept')).toBe('.muap,.byom');
+  });
+
+  it('leaves the library picker able to take photos and PDFs', async () => {
+    renderIntent();
+    await screen.findByText('Open the map you were sent');
+    const accept = document.querySelector('input[type="file"]').getAttribute('accept');
+    expect(accept).toContain('image/*');
+    expect(accept).toContain('application/pdf');
+  });
+
+  it('can be dismissed to the ordinary list', async () => {
+    window.location.hash = '#add-muap';
+    renderIntent();
+    await screen.findByText('Open the map you were sent');
+    fireEvent.click(screen.getByRole('button', { name: /show my maps/i }));
+    await waitFor(() => expect(screen.queryByText('Open the map you were sent')).toBeNull());
+    // The map list underneath is untouched, and the route is gone so a reload
+    // does not ask for the file again.
+    await screen.findByText('Downtown');
+    expect(window.location.hash).toBe('');
+  });
+});
+
 describe('MapList .muap imports', () => {
   function selectFiles(files) {
     const input = document.querySelector('input[type="file"]');

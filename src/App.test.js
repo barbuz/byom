@@ -69,6 +69,14 @@ describe("App", () => {
     expect(dbMocks.getMap).not.toHaveBeenCalled();
   });
 
+  it("routes to the add-muap prompt for a received file", async () => {
+    // A sender's share text links here, so a recipient must land on the list
+    // already asking for the file rather than on an empty library.
+    window.location.hash = "#add-muap";
+    render(App);
+    await screen.findByText(/Open the map you were sent/i);
+  });
+
   it("reloads the viewer when the hash changes to another map", async () => {
     // Deep-linking from one map to another without a hash-less hop must reload
     // the viewer; a one-shot load would leave the previous map on screen.
