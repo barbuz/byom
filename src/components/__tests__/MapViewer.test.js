@@ -136,9 +136,37 @@ function pointPixels(point) {
   return { x: point.u * IMAGE_DIVISOR, y: point.v * IMAGE_DIVISOR };
 }
 
-const sleep = (ms) => new Promise((resolve) => {
-  setTimeout(resolve, ms);
-});
+/** Resolves on the next animation frame, when the viewer's scheduled render runs. */
+function nextFrame() {
+  return new Promise((resolve) => requestAnimationFrame(() => resolve()));
+}
+
+/**
+ * Lets pending promises settle and the scheduled render paint. The viewer draws
+ * from requestAnimationFrame, so waiting for a frame is exact where a fixed
+ * sleep is a guess. An animated transition needs a second frame: the animation
+ * step runs on the first and schedules the draw for the next.
+ */
+async function settle(frames = 1) {
+  await flushPromises();
+  for (let i = 0; i < frames; i += 1) {
+    await nextFrame();
+  }
+  await flushPromises();
+}
+
+/**
+ * Applies view transitions in one step, as the app does when the reader asks
+ * for reduced motion. Tests that assert only the final transform use this
+ * instead of waiting out the animation.
+ */
+function stubReducedMotion() {
+  const original = window.matchMedia;
+  window.matchMedia = vi.fn(() => ({ matches: true }));
+  return () => {
+    window.matchMedia = original;
+  };
+}
 
 function firstWatchId() {
   const watchers = globalThis.__geolocationTestUtil.getWatchers();
@@ -227,7 +255,7 @@ async function openGroundingPanel() {
   await screen.findByLabelText("Ground reference point");
   await waitFor(() => expect(maplibreState.maps.length).toBeGreaterThan(0));
   await flushPromises();
-  await sleep(20);
+  await settle();
 }
 
 async function openMapPicker() {
@@ -304,7 +332,7 @@ describe("MapViewer image loading", () => {
     // Interacting schedules a render, which must not reach drawImage on the
     // broken image.
     clickCanvasAt(512, 384);
-    await sleep(50);
+    await settle();
     const ctxCalls = globalThis.__canvasTestUtil.getCtxCalls();
     assert.equal(ctxCalls.filter(([m]) => m === "drawImage").length, 0);
     assert.ok(errorSpy.mock.calls.some(([msg]) => /Failed to load map image/.test(msg)));
@@ -345,7 +373,7 @@ describe("MapViewer pointer input", () => {
 
   it("pans on drag without starting a new point", async () => {
     await mountViewer();
-    await sleep(50);
+    await settle();
 
     // Each render emits the view translate first, then the image-centering
     // translate, so the view offset is the second-to-last translate call.
@@ -362,7 +390,7 @@ describe("MapViewer pointer input", () => {
     touchMove(600, 450);
     touchMove(700, 500);
     touchEnd(700, 500);
-    await sleep(60);
+    await settle();
 
     assert.equal(screen.queryByText(/Add reference point/), null);
 
@@ -381,7 +409,7 @@ describe("MapViewer pointer input", () => {
     fireEvent.mouseUp(canvas, { clientX: 600, clientY: 450 });
     // Browsers still emit a click after a mouse drag.
     fireEvent.click(canvas, { clientX: 600, clientY: 450 });
-    await sleep(30);
+    await settle();
 
     assert.equal(screen.queryByText(/Add reference point/), null);
   });
@@ -403,7 +431,7 @@ describe("MapViewer pointer input", () => {
   it("animates the double-tap zoom about the tapped point", async () => {
     getReferencePoints.mockResolvedValue(REF_POINTS);
     await mountViewer();
-    await sleep(30);
+    await settle();
     assert.equal(isPointsMode(), false);
 
     const canvasWidth = window.innerWidth;
@@ -421,13 +449,15 @@ describe("MapViewer pointer input", () => {
     touchEnd(secondX, secondY);
 
     // The zoom is animated, so it is only partway through shortly after the tap.
-    await sleep(60);
+    await settle(2);
     const midScale = lastScale();
     assert.ok(midScale > startScale, `mid scale ${midScale}`);
     assert.ok(midScale < startScale * 2, `mid scale ${midScale}`);
 
-    await sleep(260);
-    assert.ok(Math.abs(lastScale() - startScale * 2) < 1e-9);
+    // Wait for the transition to finish rather than guessing its duration.
+    await waitFor(() => {
+      assert.ok(Math.abs(lastScale() - startScale * 2) < 1e-9);
+    });
 
     // The image point under the second tap stays there: the view translate
     // moves away from it by the extra scale.
@@ -439,14 +469,14 @@ describe("MapViewer pointer input", () => {
   it("does not zoom when taps are too far apart", async () => {
     getReferencePoints.mockResolvedValue(REF_POINTS);
     await mountViewer();
-    await sleep(30);
+    await settle();
 
     globalThis.__canvasTestUtil.reset();
     touchStart(200, 200);
     touchEnd(200, 200);
     touchStart(400, 400);
     touchEnd(400, 400);
-    await sleep(40);
+    await settle();
 
     assert.equal(lastScale(), null);
   });
@@ -454,7 +484,7 @@ describe("MapViewer pointer input", () => {
   it("does not treat a tap after a drag as a double tap", async () => {
     getReferencePoints.mockResolvedValue(REF_POINTS);
     await mountViewer();
-    await sleep(30);
+    await settle();
 
     touchStart(400, 400);
     touchEnd(400, 400);
@@ -462,19 +492,19 @@ describe("MapViewer pointer input", () => {
     touchStart(600, 600);
     touchMove(700, 700);
     touchEnd(700, 700);
-    await sleep(40);
+    await settle();
 
     globalThis.__canvasTestUtil.reset();
     touchStart(400, 400);
     touchEnd(400, 400);
-    await sleep(40);
+    await settle();
 
     assert.equal(lastScale(), null);
   });
 
   it("does not zoom on a double tap in points mode", async () => {
     await mountViewer();
-    await sleep(30);
+    await settle();
     assert.equal(isPointsMode(), true);
 
     globalThis.__canvasTestUtil.reset();
@@ -482,7 +512,7 @@ describe("MapViewer pointer input", () => {
     touchEnd(512, 384);
     touchStart(512, 384);
     touchEnd(512, 384);
-    await sleep(40);
+    await settle();
 
     assert.equal(lastScale(), null);
   });
@@ -490,36 +520,40 @@ describe("MapViewer pointer input", () => {
   it("clamps double-tap zoom at the maximum scale", async () => {
     getReferencePoints.mockResolvedValue(REF_POINTS);
     await mountViewer();
-    await sleep(30);
+    await settle();
 
-    // Four double taps would exceed 10x, so the scale clamps; the next one is
-    // a no-op.
-    for (let i = 0; i < 4; i++) {
+    const restoreReducedMotion = stubReducedMotion();
+    try {
+      // Four double taps would exceed 10x, so the scale clamps; the next one is
+      // a no-op. Reduced motion applies each step immediately, so the taps need
+      // no waits between them.
+      for (let i = 0; i < 4; i++) {
+        touchStart(512, 384);
+        touchEnd(512, 384);
+        touchStart(512, 384);
+        touchEnd(512, 384);
+      }
+      await settle();
+      assert.equal(lastScale(), 10);
+
+      globalThis.__canvasTestUtil.reset();
       touchStart(512, 384);
       touchEnd(512, 384);
       touchStart(512, 384);
       touchEnd(512, 384);
-      await sleep(280);
+      await settle();
+      assert.equal(lastScale(), null);
+    } finally {
+      restoreReducedMotion();
     }
-    await sleep(30);
-    assert.equal(lastScale(), 10);
-
-    globalThis.__canvasTestUtil.reset();
-    touchStart(512, 384);
-    touchEnd(512, 384);
-    touchStart(512, 384);
-    touchEnd(512, 384);
-    await sleep(30);
-    assert.equal(lastScale(), null);
   });
 
   it("applies the zoom immediately when reduced motion is requested", async () => {
-    const originalMatchMedia = window.matchMedia;
-    window.matchMedia = vi.fn(() => ({ matches: true }));
+    const restoreReducedMotion = stubReducedMotion();
     try {
       getReferencePoints.mockResolvedValue(REF_POINTS);
       await mountViewer();
-      await sleep(30);
+      await settle();
 
       const canvasWidth = window.innerWidth;
       const canvasHeight = window.innerHeight;
@@ -530,11 +564,11 @@ describe("MapViewer pointer input", () => {
       touchEnd(512, 384);
       touchStart(512, 384);
       touchEnd(512, 384);
-      await sleep(30);
+      await settle();
 
       assert.ok(Math.abs(lastScale() - startScale * 2) < 1e-9);
     } finally {
-      window.matchMedia = originalMatchMedia;
+      restoreReducedMotion();
     }
   });
 
@@ -547,7 +581,7 @@ describe("MapViewer pointer input", () => {
 
   it("pans with the two-finger center while pinching", async () => {
     await mountViewer();
-    await sleep(50);
+    await settle();
 
     const viewOffset = () => {
       const calls = globalThis.__canvasTestUtil
@@ -570,7 +604,7 @@ describe("MapViewer pointer input", () => {
       canvas(),
       { touches: twoFingerTouches(462, 414, 662, 414) },
     );
-    await sleep(60);
+    await settle();
 
     const after = viewOffset();
     // The view follows the fingers' center: zooming alone would keep the map
@@ -665,7 +699,7 @@ describe("MapViewer rename", () => {
       imageHeight: 600,
     });
     await mountViewer();
-    await sleep(20);
+    await settle();
     clickMenuItem(/Rename/);
     return screen.findByRole("dialog");
   }
@@ -731,7 +765,7 @@ describe("MapViewer map color", () => {
   async function openColorDialog(color) {
     stubColoredMap(color);
     await mountViewer();
-    await sleep(20);
+    await settle();
     clickMenuItem(/^Color$/);
     return screen.findByRole("dialog");
   }
@@ -748,7 +782,7 @@ describe("MapViewer map color", () => {
   it("shows the map colour in the menu and opens the dialog with it", async () => {
     stubColoredMap("#047857");
     await mountViewer();
-    await sleep(20);
+    await settle();
 
     assert.equal(openSwatch().style.backgroundColor, "rgb(4, 120, 87)");
 
@@ -1283,7 +1317,7 @@ describe("MapViewer center on user", () => {
   it("eases the pan toward the user instead of snapping", async () => {
     getReferencePoints.mockResolvedValue(REF_POINTS);
     await mountViewer();
-    await sleep(50);
+    await settle();
     const start = viewOffset();
 
     const id = firstWatchId();
@@ -1297,10 +1331,19 @@ describe("MapViewer center on user", () => {
 
     globalThis.__canvasTestUtil.reset();
     fireEvent.click(centerButton());
-    await sleep(60);
+    await settle(2);
     const mid = viewOffset();
 
-    await sleep(300);
+    // Wait until the transition stops moving rather than guessing its duration.
+    let previous = null;
+    await waitFor(() => {
+      const current = viewOffset();
+      const settled = previous !== null
+        && current[0] === previous[0]
+        && current[1] === previous[1];
+      previous = current;
+      assert.ok(settled, "still moving");
+    });
     const end = viewOffset();
 
     // Partway through the transition the view has left its start but has not
@@ -1312,77 +1355,87 @@ describe("MapViewer center on user", () => {
   });
 
   it("centers the view on the user's computed image location", async () => {
-    getReferencePoints.mockResolvedValue(REF_POINTS);
-    await mountViewer();
-    await sleep(50);
+    const restoreReducedMotion = stubReducedMotion();
+    try {
+      getReferencePoints.mockResolvedValue(REF_POINTS);
+      await mountViewer();
+      await settle();
 
-    const id = firstWatchId();
-    globalThis.__geolocationTestUtil.emitWatchPosition(id, {
-      latitude:  40.5,
-      longitude: -73.5,
-      accuracy:  10,
-    });
-    await flushPromises();
+      const id = firstWatchId();
+      globalThis.__geolocationTestUtil.emitWatchPosition(id, {
+        latitude:  40.5,
+        longitude: -73.5,
+        accuracy:  10,
+      });
+      await flushPromises();
 
-    const button = centerButton();
-    assert.equal(button.disabled, false);
-    fireEvent.click(button);
-    await sleep(300);
+      const button = centerButton();
+      assert.equal(button.disabled, false);
+      fireEvent.click(button);
+      await settle();
 
-    const { geoToUV, calculateTransform } = await import("../../lib/transforms.js");
-    const geoTransform = calculateTransform(REF_POINTS);
-    const image = geoToUV(-73.5, 40.5, geoTransform);
-    const imageX = image.u * IMAGE_DIVISOR;
-    const imageY = image.v * IMAGE_DIVISOR;
+      const { geoToUV, calculateTransform } = await import("../../lib/transforms.js");
+      const geoTransform = calculateTransform(REF_POINTS);
+      const image = geoToUV(-73.5, 40.5, geoTransform);
+      const imageX = image.u * IMAGE_DIVISOR;
+      const imageY = image.v * IMAGE_DIVISOR;
 
-    const canvasWidth = window.innerWidth;
-    const canvasHeight = window.innerHeight;
-    const scale = Math.min(canvasWidth / 800, canvasHeight / 600) * 0.9;
-    const expectedX = canvasWidth / 2 - (imageX - 400) * scale;
-    const expectedY = canvasHeight / 2 - (imageY - 300) * scale;
+      const canvasWidth = window.innerWidth;
+      const canvasHeight = window.innerHeight;
+      const scale = Math.min(canvasWidth / 800, canvasHeight / 600) * 0.9;
+      const expectedX = canvasWidth / 2 - (imageX - 400) * scale;
+      const expectedY = canvasHeight / 2 - (imageY - 300) * scale;
 
-    const offset = viewOffset();
-    assert.ok(Math.abs(offset[0] - expectedX) < 1e-6, `x ${offset[0]} vs ${expectedX}`);
-    assert.ok(Math.abs(offset[1] - expectedY) < 1e-6, `y ${offset[1]} vs ${expectedY}`);
+      const offset = viewOffset();
+      assert.ok(Math.abs(offset[0] - expectedX) < 1e-6, `x ${offset[0]} vs ${expectedX}`);
+      assert.ok(Math.abs(offset[1] - expectedY) < 1e-6, `y ${offset[1]} vs ${expectedY}`);
+    } finally {
+      restoreReducedMotion();
+    }
   });
 
   it("centres on the off-map arrow when the fix is outside the image", async () => {
-    getReferencePoints.mockResolvedValue(REF_POINTS);
-    await mountViewer();
-    await sleep(50);
+    const restoreReducedMotion = stubReducedMotion();
+    try {
+      getReferencePoints.mockResolvedValue(REF_POINTS);
+      await mountViewer();
+      await settle();
 
-    const id = firstWatchId();
-    // Well past the bottom-right of the 800x600 image.
-    globalThis.__geolocationTestUtil.emitWatchPosition(id, {
-      latitude:  41.8,
-      longitude: -71.5,
-      accuracy:  10,
-    });
-    await flushPromises();
+      const id = firstWatchId();
+      // Well past the bottom-right of the 800x600 image.
+      globalThis.__geolocationTestUtil.emitWatchPosition(id, {
+        latitude:  41.8,
+        longitude: -71.5,
+        accuracy:  10,
+      });
+      await flushPromises();
 
-    fireEvent.click(centerButton());
-    await sleep(300);
+      fireEvent.click(centerButton());
+      await settle();
 
-    const { geoToUV, calculateTransform } = await import("../../lib/transforms.js");
-    const { projectToImageBorder } = await import("../../lib/viewport.js");
-    const geoTransform = calculateTransform(REF_POINTS);
-    const image = geoToUV(-71.5, 41.8, geoTransform);
-    const rawX = image.u * IMAGE_DIVISOR;
-    const rawY = image.v * IMAGE_DIVISOR;
-    const border = projectToImageBorder(rawX, rawY, 800, 600);
+      const { geoToUV, calculateTransform } = await import("../../lib/transforms.js");
+      const { projectToImageBorder } = await import("../../lib/viewport.js");
+      const geoTransform = calculateTransform(REF_POINTS);
+      const image = geoToUV(-71.5, 41.8, geoTransform);
+      const rawX = image.u * IMAGE_DIVISOR;
+      const rawY = image.v * IMAGE_DIVISOR;
+      const border = projectToImageBorder(rawX, rawY, 800, 600);
 
-    // The arrow sits on an edge, not the corner the raw fix would clamp to.
-    assert.ok(border.y === 600 && border.x > 0 && border.x < 800);
+      // The arrow sits on an edge, not the corner the raw fix would clamp to.
+      assert.ok(border.y === 600 && border.x > 0 && border.x < 800);
 
-    const canvasWidth = window.innerWidth;
-    const canvasHeight = window.innerHeight;
-    const scale = Math.min(canvasWidth / 800, canvasHeight / 600) * 0.9;
-    const expectedX = canvasWidth / 2 - (border.x - 400) * scale;
-    const expectedY = canvasHeight / 2 - (border.y - 300) * scale;
+      const canvasWidth = window.innerWidth;
+      const canvasHeight = window.innerHeight;
+      const scale = Math.min(canvasWidth / 800, canvasHeight / 600) * 0.9;
+      const expectedX = canvasWidth / 2 - (border.x - 400) * scale;
+      const expectedY = canvasHeight / 2 - (border.y - 300) * scale;
 
-    const offset = viewOffset();
-    assert.ok(Math.abs(offset[0] - expectedX) < 1e-6, `x ${offset[0]} vs ${expectedX}`);
-    assert.ok(Math.abs(offset[1] - expectedY) < 1e-6, `y ${offset[1]} vs ${expectedY}`);
+      const offset = viewOffset();
+      assert.ok(Math.abs(offset[0] - expectedX) < 1e-6, `x ${offset[0]} vs ${expectedX}`);
+      assert.ok(Math.abs(offset[1] - expectedY) < 1e-6, `y ${offset[1]} vs ${expectedY}`);
+    } finally {
+      restoreReducedMotion();
+    }
   });
 });
 
@@ -1401,7 +1454,7 @@ describe("MapViewer degenerate georeference", () => {
     getReferencePoints.mockResolvedValue(DUPLICATE_GPS_POINTS);
 
     await mountViewer();
-    await sleep(30);
+    await settle();
 
     // The map itself loaded: no bail-out alert, no navigation away, canvas live.
     assert.equal(window.alert.mock.calls.length, 0);
@@ -1424,7 +1477,7 @@ describe("MapViewer degenerate georeference", () => {
     });
 
     await mountViewer();
-    await sleep(30);
+    await settle();
 
     // Reveal and open the first point for editing.
     await enablePointsMode();
@@ -1485,7 +1538,7 @@ describe("MapViewer folded map warning", () => {
   it("warns that a reference point is likely misplaced when the fit folds", async () => {
     getReferencePoints.mockResolvedValue(FOLDED);
     await mountViewer();
-    await sleep(30);
+    await settle();
 
     // Warnings live in the reference-points view, not the normal map view.
     assert.equal(screen.queryByText(/Folded map/), null);
@@ -1500,7 +1553,7 @@ describe("MapViewer folded map warning", () => {
   it("does not warn for a correctly oriented map", async () => {
     getReferencePoints.mockResolvedValue(CORRECT);
     await mountViewer();
-    await sleep(30);
+    await settle();
 
     await enablePointsMode();
     await flushPromises();
@@ -1528,7 +1581,7 @@ describe("MapViewer near-collinear reference points", () => {
   it("warns about near-collinear points instead of a folded map", async () => {
     getReferencePoints.mockResolvedValue(NEAR_COLLINEAR);
     await mountViewerWithDebug();
-    await sleep(30);
+    await settle();
 
     // Warnings live in the reference-points view, not the normal map view.
     assert.equal(screen.queryByText(/Nearly collinear/), null);
@@ -1548,7 +1601,7 @@ describe("MapViewer near-collinear reference points", () => {
   it("clears the warning when a fourth point breaks the line", async () => {
     getReferencePoints.mockResolvedValue([...NEAR_COLLINEAR, FOURTH]);
     await mountViewer();
-    await sleep(30);
+    await settle();
 
     assert.equal(screen.queryByText(/Nearly collinear/), null);
     assert.equal(screen.queryByText(/Folded map/), null);
@@ -1577,7 +1630,7 @@ describe("MapViewer moving-least-squares warp", () => {
   it("does not repeat the transform model in the points panel", async () => {
     getReferencePoints.mockResolvedValue(MLS_POINTS.slice(0, 4));
     await mountViewer();
-    await sleep(30);
+    await settle();
 
     await enablePointsMode();
     await flushPromises();
@@ -1589,7 +1642,7 @@ describe("MapViewer moving-least-squares warp", () => {
   it("warns that a reference point is likely misplaced when the warp folds", async () => {
     getReferencePoints.mockResolvedValue(FOLDED);
     await mountViewer();
-    await sleep(30);
+    await settle();
 
     assert.equal(screen.queryByText(/Folded map/), null);
     await enablePointsMode();
@@ -1602,7 +1655,7 @@ describe("MapViewer moving-least-squares warp", () => {
   it("does not warn for a correctly mapped MLS warp", async () => {
     getReferencePoints.mockResolvedValue(MLS_POINTS);
     await mountViewer();
-    await sleep(30);
+    await settle();
 
     await enablePointsMode();
     await flushPromises();
@@ -1945,7 +1998,7 @@ describe("MapViewer hints", () => {
   it("hides the add-points hint once two points are placed", async () => {
     getReferencePoints.mockResolvedValue(REF_POINTS);
     await mountViewer();
-    await sleep(30);
+    await settle();
 
     // A calibrated map opens in view mode, so there is no hint at all.
     assert.equal(screen.queryByText(/Add points:/), null);
@@ -1989,7 +2042,7 @@ describe("MapViewer points mode", () => {
   it("starts in view mode on a calibrated map", async () => {
     getReferencePoints.mockResolvedValue(REF_POINTS);
     await mountViewer();
-    await sleep(30);
+    await settle();
 
     assert.equal(pointsModeButton().getAttribute("aria-pressed"), "false");
   });
@@ -1997,10 +2050,10 @@ describe("MapViewer points mode", () => {
   it("does not add a point when the map is tapped in view mode", async () => {
     getReferencePoints.mockResolvedValue(REF_POINTS);
     await mountViewer();
-    await sleep(30);
+    await settle();
 
     clickCanvasAt(512, 384);
-    await sleep(50);
+    await settle();
 
     assert.equal(screen.queryByText(/Add reference point/), null);
     assert.equal(screen.queryByRole("button", { name: /I'm here/ }), null);
@@ -2009,7 +2062,7 @@ describe("MapViewer points mode", () => {
   it("does not open a point for editing in view mode", async () => {
     getReferencePoints.mockResolvedValue(REF_POINTS);
     await mountViewer();
-    await sleep(30);
+    await settle();
 
     const canvasWidth = window.innerWidth;
     const canvasHeight = window.innerHeight;
@@ -2019,7 +2072,7 @@ describe("MapViewer points mode", () => {
       canvasWidth / 2 + (first.x - 400) * scale,
       canvasHeight / 2 + (first.y - 300) * scale,
     );
-    await sleep(50);
+    await settle();
 
     assert.equal(screen.queryByText(/Edit reference point/), null);
   });
@@ -2027,7 +2080,7 @@ describe("MapViewer points mode", () => {
   it("resets to the default mode when the map is reopened", async () => {
     getReferencePoints.mockResolvedValue(REF_POINTS);
     const { unmount } = await mountViewer();
-    await sleep(30);
+    await settle();
     assert.equal(pointsModeButton().getAttribute("aria-pressed"), "false");
 
     fireEvent.click(pointsModeButton());
@@ -2036,7 +2089,7 @@ describe("MapViewer points mode", () => {
 
     unmount();
     await mountViewer();
-    await sleep(30);
+    await settle();
     assert.equal(pointsModeButton().getAttribute("aria-pressed"), "false");
   });
 
@@ -2044,7 +2097,7 @@ describe("MapViewer points mode", () => {
     localStorage.removeItem("muaps:points-mode:1");
     getReferencePoints.mockResolvedValue(REF_POINTS);
     await mountViewer();
-    await sleep(30);
+    await settle();
 
     fireEvent.click(pointsModeButton());
     await flushPromises();
@@ -2266,7 +2319,7 @@ describe("MapViewer grounding panel", () => {
 
     globalThis.__canvasTestUtil.reset();
     window.dispatchEvent(new Event("resize"));
-    await sleep(30);
+    await settle();
 
     assert.equal(dashedCalls().length, 0);
   });
@@ -2333,7 +2386,7 @@ describe("MapViewer graticule", () => {
   it("does not draw the grid by default", async () => {
     getReferencePoints.mockResolvedValue(REF_POINTS);
     await mountViewer();
-    await sleep(30);
+    await settle();
 
     assert.equal(bezierCount(), 0);
     assert.equal(gridButton().classList.contains("active"), false);
@@ -2342,10 +2395,10 @@ describe("MapViewer graticule", () => {
   it("draws the graticule after toggling the Grid button", async () => {
     getReferencePoints.mockResolvedValue(REF_POINTS);
     await mountViewer();
-    await sleep(30);
+    await settle();
 
     fireEvent.click(gridButton());
-    await sleep(30);
+    await settle();
 
     assert.equal(gridButton().classList.contains("active"), true);
     assert.ok(bezierCount() > 0, "grid should stroke Bezier segments");
@@ -2357,15 +2410,15 @@ describe("MapViewer graticule", () => {
   it("hides the graticule again when toggled off", async () => {
     getReferencePoints.mockResolvedValue(REF_POINTS);
     await mountViewer();
-    await sleep(30);
+    await settle();
 
     fireEvent.click(gridButton());
-    await sleep(30);
+    await settle();
     assert.ok(bezierCount() > 0);
 
     globalThis.__canvasTestUtil.reset();
     fireEvent.click(gridButton());
-    await sleep(30);
+    await settle();
 
     assert.equal(gridButton().classList.contains("active"), false);
     assert.equal(bezierCount(), 0);
@@ -2374,10 +2427,10 @@ describe("MapViewer graticule", () => {
   it("shows no grid when the map has no georeference", async () => {
     getReferencePoints.mockResolvedValue([]);
     await mountViewer();
-    await sleep(30);
+    await settle();
 
     fireEvent.click(gridButton());
-    await sleep(30);
+    await settle();
 
     assert.equal(bezierCount(), 0);
   });
@@ -2409,10 +2462,10 @@ describe("MapViewer export", () => {
     stubExportableMap();
     getReferencePoints.mockResolvedValue(REF_POINTS);
     await mountViewer();
-    await sleep(30);
+    await settle();
 
     fireEvent.click(exportButton());
-    await sleep(30);
+    await settle();
 
     assert.equal(canShare.mock.calls.length, 1);
     assert.equal(share.mock.calls.length, 1);
@@ -2443,10 +2496,10 @@ describe("MapViewer export", () => {
     stubExportableMap();
     getReferencePoints.mockResolvedValue(REF_POINTS);
     await mountViewer();
-    await sleep(30);
+    await settle();
 
     fireEvent.click(exportButton());
-    await sleep(30);
+    await settle();
 
     assert.equal(share.mock.calls.length, 0);
     assert.equal(clicks.length, 1);
@@ -2477,12 +2530,12 @@ describe("MapViewer export", () => {
     stubExportableMap();
     getReferencePoints.mockResolvedValue(REF_POINTS);
     await mountViewer();
-    await sleep(30);
+    await settle();
 
     fireEvent.click(exportButton());
-    await sleep(30);
+    await settle();
     fireEvent.click(await screen.findByRole("button", { name: "Copy message" }));
-    await sleep(0);
+    await settle();
 
     // The same words the share sheet would have carried, so the two paths out
     // cannot drift apart.
@@ -2504,15 +2557,15 @@ describe("MapViewer export", () => {
     stubExportableMap();
     getReferencePoints.mockResolvedValue(REF_POINTS);
     await mountViewer();
-    await sleep(30);
+    await settle();
 
     fireEvent.click(exportButton());
-    await sleep(30);
+    await settle();
     // The message is on screen whether or not the copy can work, so the reader
     // can select it by hand.
     await screen.findByText(/Open this map in Muaps: .*#add-muap$/);
     fireEvent.click(await screen.findByRole("button", { name: "Copy message" }));
-    await sleep(0);
+    await settle();
 
     await screen.findByText(/Select the message above and copy it/);
 
@@ -2528,15 +2581,15 @@ describe("MapViewer export", () => {
     stubExportableMap();
     getReferencePoints.mockResolvedValue(REF_POINTS);
     await mountViewer();
-    await sleep(30);
+    await settle();
 
     fireEvent.click(exportButton());
-    await sleep(30);
+    await settle();
     fireEvent.click(await screen.findByRole("button", { name: "Close" }));
     assert.equal(screen.queryByRole("dialog", { name: "Map exported" }), null);
 
     fireEvent.click(exportButton());
-    await sleep(30);
+    await settle();
     // A click inside the dialog must not dismiss it.
     fireEvent.click(await screen.findByRole("dialog", { name: "Map exported" }));
     screen.getByRole("dialog", { name: "Map exported" });
@@ -2544,7 +2597,7 @@ describe("MapViewer export", () => {
     assert.equal(screen.queryByRole("dialog", { name: "Map exported" }), null);
 
     fireEvent.click(exportButton());
-    await sleep(30);
+    await settle();
     fireEvent.keyDown(await screen.findByRole("dialog", { name: "Map exported" }), {
       key: "Escape",
     });
@@ -2568,10 +2621,10 @@ describe("MapViewer export", () => {
     stubExportableMap();
     getReferencePoints.mockResolvedValue(REF_POINTS);
     await mountViewer();
-    await sleep(30);
+    await settle();
 
     fireEvent.click(exportButton());
-    await sleep(30);
+    await settle();
 
     // A cancel is neither an error nor a download.
     assert.equal(clicks.length, 0);
@@ -2589,10 +2642,10 @@ describe("MapViewer export", () => {
     getMap.mockResolvedValue({ id: 1, name: "Broken", imageBlob: null });
     getReferencePoints.mockResolvedValue([]);
     await mountViewer();
-    await sleep(30);
+    await settle();
 
     fireEvent.click(exportButton());
-    await sleep(30);
+    await settle();
 
     assert.equal(alertSpy.mock.calls.length, 1);
     errorSpy.mockRestore();
@@ -2655,7 +2708,7 @@ describe("MapViewer demo", () => {
 
   it("renders the intro, one known point and starts the watch", async () => {
     await mountDemo();
-    await sleep(30);
+    await settle();
 
     await screen.findByText(/See your position on any picture/);
     expect(screen.getByRole("button", { name: /Next/ })).toBeTruthy();
@@ -2730,7 +2783,7 @@ describe("MapViewer demo", () => {
     expect(screen.queryByText(/Getting your position/)).toBeNull();
     expect(screen.getByRole("button", { name: /Mark my position on the ring/ })).toBeTruthy();
     // The known flag appears with the place step.
-    await sleep(30);
+    await settle();
     expect(globalThis.__canvasTestUtil.getCtxCalls().some(([method]) => method === "quadraticCurveTo")).toBe(true);
     // One point has no georeference, so there is no dot yet.
     expect(dotCalls().length).toBe(0);
@@ -2769,7 +2822,7 @@ describe("MapViewer demo", () => {
     await savePendingPoint();
 
     await screen.findByText(/Try taking a few steps/);
-    await sleep(30);
+    await settle();
     // The dot sits exactly on the ring, the point the user set.
     expect(dotCalls().some(([, args]) =>
       Math.abs(args[0] - 600) < 0.001 && Math.abs(args[1] - 600) < 0.001
@@ -2780,7 +2833,7 @@ describe("MapViewer demo", () => {
   it("keeps the initial whole-drawing fit when the fix arrives and the fit completes", async () => {
     await mountDemo();
     await flushPromises();
-    await sleep(30);
+    await settle();
     fireEvent.click(demoButton(/Next/));
     await flushPromises();
 
@@ -2795,13 +2848,13 @@ describe("MapViewer demo", () => {
     globalThis.__canvasTestUtil.reset();
     await giveFix();
     await screen.findByText(/Add a reference point/);
-    await sleep(30);
+    await settle();
     assert.ok(Math.abs(firstScale() - fit) < 1e-9, "the fix must not zoom the demo");
 
     globalThis.__canvasTestUtil.reset();
     await placeOnRing();
     await screen.findByText(/Try taking a few steps/);
-    await sleep(30);
+    await settle();
     assert.ok(Math.abs(firstScale() - fit) < 1e-9, "the fit must not zoom the demo");
   });
 
@@ -2956,7 +3009,7 @@ describe("MapViewer demo", () => {
     globalThis.__canvasTestUtil.reset();
     fireEvent.click(button);
     await flushPromises();
-    await sleep(30);
+    await settle();
 
     button = pointsModeButton();
     expect(button.getAttribute("aria-pressed")).toBe("false");
@@ -2977,7 +3030,7 @@ describe("MapViewer demo", () => {
     globalThis.__canvasTestUtil.reset();
     fireEvent.click(pointsModeButton());
     await flushPromises();
-    await sleep(30);
+    await settle();
 
     expect(pointsModeButton().getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByText(/Tap the map to add a point/)).toBeTruthy();
@@ -3129,7 +3182,7 @@ describe("MapViewer demo", () => {
     const canvas = document.querySelector("canvas");
 
     fireEvent.mouseMove(canvas, { clientX: 200, clientY: 200 });
-    await sleep(30);
+    await settle();
 
     expect(canvas.style.cursor).not.toBe("pointer");
   });

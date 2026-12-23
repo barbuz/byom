@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import { ACCURACY_BAR_MAX_M, describeAccuracy, formatAccuracy } from './accuracy.js';
 
