@@ -10,6 +10,7 @@
   import MapViewer from './MapViewer.svelte';
   import FeedbackPage from './components/FeedbackPage.svelte';
   import About from './About.svelte';
+  import { pageTitle } from './lib/pageTitle.js';
 
   let currentView = $state('list'); // 'list', 'viewer', 'demo' or 'add-muap'
   let currentMapId = $state(null);
@@ -73,6 +74,8 @@
       currentView = 'list';
       currentMapId = null;
     }
+
+    document.title = pageTitle(currentView);
   }
 
   function closeFeedback() {

@@ -87,6 +87,20 @@ describe("App", () => {
     expect(screen.getByText(/Where your data goes/i)).toBeTruthy();
   });
 
+  it("gives each route its own document title", async () => {
+    // A pasted muaps.app/#about link is one document to a crawler, so the title
+    // is the only per-route signal a tab, a bookmark or a preview carries.
+    window.location.hash = "#about";
+    render(App);
+    await screen.findByRole("heading", { name: /About Muaps/i });
+    expect(document.title).toBe("About — Muaps");
+
+    window.location.hash = "";
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    await screen.findByText(/Maps usually are paper sheets/i);
+    expect(document.title).toBe("Muaps — Maps usually are paper sheets");
+  });
+
   it("reloads the viewer when the hash changes to another map", async () => {
     // Deep-linking from one map to another without a hash-less hop must reload
     // the viewer; a one-shot load would leave the previous map on screen.

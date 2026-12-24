@@ -77,6 +77,7 @@ export default defineConfig({
         'src/lib/libraryArchive.js': { lines: 98 },
         'src/lib/saveFile.js': { lines: 100 },
         'src/lib/fileLaunch.js': { lines: 100 },
+        'src/lib/pageTitle.js': { lines: 100 },
         'src/MapViewer.svelte': { lines:  94 },
         'src/MapList.svelte': { lines:  95 },
       },
