@@ -253,7 +253,7 @@ async function openManualEntry() {
 
 async function openGroundingPanel() {
   fireEvent.click(await screen.findByRole("button", { name: /Use online map/ }));
-  await screen.findByLabelText("Ground reference point");
+  await screen.findByLabelText(/Ground point/);
   await waitFor(() => expect(maplibreState.maps.length).toBeGreaterThan(0));
   await flushPromises();
   await settle();
@@ -2203,7 +2203,7 @@ describe("MapViewer add here", () => {
     await flushPromises();
 
     await screen.findByRole("button", { name: /I'm here/ });
-    assert.equal(screen.queryByLabelText("Ground reference point"), null);
+    assert.equal(screen.queryByLabelText(/Ground point/), null);
   });
 });
 
@@ -2246,7 +2246,7 @@ describe("MapViewer grounding panel", () => {
     assert.equal(args.lon, -74.25);
     assert.equal(args.accuracy, null);
     assert.equal(`${args.u.toFixed(3)}, ${args.v.toFixed(3)}`, imageHalf);
-    assert.equal(screen.queryByLabelText("Ground reference point"), null);
+    assert.equal(screen.queryByLabelText(/Ground point/), null);
   });
 
   it("Save and next keeps the panel open for the next point", async () => {
@@ -2260,7 +2260,7 @@ describe("MapViewer grounding panel", () => {
     await flushPromises();
 
     assert.equal(addReferencePoint.mock.calls.length, 1);
-    assert.ok(screen.getByLabelText("Ground reference point"));
+    assert.ok(screen.getByLabelText(/Ground point/));
     assert.match(
       screen.getByText(/Tap the next point on the photo/).textContent,
       /Point 1 added/,
@@ -2340,7 +2340,7 @@ describe("MapViewer grounding panel", () => {
 
     assert.equal(updateReferencePoint.mock.calls.length, 0);
     assert.ok(screen.getByText(/Reference points must be distinct/));
-    assert.ok(screen.getByLabelText("Ground reference point"));
+    assert.ok(screen.getByLabelText(/Ground point/));
   });
 
   it("uses the live fix for the ground half", async () => {
@@ -2371,7 +2371,7 @@ describe("MapViewer grounding panel", () => {
     await flushPromises();
 
     assert.ok(screen.getByText("Failed to save reference point."));
-    assert.ok(screen.getByLabelText("Ground reference point"));
+    assert.ok(screen.getByLabelText(/Ground point/));
   });
 });
 

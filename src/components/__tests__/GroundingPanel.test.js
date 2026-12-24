@@ -307,6 +307,29 @@ describe("GroundingPanel", () => {
     expect(document.querySelectorAll(".grounding-actions .grounding-btn")).toHaveLength(2);
   });
 
+  it("drops the header on the stacked layout and puts back beside the coordinates", async () => {
+    const { onback } = await renderPanel({ layout: "stacked" });
+
+    expect(document.querySelector(".grounding-header")).toBeNull();
+    expect(screen.queryByText("Ground point 3")).toBeNull();
+    // The point number still names the region for a screen reader.
+    expect(screen.getByLabelText("Ground point 3")).toBeTruthy();
+
+    const back = document.querySelector(".grounding-topline .grounding-back");
+    expect(back).toBeTruthy();
+    fireEvent.click(back);
+    expect(onback).toHaveBeenCalledTimes(1);
+    expect(document.querySelector(".grounding-topline .grounding-readout")).toBeTruthy();
+  });
+
+  it("keeps the header's hint off the stacked layout but shows its status", async () => {
+    await renderPanel({ layout: "stacked", status: "Point 3 added. Tap the next point on the photo." });
+
+    expect(screen.queryByText(/Tap the map where this point is/)).toBeNull();
+    expect(document.querySelector(".grounding-status").textContent.trim())
+      .toBe("Point 3 added. Tap the next point on the photo.");
+  });
+
   it("disables saving until a ground observation exists", async () => {
     await renderPanel({
       draft: { u: 0.5, v: 0.5, lat: null, lon: null },
@@ -317,6 +340,12 @@ describe("GroundingPanel", () => {
     expect(screen.getByRole("button", { name: "Save point" }).disabled).toBe(true);
     expect(screen.getByRole("button", { name: "Save and next" }).disabled).toBe(true);
     expect(readout()[1]).toBe("Tap the map");
+  });
+
+  it("asks for the photo tap when there is no draft", async () => {
+    await renderPanel({ activePoint: null, draft: null, pendingGround: null, canSave: false });
+
+    expect(readout()[0]).toBe("Tap the photo");
   });
 
   it("hides Save and next when editing", async () => {

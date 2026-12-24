@@ -49,7 +49,7 @@
   line-height: 1.35;
 }
 
-.grounding-close {
+.grounding-back {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
@@ -63,7 +63,7 @@
   color: var(--text);
 }
 
-.grounding-close:hover {
+.grounding-back:hover {
   border-color: var(--accent);
 }
 
@@ -166,10 +166,20 @@
   background: var(--surface);
 }
 
+/* The stacked layout has no header, so the back button sits beside the
+   coordinates it shares a line with. */
+.grounding-topline {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
 .grounding-readout {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: 0.2rem;
+  min-width: 0;
 }
 
 .grounding-readout-row {
@@ -190,6 +200,13 @@
   color: var(--text);
   font-family: var(--font-mono);
   font-size: 0.78rem;
+}
+
+.grounding-status {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.35;
 }
 
 .grounding-error {
@@ -263,11 +280,6 @@
   border-top: 1px solid var(--line);
   border-left: 0;
   box-shadow: 0 -10px 28px rgba(0, 0, 0, 0.28);
-}
-
-.grounding-panel--stacked .grounding-header {
-  padding-top: 0.6rem;
-  padding-bottom: 0.6rem;
 }
 
 /* MapLibre appends marker elements to the map container, so these are global

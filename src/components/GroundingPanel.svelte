@@ -27,6 +27,7 @@
     onback,
   } = $props();
 
+  const stacked = $derived(layout === 'stacked');
   const isEdit = $derived(activePoint?.mode === 'edit');
   const pointNumber = $derived(activePoint ? activePoint.index + 1 : referencePoints.length + 1);
   const hasDraft = $derived(Boolean(draft));
@@ -41,23 +42,25 @@
 </script>
 
 <aside
-  class="grounding-panel {layout === 'stacked' ? 'grounding-panel--stacked' : ''}"
-  aria-label="Ground reference point"
+  class="grounding-panel {stacked ? 'grounding-panel--stacked' : ''}"
+  aria-label="Ground point {pointNumber}"
 >
-  <header class="grounding-header">
-    <div class="grounding-heading">
-      <h2>Ground point {pointNumber}</h2>
-      <p class="grounding-hint">{hint}</p>
-    </div>
-    <button
-      type="button"
-      class="grounding-close"
-      onclick={onback}
-      aria-label="Back to point options"
-    >
-      <Icon name="x" size={18} />
-    </button>
-  </header>
+  {#if !stacked}
+    <header class="grounding-header">
+      <div class="grounding-heading">
+        <h2>Ground point {pointNumber}</h2>
+        <p class="grounding-hint">{hint}</p>
+      </div>
+      <button
+        type="button"
+        class="grounding-back"
+        onclick={onback}
+        aria-label="Back to point options"
+      >
+        <Icon name="x" size={18} />
+      </button>
+    </header>
+  {/if}
 
   <div class="grounding-map">
     <GroundingMap
@@ -77,20 +80,38 @@
   </div>
 
   <footer class="grounding-footer">
-    <div class="grounding-readout" aria-live="polite">
-      <div class="grounding-readout-row">
-        <span class="grounding-readout-label">Image</span>
-        <span class="grounding-readout-value">
-          {hasDraft ? `${draft.u.toFixed(3)}, ${draft.v.toFixed(3)}` : '—'}
-        </span>
-      </div>
-      <div class="grounding-readout-row">
-        <span class="grounding-readout-label">Ground</span>
-        <span class="grounding-readout-value">
-          {hasGround ? `${draft.lat.toFixed(6)}, ${draft.lon.toFixed(6)}` : 'Tap the map'}
-        </span>
+    <div class="grounding-topline">
+      {#if stacked}
+        <button
+          type="button"
+          class="grounding-back"
+          onclick={onback}
+          aria-label="Back to point options"
+          title="Back"
+        >
+          <Icon name="x" size={18} />
+        </button>
+      {/if}
+
+      <div class="grounding-readout" aria-live="polite">
+        <div class="grounding-readout-row">
+          <span class="grounding-readout-label">Image</span>
+          <span class="grounding-readout-value">
+            {hasDraft ? `${draft.u.toFixed(3)}, ${draft.v.toFixed(3)}` : 'Tap the photo'}
+          </span>
+        </div>
+        <div class="grounding-readout-row">
+          <span class="grounding-readout-label">Ground</span>
+          <span class="grounding-readout-value">
+            {hasGround ? `${draft.lat.toFixed(6)}, ${draft.lon.toFixed(6)}` : 'Tap the map'}
+          </span>
+        </div>
       </div>
     </div>
+
+    {#if stacked && status}
+      <p class="grounding-status" role="status">{status}</p>
+    {/if}
 
     {#if error}
       <p class="grounding-error" role="alert">{error}</p>
