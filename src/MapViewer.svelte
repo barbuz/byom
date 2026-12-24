@@ -31,8 +31,8 @@
   import ExportDialog from './components/ExportDialog.svelte';
   import Icon from './lib/Icon.svelte';
   import {
-    GROUNDING_STACK_BREAKPOINT,
     draftCandidatePoints,
+    groundingLayout,
     groundingViewport,
     predictedGround,
   } from './lib/grounding.js';
@@ -342,15 +342,11 @@
     fitImageToViewport({ x: 0, y: 0, width: canvasWidth, height: canvasHeight });
   }
 
-  function groundingLayout() {
-    return canvasWidth > 0 && canvasWidth < GROUNDING_STACK_BREAKPOINT ? 'stacked' : 'side';
-  }
-
   function fitImageToGroundingView() {
     fitImageToViewport(groundingViewport({
       canvasWidth,
       canvasHeight,
-      layout: groundingLayout(),
+      layout: groundingLayout({ canvasWidth, canvasHeight }),
     }));
   }
 
@@ -2254,7 +2250,7 @@
       imageHeight={imageHeight}
       userPosition={userPosition}
       overlayColor={overlayColor}
-      layout={groundingLayout()}
+      layout={groundingLayout({ canvasWidth, canvasHeight })}
       batch={groundingBatch}
       status={groundingStatus}
       error={groundingSaveError || groundingValidationError}

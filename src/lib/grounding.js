@@ -15,6 +15,25 @@ import { imageCornersToGeoBounds } from './mapMatch.js';
 /** Below this viewport width the panel stacks the map under the photo. */
 export const GROUNDING_STACK_BREAKPOINT = 760;
 
+/** The stacked panel's share of the viewport height; the photo keeps the rest. */
+export const STACKED_PANEL_SHARE = 0.64;
+
+/**
+ * Which split the panel uses. Stacking puts the map under the photo, so it only
+ * suits a narrow *portrait* viewport: a landscape phone has the width for the
+ * side-by-side split, and a short stacked panel leaves the map — the pane that
+ * is panned and zoomed — too little height to use.
+ * @param {Object} options
+ * @returns {'side'|'stacked'}
+ */
+export function groundingLayout({ canvasWidth = 0, canvasHeight = 0 } = {}) {
+  return canvasWidth > 0
+    && canvasWidth < GROUNDING_STACK_BREAKPOINT
+    && canvasHeight >= canvasWidth
+    ? 'stacked'
+    : 'side';
+}
+
 /**
  * Where the current fit thinks an image point lands, or null when there is no
  * fit. Display-only: never write this into a point's ground coordinates.
@@ -163,7 +182,7 @@ export function groundingViewport({ canvasWidth = 0, canvasHeight = 0, layout = 
   const height = Math.max(1, canvasHeight);
 
   if (layout === 'stacked') {
-    return { x: 0, y: 0, width, height: Math.max(1, height * 0.48) };
+    return { x: 0, y: 0, width, height: Math.max(1, height * (1 - STACKED_PANEL_SHARE)) };
   }
   return { x: 0, y: 0, width: Math.max(1, width * 0.52), height };
 }

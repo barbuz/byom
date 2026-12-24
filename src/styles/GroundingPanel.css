@@ -234,13 +234,14 @@
   border-color: var(--accent);
 }
 
-/* Stacked layout: the map takes the lower half of the screen. The breakpoint
-   matches GROUNDING_STACK_BREAKPOINT in src/lib/grounding.js. */
+/* Stacked layout: the map gets most of the screen because it is the pane that is
+   panned and zoomed; the photo keeps enough above it to pick a spot. The share
+   matches STACKED_PANEL_SHARE in src/lib/grounding.js. */
 .grounding-panel--stacked {
   top: auto;
   left: 0;
   width: 100%;
-  height: 52%;
+  height: 64%;
   border-top: 1px solid var(--line);
   border-left: 0;
   box-shadow: 0 -10px 28px rgba(0, 0, 0, 0.28);
@@ -294,10 +295,6 @@
 }
 
 @media (max-width: 759px) {
-  .grounding-panel:not(.grounding-panel--stacked) .grounding-header {
-    padding-right: 1rem;
-  }
-
   .grounding-btn {
     min-width: 6.5rem;
   }
