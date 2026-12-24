@@ -35,22 +35,33 @@
       storage on this device. There is no backend, no account, no analytics and
       no tracking.
     </p>
+    <p>The app talks to the network in four places, and nowhere else:</p>
     <ul>
       <li>
-        The only network requests the app itself makes are OpenStreetMap tiles,
-        when you choose <strong>Use online map</strong> while placing a point.
-        Those requests go to the OpenStreetMap tile servers, which see your IP
-        address like any website does.
+        <strong>Loading the app.</strong> The page, its scripts and its styles
+        come from muaps.app, and are cached for offline use after the first
+        visit.
       </li>
       <li>
-        The page loads its fonts from Google Fonts, which also sees the request.
+        <strong>Two libraries, the first time you need them.</strong> The PDF
+        reader loads on your first PDF import, and the online-map renderer on
+        your first <strong>Use online map</strong>. Both are cached afterwards,
+        but that first use needs a connection.
       </li>
       <li>
-        Clearing this site's data, or uninstalling the app, deletes your library.
-        Use <strong>Export map</strong> or <strong>Export all maps</strong> to
-        keep a copy — a <code>.muap</code> file is yours to store anywhere.
+        <strong>OpenStreetMap tiles</strong>, while the online map is open. Those
+        requests go to the OpenStreetMap tile servers, which see your IP address
+        like any website does, and the tiles are not kept for offline use.
+      </li>
+      <li>
+        <strong>Fonts</strong>, from Google Fonts, which also sees the request.
       </li>
     </ul>
+    <p>
+      Clearing this site's data, or uninstalling the app, deletes your library.
+      Use <strong>Export map</strong> or <strong>Export all maps</strong> to keep
+      a copy — a <code>.muap</code> file is yours to store anywhere.
+    </p>
   </section>
 
   <section>
@@ -71,16 +82,36 @@
   <section>
     <h2>Map copyright</h2>
     <p>
-      Photographing a paper map for your own use is usually fine. Sharing is
-      different: a <code>.muap</code> file contains the map image itself, so
-      sending one redistributes that image. Only share maps you have the right
-      to share, and respect the terms printed on the sheet.
+      Photographing a map for your own navigation is the ordinary case, and it is
+      what the app is for. Sharing is different: a <code>.muap</code> contains
+      the map image, so sending one hands someone a copy of that map.
     </p>
+    <ul>
+      <li>
+        <strong>A map on a sign or noticeboard</strong> — a trailhead, a park
+        entrance, a piste board. It was drawn by the park, the resort or a
+        publisher, and it is their copyright. Photographing it for your own use
+        is normally fine. Posting that photo, or sharing a <code>.muap</code>
+        built from it, publishes someone else's drawing: do that only with the
+        owner's permission.
+      </li>
+      <li>
+        <strong>A map in a guidebook, atlas or sheet you bought.</strong> You own
+        the copy, not the right to reproduce it. Photographing a page for your
+        own use is usually acceptable; sending the file on is not. Don't
+        distribute a scan.
+      </li>
+      <li>
+        <strong>Old and official maps.</strong> Maps published long ago and many
+        national mapping agencies' products — USGS topographic maps, Ordnance
+        Survey open data, IGN essentials — are public domain or openly licensed.
+        Check the credit line printed on the sheet, and keep the attribution
+        where it asks for one.
+      </li>
+    </ul>
     <p>
-      Rights-cleared sources for a first map: USGS topographic maps (public
-      domain), the Library of Congress, Wikimedia Commons, and OpenStreetMap
-      (ODbL — attribution required). Collections such as the David Rumsey Map
-      Collection are cleared per item, so check each map.
+      The rule of thumb is the photocopier test: if you would not photocopy it
+      and hand out copies, don't share the <code>.muap</code> either.
     </p>
   </section>
 
