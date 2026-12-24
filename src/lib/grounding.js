@@ -16,6 +16,13 @@ import { imageCornersToGeoBounds } from './mapMatch.js';
 export const GROUNDING_STACK_BREAKPOINT = 760;
 
 /**
+ * How far in the map goes when it is asked to centre on one ground position
+ * (an edit's point, or the live fix behind Use my location). Close enough to
+ * tell a house from a field, wide enough to recognise the street.
+ */
+export const GROUNDING_LOCATE_ZOOM = 16;
+
+/**
  * The stacked panel's share of the viewport height; the photo keeps the rest.
  * 58% leaves the map and the photo within a few percent of each other once the
  * panel's footer (a fixed ~108 px) is subtracted, so neither pane reads as the
@@ -97,7 +104,7 @@ export function groundingInitialView({
     && Number.isFinite(activePoint.lat)
     && Number.isFinite(activePoint.lon)
   ) {
-    return { center: [activePoint.lon, activePoint.lat], zoom: 16 };
+    return { center: [activePoint.lon, activePoint.lat], zoom: GROUNDING_LOCATE_ZOOM };
   }
 
   if (geoTransform) {

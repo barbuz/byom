@@ -81,6 +81,11 @@ const mockMapClasses = () => ({
     }
     setCenter() { return this; }
     setZoom() { return this; }
+    getZoom() { return this.zoom ?? 2; }
+    easeTo(options) {
+      this.easeToCalls = [...(this.easeToCalls || []), options];
+      return this;
+    }
     fitBounds() { return this; }
     resize() { return this; }
     remove() { this.removed = true; }
@@ -2358,6 +2363,27 @@ describe("MapViewer grounding panel", () => {
     await flushPromises();
 
     assert.equal(groundingReadout()[1], "41.500000, -72.500000");
+  });
+
+  it("brings the map to the fix the location button wrote", async () => {
+    await mountViewer();
+    await openMapPicker();
+
+    globalThis.__geolocationTestUtil.emitWatchPosition(lastWatchId(), {
+      latitude: 41.5,
+      longitude: -72.5,
+      accuracy: 8,
+    });
+    await flushPromises();
+
+    fireEvent.click(screen.getByRole("button", { name: "Use my location" }));
+    await flushPromises();
+
+    const map = maplibreState.maps[0];
+    assert.equal(map.easeToCalls.length, 1);
+    assert.deepEqual([...map.easeToCalls[0].center], [-72.5, 41.5]);
+    // The panel opens on the footprint, which is far wider than a street.
+    assert.ok(map.easeToCalls[0].zoom >= 16, "the camera must zoom in to the fix");
   });
 
   it("shows a failed write without closing the panel", async () => {

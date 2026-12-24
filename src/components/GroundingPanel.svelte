@@ -20,6 +20,7 @@
     error = '',
     canSave = false,
     saving = false,
+    focus = null,
     onpick,
     onlocate,
     onsave,
@@ -70,6 +71,7 @@
       {userPosition}
       {overlayColor}
       {canLocate}
+      {focus}
       onpick={onpick}
       onlocate={onlocate}
     />

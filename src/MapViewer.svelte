@@ -163,6 +163,10 @@
   // lat/lon from the map. A prediction from the current fit is shown on the
   // map but is never written into the draft.
   let groundingOpen = $state(false);
+  // Where Use my location asked the panel's map to look; a fresh object per
+  // press so pressing it twice on the same fix still recentres.
+  let groundingFocus = $state(null);
+  let groundingFocusNonce = 0;
   let groundingBatch = $state(false);
   let groundDraft = $state(null);
   let groundingStatus = $state('');
@@ -1352,6 +1356,7 @@
     groundingStatus = '';
     groundingBatch = false;
     groundingSaving = false;
+    groundingFocus = null;
 
     const editing = activePoint.mode === 'edit';
     groundDraft = {
@@ -1372,6 +1377,7 @@
     groundingStatus = '';
     groundingSaveError = '';
     groundingSaving = false;
+    groundingFocus = null;
     // Saving commits the point, so the edit/add state must not outlive the
     // panel: a leftover activePoint would draw its dashed flag forever.
     activePoint = null;
@@ -1447,6 +1453,11 @@
     };
     groundingSaveError = '';
     groundingStatus = '';
+    groundingFocus = {
+      lon: userPosition.longitude,
+      lat: userPosition.latitude,
+      nonce: ++groundingFocusNonce,
+    };
     scheduleRender();
   }
 
@@ -2257,6 +2268,7 @@
       canSave={canSaveGrounding}
       saving={groundingSaving}
       onpick={pickGroundingGround}
+      focus={groundingFocus}
       onlocate={useFixForGrounding}
       onsave={() => saveGrounding({ next: false })}
       onsavenext={() => saveGrounding({ next: true })}

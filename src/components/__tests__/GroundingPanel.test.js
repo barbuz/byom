@@ -47,6 +47,7 @@ vi.mock("maplibre-gl", () => {
         this.easeToCalls = [...(this.easeToCalls || []), options];
         return this;
       }
+      getZoom() { return this.zoom ?? 12; }
       resize() { return this; }
       remove() { this.removed = true; }
       project() { return { x: 0, y: 0 }; }
@@ -90,25 +91,24 @@ async function renderPanel(overrides = {}) {
     onsavenext: vi.fn(),
     onback: vi.fn(),
   };
-  const result = render(GroundingPanel, {
-    props: {
-      activePoint: ACTIVE_ADD,
-      referencePoints: POINTS,
-      draft: DRAFT,
-      pendingGround: { lat: 40.5, lon: -73.5 },
-      geoTransform: GEOREFERENCE,
-      imageWidth: W,
-      imageHeight: H,
-      userPosition: { latitude: 40.7, longitude: -74.0 },
-      layout: "side",
-      canSave: true,
-      ...handlers,
-      ...overrides,
-    },
-  });
+  const props = {
+    activePoint: ACTIVE_ADD,
+    referencePoints: POINTS,
+    draft: DRAFT,
+    pendingGround: { lat: 40.5, lon: -73.5 },
+    geoTransform: GEOREFERENCE,
+    imageWidth: W,
+    imageHeight: H,
+    userPosition: { latitude: 40.7, longitude: -74.0 },
+    layout: "side",
+    canSave: true,
+    ...handlers,
+    ...overrides,
+  };
+  const result = render(GroundingPanel, { props });
   await flushPromises();
   await sleep(20);
-  return { ...result, ...handlers };
+  return { ...result, ...handlers, props };
 }
 
 function readout() {
@@ -290,6 +290,34 @@ describe("GroundingPanel", () => {
     expect(back[0].closest(".grounding-header")).toBeTruthy();
     fireEvent.click(back[0]);
     expect(onback).toHaveBeenCalledTimes(1);
+  });
+
+  it("moves the map to the fix Use my location wrote", async () => {
+    const { props, rerender, unmount } = await renderPanel({
+      focus: { lon: -74.25, lat: 40.25, nonce: 1 },
+    });
+    const map = maplibreState.maps[0];
+
+    expect(map.easeToCalls).toHaveLength(1);
+    expect(map.easeToCalls[0]).toMatchObject({ center: [-74.25, 40.25], zoom: 16 });
+
+    // Pressing again on the same fix recentres; a closer camera is left alone.
+    map.zoom = 18;
+    await rerender({ ...props, focus: { lon: -74.25, lat: 40.25, nonce: 2 } });
+    await flushPromises();
+
+    expect(map.easeToCalls).toHaveLength(2);
+    expect(map.easeToCalls[1]).toMatchObject({ center: [-74.25, 40.25], zoom: 18 });
+
+    unmount();
+  });
+
+  it("does not move the camera without a request", async () => {
+    const { unmount } = await renderPanel();
+
+    expect(maplibreState.maps[0].easeToCalls).toBeUndefined();
+
+    unmount();
   });
 
   it("hides Use my location without a fix", async () => {
