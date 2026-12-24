@@ -1,5 +1,6 @@
 /* v8 ignore start -- app bootstrap and PWA registration are browser-only */
 import { mount } from 'svelte';
+import './styles/fonts.css';
 import './styles/App.css';
 import App from './App.svelte';
 import { initInstallPrompt } from './lib/install.js';

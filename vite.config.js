@@ -24,6 +24,11 @@ const PUBLIC_ASSET_PATTERN = new RegExp(
   'g',
 );
 
+// The webfonts the entry CSS references. They are content-hashed like the rest
+// of the bundle, but nothing else would precache them, and the shell's first
+// offline launch would then render in the fallback faces.
+const FONT_URL_PATTERN = /url\((['"]?)([^)'"]+\.woff2)\1\)/g;
+
 // A new cache name per deployment is what makes the browser install the new
 // service worker and drop the previous app shell. The commit SHA is unique by
 // construction, so no number is bumped by hand; local builds fall back to a
@@ -36,6 +41,26 @@ const renderServiceWorker = (code, bundleAssets = []) =>
     .replaceAll('__APP_VERSION__', pkg.version)
     .replaceAll('__BUILD_ID__', BUILD_ID)
     .replaceAll('__BUNDLE_ASSETS__', JSON.stringify(bundleAssets));
+
+/**
+ * The webfonts the entry CSS references, as the URLs the built page would
+ * request. Vite rewrites each @font-face url() to a content-hashed asset, so
+ * these are immutable and safe to precache; a data: URI is already inside the
+ * CSS and needs no entry of its own.
+ */
+function collectFontAssets(bundleAssets) {
+  const fonts = new Set();
+  for (const asset of bundleAssets) {
+    if (!asset.endsWith('.css')) continue;
+    const file = resolve(__dirname, 'dist', asset.slice(BASE.length));
+    if (!existsSync(file)) continue;
+    for (const [, , url] of readFileSync(file, 'utf8').matchAll(FONT_URL_PATTERN)) {
+      if (url.startsWith('data:')) continue;
+      fonts.add(url.startsWith(BASE) ? url : `${BASE}${url}`);
+    }
+  }
+  return [...fonts];
+}
 
 /**
  * Vite copies public/ verbatim, so the placeholders in public/sw.js survive
@@ -78,9 +103,10 @@ function serviceWorkerVersioning() {
       // built index.html loads, so the worker can cache it at install time.
       const indexPath = resolve(__dirname, 'dist/index.html');
       const html = existsSync(indexPath) ? readFileSync(indexPath, 'utf8') : '';
-      const bundleAssets = [
+      const entryAssets = [
         ...new Set([...html.matchAll(ENTRY_ASSET_PATTERN)].map((match) => match[1])),
       ];
+      const bundleAssets = [...new Set([...entryAssets, ...collectFontAssets(entryAssets)])];
 
       writeFileSync(output, renderServiceWorker(readFileSync(output, 'utf8'), bundleAssets));
     },

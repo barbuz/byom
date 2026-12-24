@@ -35,12 +35,12 @@
       storage on this device. There is no backend, no account, no analytics and
       no tracking.
     </p>
-    <p>The app talks to the network in four places, and nowhere else:</p>
+    <p>The app talks to the network in three places, and nowhere else:</p>
     <ul>
       <li>
-        <strong>Loading the app.</strong> The page, its scripts and its styles
-        come from muaps.app, and are cached for offline use after the first
-        visit.
+        <strong>Loading the app.</strong> The page, its scripts, its styles and
+        its fonts come from muaps.app, and are cached for offline use after the
+        first visit.
       </li>
       <li>
         <strong>Two libraries, the first time you need them.</strong> The PDF
@@ -52,9 +52,6 @@
         <strong>OpenStreetMap tiles</strong>, while the online map is open. Those
         requests go to the OpenStreetMap tile servers, which see your IP address
         like any website does, and the tiles are not kept for offline use.
-      </li>
-      <li>
-        <strong>Fonts</strong>, from Google Fonts, which also sees the request.
       </li>
     </ul>
     <p>
