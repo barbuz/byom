@@ -12,7 +12,7 @@ const BUNDLE_ASSETS = __BUNDLE_ASSETS__;
 
 // The app shell is versioned per deployment. Changing this name is what makes
 // the browser install a new worker and drop the previous shell: without it,
-// index.html would be served from the cache forever (see TROUBLESHOOTING.md).
+// index.html would be served from the cache forever (see AGENTS.md).
 const SHELL_CACHE = `muaps-shell-${APP_VERSION}-${BUILD_ID}`;
 
 // Deliberately NOT versioned. Vite gives bundled assets content-hashed names,

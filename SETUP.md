@@ -1,4 +1,6 @@
-# Instructions for Setting Up Muaps
+# Deploying and Configuring Muaps
+
+Running the app locally is covered in the [README](README.md). This file covers what only a deployment needs: the icon pipeline, the custom domain and publishing.
 
 ## Icon Setup
 
@@ -13,82 +15,32 @@ That writes the favicon, the `any` and `maskable` PNGs, the iOS touch icon and `
 
 ## Custom Domain
 
-The app is served from the root of `muaps.app`: a GitHub Pages project site with
-a custom domain serves at the domain root, not at `/<repo>/`. That is why
-`vite.config.js` uses `base: '/'` and every path in `src/main.js`,
-`public/manifest.json` and `public/sw.js` is root-relative. Deploying to a bare
-`github.io/<repo>/` path again would mean changing all of them together.
+The app is served from the root of `muaps.app`: a GitHub Pages project site with a custom domain serves at the domain root, not at `/<repo>/`. That is why `vite.config.js` uses `base: '/'` and every path in `src/main.js`, `public/manifest.json` and `public/sw.js` is root-relative. Deploying to a bare `github.io/<repo>/` path again would mean changing all of them together.
 
 To point a domain at the site:
 
-1. At the DNS provider, create A records for the apex pointing at
-   `185.199.108.153`, `185.199.109.153`, `185.199.110.153` and
-   `185.199.111.153`, and optionally AAAA records pointing at
-   `2606:50c0:8000::153`, `2606:50c0:8001::153`, `2606:50c0:8002::153` and
-   `2606:50c0:8003::153`. Add a `www` CNAME to `barbuz.github.io`. On Cloudflare,
-   every one of these must stay **DNS only** — the proxy breaks GitHub's
-   certificate issuance.
-2. Settings → Pages → Custom domain: enter the domain and save. With a custom
-   Actions workflow no `CNAME` file is created or needed.
+1. At the DNS provider, create A records for the apex pointing at `185.199.108.153`, `185.199.109.153`, `185.199.110.153` and `185.199.111.153`, and optionally AAAA records pointing at `2606:50c0:8000::153`, `2606:50c0:8001::153`, `2606:50c0:8002::153` and `2606:50c0:8003::153`. Add a `www` CNAME to `barbuz.github.io`. On Cloudflare, every one of these must stay **DNS only** - the proxy breaks GitHub's certificate issuance.
+2. Settings → Pages → Custom domain: enter the domain and save. With a custom Actions workflow no `CNAME` file is created or needed.
 3. Wait for the certificate to be issued, then tick **Enforce HTTPS**.
 
-Because the origin changes, an installed copy on the old URL keeps its own
-IndexedDB and starts empty on the new one. Before switching, use **export all
-maps** in the old URL's landing page footer to pack the whole collection into one
-`.muap`, then add that file on the new origin: every map and its reference points
-imports in one step.
+Because the origin changes, an installed copy on the old URL keeps its own IndexedDB and starts empty on the new one. Before switching, use **export all maps** in the old URL's landing page footer to pack the whole collection into one `.muap`, then add that file on the new origin: every map and its reference points imports in one step.
 
 ## Deploying to GitHub Pages
 
-### Using GitHub Actions (Recommended)
+`.github/workflows/deploy.yml` builds and publishes on every push to `main`. It runs `npm ci`, `npm run build` and the Pages actions, so there is nothing to do by hand beyond setting the repository's Pages source:
 
-1. Push your code to GitHub
-2. Go to Settings → Pages
-3. Under "Source", select "GitHub Actions"
-4. Push to the `main` branch to trigger deployment
+1. Push your code to GitHub.
+2. Settings → Pages → **Source**: "GitHub Actions".
+3. Push to `main` (or run the workflow manually) to deploy.
 
-### Manual Deployment
+`npm run deploy` is an alternative that builds and pushes to a `gh-pages` branch. It only serves the site if the Pages source is set to that branch instead, so pick one route, not both.
 
-```bash
-npm run deploy
-```
+A deployment replaces the service worker's cache, not the user's data: maps and reference points live in IndexedDB and survive every deploy. Tags and release notes are produced by [`tag-release.yml`](.github/workflows/tag-release.yml); see the versioning rules in [AGENTS.md](AGENTS.md#versioning).
 
-This will build and push to the `gh-pages` branch.
+## Testing an Offline Build
 
-## Development
+1. `npm run build && npm run preview`
+2. Open the preview URL, then DevTools → Application → Service Workers and tick **Offline**.
+3. Reload: the app shell should come from the precached copy, and your maps from IndexedDB.
 
-```bash
-# Install dependencies
-npm install
-
-# Start dev server
-npm run dev
-
-# Build for production
-npm run build
-
-# Preview production build
-npm run preview
-```
-
-## Testing Offline Functionality
-
-1. Build and serve the production version
-2. Open browser DevTools
-3. Go to Application → Service Workers
-4. Check "Offline" mode
-5. Reload the page - the app should still work
-6. IndexedDB will persist your maps and reference points
-
-## Browser Compatibility
-
-- **Required**: Modern browsers with IndexedDB, Geolocation API, and Canvas support
-- **Recommended**: Chrome/Edge/Safari/Firefox (latest versions)
-- **Mobile**: iOS Safari 13+, Chrome Android 80+
-
-## Known Limitations
-
-- IndexedDB storage limits vary by browser (typically 50-100MB+)
-- GPS accuracy depends on device hardware
-- MapLibre map requires internet connection initially
-- Service worker caching improves over time with usage
+The precached shell is served without touching the network, so a slow launch on a poor connection means the cache or the worker registration is missing, not that the network is slow. Opening the app once while online repairs both.
