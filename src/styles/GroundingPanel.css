@@ -49,21 +49,22 @@
   line-height: 1.35;
 }
 
-.grounding-close {
+.grounding-back {
   flex: 0 0 auto;
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 2rem;
-  height: 2rem;
-  padding: 0;
+  gap: 0.3rem;
+  height: 2.25rem;
+  padding: 0 0.7rem;
   border: 1px solid var(--line);
-  border-radius: 50%;
+  border-radius: 999px;
   background: var(--surface-2);
   color: var(--text);
+  font-size: 0.8rem;
+  font-weight: 600;
 }
 
-.grounding-close:hover {
+.grounding-back:hover {
   border-color: var(--accent);
 }
 
@@ -86,13 +87,20 @@
   height: 100%;
 }
 
-/* The map's own zoom control sits top-right, so the reset gets the top-left
-   corner and stays reachable after the user has panned away. */
-.grounding-map-reset {
+/* The map's own zoom control sits top-right, so its controls get the top-left
+   corner, where they stay reachable after the user has panned away. One flex
+   row keeps the second button from needing an offset of its own. */
+.grounding-map-controls {
   position: absolute;
   top: 10px;
   left: 10px;
   z-index: 2;
+  display: flex;
+  gap: 0.5rem;
+}
+
+.grounding-map-reset,
+.grounding-map-locate {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -107,7 +115,8 @@
   cursor: pointer;
 }
 
-.grounding-map-reset:hover:not(:disabled) {
+.grounding-map-reset:hover:not(:disabled),
+.grounding-map-locate:hover {
   background: var(--surface-2);
 }
 
@@ -158,10 +167,20 @@
   background: var(--surface);
 }
 
+/* The stacked layout has no header, so the back button sits beside the
+   coordinates it shares a line with. */
+.grounding-topline {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
 .grounding-readout {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: 0.2rem;
+  min-width: 0;
 }
 
 .grounding-readout-row {
@@ -184,6 +203,13 @@
   font-size: 0.78rem;
 }
 
+.grounding-status {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
 .grounding-error {
   margin: 0;
   color: var(--danger);
@@ -191,22 +217,31 @@
   line-height: 1.35;
 }
 
+/* One row: the primary action takes the width it can, the batch action keeps
+   only the width of its label. */
 .grounding-actions {
   display: flex;
-  flex-wrap: wrap;
+  align-items: stretch;
   gap: 0.5rem;
 }
 
 .grounding-btn {
-  flex: 1 1 auto;
-  min-width: 7rem;
+  flex: 0 0 auto;
+  min-width: 0;
   padding: 0.62rem 0.75rem;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   font-size: 0.88rem;
   font-weight: 600;
   line-height: 1.2;
+  white-space: nowrap;
   transition: filter var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+}
+
+.grounding-btn-compact {
+  padding-right: 0.7rem;
+  padding-left: 0.7rem;
+  font-size: 0.82rem;
 }
 
 .grounding-btn:disabled {
@@ -215,6 +250,7 @@
 }
 
 .grounding-btn-primary {
+  flex: 1 1 auto;
   border-color: var(--accent);
   background: var(--accent);
   color: var(--accent-ink);
@@ -234,21 +270,17 @@
   border-color: var(--accent);
 }
 
-/* Stacked layout: the map takes the lower half of the screen. The breakpoint
-   matches GROUNDING_STACK_BREAKPOINT in src/lib/grounding.js. */
+/* Stacked layout: the two panes end up close to the same height, because the
+   panel's footer is a fixed cost that comes out of the map's share. The share
+   matches STACKED_PANEL_SHARE in src/lib/grounding.js. */
 .grounding-panel--stacked {
   top: auto;
   left: 0;
   width: 100%;
-  height: 52%;
+  height: 58%;
   border-top: 1px solid var(--line);
   border-left: 0;
   box-shadow: 0 -10px 28px rgba(0, 0, 0, 0.28);
-}
-
-.grounding-panel--stacked .grounding-header {
-  padding-top: 0.6rem;
-  padding-bottom: 0.6rem;
 }
 
 /* MapLibre appends marker elements to the map container, so these are global
@@ -291,14 +323,4 @@
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.28);
   opacity: 0.7;
-}
-
-@media (max-width: 759px) {
-  .grounding-panel:not(.grounding-panel--stacked) .grounding-header {
-    padding-right: 1rem;
-  }
-
-  .grounding-btn {
-    min-width: 6.5rem;
-  }
 }

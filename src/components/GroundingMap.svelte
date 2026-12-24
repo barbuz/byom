@@ -1,6 +1,6 @@
 <script>
   import { onMount } from 'svelte';
-  import { groundingInitialView } from '../lib/grounding.js';
+  import { GROUNDING_LOCATE_ZOOM, groundingInitialView } from '../lib/grounding.js';
   import { imageCornersToGeo } from '../lib/mapMatch.js';
   import { DEFAULT_OVERLAY_COLOR } from '../lib/overlayColor.js';
   import Icon from '../lib/Icon.svelte';
@@ -15,7 +15,10 @@
     imageHeight = 0,
     userPosition = null,
     overlayColor = DEFAULT_OVERLAY_COLOR,
+    canLocate = false,
+    focus = null,
     onpick,
+    onlocate,
   } = $props();
 
   const FOOTPRINT_SOURCE = 'grounding-footprint';
@@ -49,6 +52,7 @@
   let styleReady = false;
   let mapFailed = $state(false);
   let mapLoaded = $state(false);
+  let mapCreated = $state(false);
   let tilesUnavailable = $state(false);
   let pointMarkers = [];
   let pendingMarker = null;
@@ -173,7 +177,24 @@
     });
 
     updateMarkers();
+    mapCreated = true;
   }
+
+  // Use my location writes the fix, so the camera follows it: a position the
+  // user cannot see on the map is not an answer to "where am I". `mapCreated`
+  // is tracked so a press that lands while the map is still loading is applied
+  // as soon as there is a camera to move.
+  $effect(() => {
+    const request = focus;
+    const created = mapCreated;
+    if (!request || !created || !map) return;
+
+    map.easeTo({
+      center: [request.lon, request.lat],
+      zoom: Math.max(map.getZoom(), GROUNDING_LOCATE_ZOOM),
+      duration: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 0 : 800,
+    });
+  });
 
   /** Put the camera back where the panel opened it, including north-up. */
   function resetView() {
@@ -325,18 +346,31 @@
 
 <div class="grounding-map-canvas" bind:this={container}>
   <div class="grounding-map-target" bind:this={target}></div>
-  {#if !mapFailed && !tilesUnavailable}
-    <button
-      type="button"
-      class="grounding-map-reset"
-      aria-label="Reset map view"
-      title="Reset map view"
-      onclick={resetView}
-      disabled={!mapLoaded}
-    >
-      <Icon name="reset" size={18} />
-    </button>
-  {/if}
+  <div class="grounding-map-controls">
+    {#if !mapFailed && !tilesUnavailable}
+      <button
+        type="button"
+        class="grounding-map-reset"
+        aria-label="Reset map view"
+        title="Reset map view"
+        onclick={resetView}
+        disabled={!mapLoaded}
+      >
+        <Icon name="reset" size={18} />
+      </button>
+    {/if}
+    {#if canLocate}
+      <button
+        type="button"
+        class="grounding-map-locate"
+        aria-label="Use my location"
+        title="Use your current position for this point"
+        onclick={onlocate}
+      >
+        <Icon name="crosshair" size={18} />
+      </button>
+    {/if}
+  </div>
   {#if mapFailed}
     <p class="grounding-map-error">
       Couldn't load the online map. Reconnect and try again, or go back to use your location or

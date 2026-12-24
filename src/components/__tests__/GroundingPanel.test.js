@@ -47,6 +47,7 @@ vi.mock("maplibre-gl", () => {
         this.easeToCalls = [...(this.easeToCalls || []), options];
         return this;
       }
+      getZoom() { return this.zoom ?? 12; }
       resize() { return this; }
       remove() { this.removed = true; }
       project() { return { x: 0, y: 0 }; }
@@ -90,25 +91,24 @@ async function renderPanel(overrides = {}) {
     onsavenext: vi.fn(),
     onback: vi.fn(),
   };
-  const result = render(GroundingPanel, {
-    props: {
-      activePoint: ACTIVE_ADD,
-      referencePoints: POINTS,
-      draft: DRAFT,
-      pendingGround: { lat: 40.5, lon: -73.5 },
-      geoTransform: GEOREFERENCE,
-      imageWidth: W,
-      imageHeight: H,
-      userPosition: { latitude: 40.7, longitude: -74.0 },
-      layout: "side",
-      canSave: true,
-      ...handlers,
-      ...overrides,
-    },
-  });
+  const props = {
+    activePoint: ACTIVE_ADD,
+    referencePoints: POINTS,
+    draft: DRAFT,
+    pendingGround: { lat: 40.5, lon: -73.5 },
+    geoTransform: GEOREFERENCE,
+    imageWidth: W,
+    imageHeight: H,
+    userPosition: { latitude: 40.7, longitude: -74.0 },
+    layout: "side",
+    canSave: true,
+    ...handlers,
+    ...overrides,
+  };
+  const result = render(GroundingPanel, { props });
   await flushPromises();
   await sleep(20);
-  return { ...result, ...handlers };
+  return { ...result, ...handlers, props };
 }
 
 function readout() {
@@ -276,14 +276,92 @@ describe("GroundingPanel", () => {
     expect(onsavenext).toHaveBeenCalledTimes(1);
   });
 
-  it("uses the fix and goes back", async () => {
+  it("puts Use my location on the map and keeps one labelled way back", async () => {
     const { onlocate, onback } = await renderPanel();
 
-    fireEvent.click(screen.getByRole("button", { name: "Use my location" }));
+    const locate = screen.getByRole("button", { name: "Use my location" });
+    expect(locate.closest(".grounding-map-canvas")).toBeTruthy();
+    fireEvent.click(locate);
     expect(onlocate).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    // One Back in either layout: the header's here, the footer's on a phone.
+    const back = screen.getAllByRole("button", { name: "Back" });
+    expect(back).toHaveLength(1);
+    expect(back[0].closest(".grounding-header")).toBeTruthy();
+    fireEvent.click(back[0]);
     expect(onback).toHaveBeenCalledTimes(1);
+  });
+
+  it("moves the map to the fix Use my location wrote", async () => {
+    const { props, rerender, unmount } = await renderPanel({
+      focus: { lon: -74.25, lat: 40.25, nonce: 1 },
+    });
+    const map = maplibreState.maps[0];
+
+    expect(map.easeToCalls).toHaveLength(1);
+    expect(map.easeToCalls[0]).toMatchObject({ center: [-74.25, 40.25], zoom: 16 });
+
+    // Pressing again on the same fix recentres; a closer camera is left alone.
+    map.zoom = 18;
+    await rerender({ ...props, focus: { lon: -74.25, lat: 40.25, nonce: 2 } });
+    await flushPromises();
+
+    expect(map.easeToCalls).toHaveLength(2);
+    expect(map.easeToCalls[1]).toMatchObject({ center: [-74.25, 40.25], zoom: 18 });
+
+    unmount();
+  });
+
+  it("does not move the camera without a request", async () => {
+    const { unmount } = await renderPanel();
+
+    expect(maplibreState.maps[0].easeToCalls).toBeUndefined();
+
+    unmount();
+  });
+
+  it("hides Use my location without a fix", async () => {
+    await renderPanel({ userPosition: null });
+
+    expect(screen.queryByRole("button", { name: "Use my location" })).toBeNull();
+  });
+
+  it("gives the row to Save point and leaves Save and next its label", async () => {
+    await renderPanel();
+
+    const save = screen.getByRole("button", { name: "Save point" });
+    const next = screen.getByRole("button", { name: "Save and next" });
+
+    expect(save.classList.contains("grounding-btn-primary")).toBe(true);
+    expect(next.classList.contains("grounding-btn-compact")).toBe(true);
+    expect(document.querySelectorAll(".grounding-actions .grounding-btn")).toHaveLength(2);
+  });
+
+  it("drops the header on the stacked layout and puts back beside the coordinates", async () => {
+    const { onback } = await renderPanel({ layout: "stacked" });
+
+    expect(document.querySelector(".grounding-header")).toBeNull();
+    expect(screen.queryByText("Ground point 3")).toBeNull();
+    // The point number still names the region for a screen reader.
+    expect(screen.getByLabelText("Ground point 3")).toBeTruthy();
+
+    const row = document.querySelector(".grounding-topline");
+    const back = row.querySelector(".grounding-back");
+    expect(back).toBeTruthy();
+    // Right end of the row, after the coordinates.
+    expect(row.lastElementChild).toBe(back);
+    expect(back.textContent.trim()).toBe("Back");
+    expect(back.querySelector("svg")).toBeTruthy();
+    fireEvent.click(back);
+    expect(onback).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the header's hint off the stacked layout but shows its status", async () => {
+    await renderPanel({ layout: "stacked", status: "Point 3 added. Tap the next point on the photo." });
+
+    expect(screen.queryByText(/Tap the map where this point is/)).toBeNull();
+    expect(document.querySelector(".grounding-status").textContent.trim())
+      .toBe("Point 3 added. Tap the next point on the photo.");
   });
 
   it("disables saving until a ground observation exists", async () => {
@@ -296,6 +374,12 @@ describe("GroundingPanel", () => {
     expect(screen.getByRole("button", { name: "Save point" }).disabled).toBe(true);
     expect(screen.getByRole("button", { name: "Save and next" }).disabled).toBe(true);
     expect(readout()[1]).toBe("Tap the map");
+  });
+
+  it("asks for the photo tap when there is no draft", async () => {
+    await renderPanel({ activePoint: null, draft: null, pendingGround: null, canSave: false });
+
+    expect(readout()[0]).toBe("Tap the photo");
   });
 
   it("hides Save and next when editing", async () => {

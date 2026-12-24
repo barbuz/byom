@@ -81,6 +81,11 @@ const mockMapClasses = () => ({
     }
     setCenter() { return this; }
     setZoom() { return this; }
+    getZoom() { return this.zoom ?? 2; }
+    easeTo(options) {
+      this.easeToCalls = [...(this.easeToCalls || []), options];
+      return this;
+    }
     fitBounds() { return this; }
     resize() { return this; }
     remove() { this.removed = true; }
@@ -253,7 +258,7 @@ async function openManualEntry() {
 
 async function openGroundingPanel() {
   fireEvent.click(await screen.findByRole("button", { name: /Use online map/ }));
-  await screen.findByLabelText("Ground reference point");
+  await screen.findByLabelText(/Ground point/);
   await waitFor(() => expect(maplibreState.maps.length).toBeGreaterThan(0));
   await flushPromises();
   await settle();
@@ -2199,11 +2204,11 @@ describe("MapViewer add here", () => {
     await mountViewer();
     await openMapPicker();
 
-    fireEvent.click(screen.getByRole("button", { name: /^Back$/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
     await flushPromises();
 
     await screen.findByRole("button", { name: /I'm here/ });
-    assert.equal(screen.queryByLabelText("Ground reference point"), null);
+    assert.equal(screen.queryByLabelText(/Ground point/), null);
   });
 });
 
@@ -2246,7 +2251,7 @@ describe("MapViewer grounding panel", () => {
     assert.equal(args.lon, -74.25);
     assert.equal(args.accuracy, null);
     assert.equal(`${args.u.toFixed(3)}, ${args.v.toFixed(3)}`, imageHalf);
-    assert.equal(screen.queryByLabelText("Ground reference point"), null);
+    assert.equal(screen.queryByLabelText(/Ground point/), null);
   });
 
   it("Save and next keeps the panel open for the next point", async () => {
@@ -2260,7 +2265,7 @@ describe("MapViewer grounding panel", () => {
     await flushPromises();
 
     assert.equal(addReferencePoint.mock.calls.length, 1);
-    assert.ok(screen.getByLabelText("Ground reference point"));
+    assert.ok(screen.getByLabelText(/Ground point/));
     assert.match(
       screen.getByText(/Tap the next point on the photo/).textContent,
       /Point 1 added/,
@@ -2340,7 +2345,7 @@ describe("MapViewer grounding panel", () => {
 
     assert.equal(updateReferencePoint.mock.calls.length, 0);
     assert.ok(screen.getByText(/Reference points must be distinct/));
-    assert.ok(screen.getByLabelText("Ground reference point"));
+    assert.ok(screen.getByLabelText(/Ground point/));
   });
 
   it("uses the live fix for the ground half", async () => {
@@ -2360,6 +2365,27 @@ describe("MapViewer grounding panel", () => {
     assert.equal(groundingReadout()[1], "41.500000, -72.500000");
   });
 
+  it("brings the map to the fix the location button wrote", async () => {
+    await mountViewer();
+    await openMapPicker();
+
+    globalThis.__geolocationTestUtil.emitWatchPosition(lastWatchId(), {
+      latitude: 41.5,
+      longitude: -72.5,
+      accuracy: 8,
+    });
+    await flushPromises();
+
+    fireEvent.click(screen.getByRole("button", { name: "Use my location" }));
+    await flushPromises();
+
+    const map = maplibreState.maps[0];
+    assert.equal(map.easeToCalls.length, 1);
+    assert.deepEqual([...map.easeToCalls[0].center], [-72.5, 41.5]);
+    // The panel opens on the footprint, which is far wider than a street.
+    assert.ok(map.easeToCalls[0].zoom >= 16, "the camera must zoom in to the fix");
+  });
+
   it("shows a failed write without closing the panel", async () => {
     addReferencePoint.mockRejectedValue(new Error("nope"));
     await mountViewer();
@@ -2371,7 +2397,7 @@ describe("MapViewer grounding panel", () => {
     await flushPromises();
 
     assert.ok(screen.getByText("Failed to save reference point."));
-    assert.ok(screen.getByLabelText("Ground reference point"));
+    assert.ok(screen.getByLabelText(/Ground point/));
   });
 });
 

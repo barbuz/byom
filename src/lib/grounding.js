@@ -16,6 +16,37 @@ import { imageCornersToGeoBounds } from './mapMatch.js';
 export const GROUNDING_STACK_BREAKPOINT = 760;
 
 /**
+ * How far in the map goes when it is asked to centre on one ground position
+ * (an edit's point, or the live fix behind Use my location). Close enough to
+ * tell a house from a field, wide enough to recognise the street.
+ */
+export const GROUNDING_LOCATE_ZOOM = 16;
+
+/**
+ * The stacked panel's share of the viewport height; the photo keeps the rest.
+ * 58% leaves the map and the photo within a few percent of each other once the
+ * panel's footer (a fixed ~108 px) is subtracted, so neither pane reads as the
+ * lesser one — a larger share made the map outgrow the photo instead.
+ */
+export const STACKED_PANEL_SHARE = 0.58;
+
+/**
+ * Which split the panel uses. Stacking puts the map under the photo, so it only
+ * suits a narrow *portrait* viewport: a landscape phone has the width for the
+ * side-by-side split, and a short stacked panel leaves the map — the pane that
+ * is panned and zoomed — too little height to use.
+ * @param {Object} options
+ * @returns {'side'|'stacked'}
+ */
+export function groundingLayout({ canvasWidth = 0, canvasHeight = 0 } = {}) {
+  return canvasWidth > 0
+    && canvasWidth < GROUNDING_STACK_BREAKPOINT
+    && canvasHeight >= canvasWidth
+    ? 'stacked'
+    : 'side';
+}
+
+/**
  * Where the current fit thinks an image point lands, or null when there is no
  * fit. Display-only: never write this into a point's ground coordinates.
  * @param {Object|null} geoTransform
@@ -73,7 +104,7 @@ export function groundingInitialView({
     && Number.isFinite(activePoint.lat)
     && Number.isFinite(activePoint.lon)
   ) {
-    return { center: [activePoint.lon, activePoint.lat], zoom: 16 };
+    return { center: [activePoint.lon, activePoint.lat], zoom: GROUNDING_LOCATE_ZOOM };
   }
 
   if (geoTransform) {
@@ -163,7 +194,7 @@ export function groundingViewport({ canvasWidth = 0, canvasHeight = 0, layout = 
   const height = Math.max(1, canvasHeight);
 
   if (layout === 'stacked') {
-    return { x: 0, y: 0, width, height: Math.max(1, height * 0.48) };
+    return { x: 0, y: 0, width, height: Math.max(1, height * (1 - STACKED_PANEL_SHARE)) };
   }
   return { x: 0, y: 0, width: Math.max(1, width * 0.52), height };
 }

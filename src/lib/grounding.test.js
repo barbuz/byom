@@ -3,8 +3,10 @@ import { describe, it, expect } from 'vitest';
 import { createGeoreference } from './transforms.js';
 import {
   GROUNDING_STACK_BREAKPOINT,
+  STACKED_PANEL_SHARE,
   draftCandidatePoints,
   groundingInitialView,
+  groundingLayout,
   groundingViewport,
   predictedGround,
   predictedImage,
@@ -163,9 +165,25 @@ describe('grounding viewport', () => {
       .toEqual({ x: 0, y: 0, width: 520, height: 800 });
   });
 
-  it('gives the photo the top 48% in the stacked layout', () => {
+  it('gives the photo everything above the stacked panel', () => {
     expect(groundingViewport({ canvasWidth: 1000, canvasHeight: 800, layout: 'stacked' }))
-      .toEqual({ x: 0, y: 0, width: 1000, height: 384 });
+      .toEqual({ x: 0, y: 0, width: 1000, height: 800 * (1 - STACKED_PANEL_SHARE) });
+  });
+
+  it('is the only place the stacked share is written down', () => {
+    expect(STACKED_PANEL_SHARE).toBe(0.58);
+  });
+
+  it('keeps the stacked map and photo within a few percent of each other', () => {
+    // The footer is a fixed cost inside the panel, so the share is not the
+    // pane ratio: at 58% of an 812 px viewport the map is 471 - 108 = 363 px
+    // against the photo's 341 px.
+    const canvasHeight = 812;
+    const panel = canvasHeight * STACKED_PANEL_SHARE;
+    const map = panel - 108;
+    const photo = canvasHeight - panel;
+
+    expect(Math.abs(map - photo)).toBeLessThan(0.1 * photo);
   });
 
   it('never returns a zero dimension', () => {
@@ -175,5 +193,29 @@ describe('grounding viewport', () => {
 
   it('exposes the stacking breakpoint used by the panel CSS', () => {
     expect(GROUNDING_STACK_BREAKPOINT).toBe(760);
+  });
+});
+
+describe('grounding layout', () => {
+  it('stacks a narrow portrait viewport', () => {
+    expect(groundingLayout({ canvasWidth: 375, canvasHeight: 812 })).toBe('stacked');
+    expect(groundingLayout({ canvasWidth: 320, canvasHeight: 480 })).toBe('stacked');
+  });
+
+  it('keeps the side-by-side split on a wide viewport', () => {
+    expect(groundingLayout({ canvasWidth: 1000, canvasHeight: 800 })).toBe('side');
+    expect(groundingLayout({ canvasWidth: 768, canvasHeight: 1024 })).toBe('side');
+  });
+
+  it('keeps the side-by-side split on a landscape phone', () => {
+    // 667x375 is an iPhone SE in landscape: a stacked panel would leave the map
+    // a strip, and there is width enough for two columns.
+    expect(groundingLayout({ canvasWidth: 667, canvasHeight: 375 })).toBe('side');
+    expect(groundingLayout({ canvasWidth: 812, canvasHeight: 375 })).toBe('side');
+  });
+
+  it('falls back to side before the canvas is measured', () => {
+    expect(groundingLayout()).toBe('side');
+    expect(groundingLayout({ canvasWidth: 0, canvasHeight: 0 })).toBe('side');
   });
 });
