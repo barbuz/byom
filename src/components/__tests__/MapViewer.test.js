@@ -17,6 +17,7 @@ import {
   hexToHsl,
   spectrumOverlayColor,
 } from "../../lib/overlayColor.js";
+import { clearFeedbackAttachment, getFeedbackAttachment } from "../../lib/feedback.js";
 import assert from "node:assert/strict";
 
 const SPECTRUM_BASE = hexToHsl(DEFAULT_OVERLAY_COLOR);
@@ -277,6 +278,8 @@ async function addPointHere() {
 
 beforeEach(() => {
   localStorage.clear();
+  clearFeedbackAttachment();
+  window.location.hash = "";
   maplibreState.maps.length = 0;
   maplibreState.markers.length = 0;
   getMap.mockReset();
@@ -678,14 +681,15 @@ describe("MapViewer menu", () => {
     clickMenuItem(/Report a bug/);
 
     const stored = await waitFor(() => {
-      const raw = window.localStorage.getItem("barbuz_feedback_attachment");
-      assert.ok(raw, "the log is written before the page opens");
-      return JSON.parse(raw);
+      const attachment = getFeedbackAttachment();
+      assert.ok(attachment, "the log is prepared before the page opens");
+      return attachment;
     });
     assert.equal(stored.app, "muaps");
     assert.match(stored.text, /Build: v\d/);
     assert.match(stored.text, /GPS fix: 40\.500000, -73\.500000 \(±20 m\)/);
     assert.match(stored.text, /Drop the log on the feedback page/);
+    assert.equal(window.location.hash, "#feedback");
   });
 });
 
