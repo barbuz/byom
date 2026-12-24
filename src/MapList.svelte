@@ -10,7 +10,7 @@
   import { consumeSharedFiles, clearShareTargetParam } from './lib/shareTarget.js';
   import { deriveMapName } from './lib/mapName.js';
   import { isStandalone } from './lib/install.js';
-  import { formatLibraryLog, writeFeedbackAttachment } from './lib/feedback.js';
+  import { attachFeedbackLog, formatLibraryLog } from './lib/feedback.js';
   import InstallPrompt from './components/InstallPrompt.svelte';
   import PdfPagePicker from './components/PdfPagePicker.svelte';
   import MapNameDialog from './components/MapNameDialog.svelte';
@@ -303,7 +303,7 @@
    */
   async function reportBug() {
     const lists = classified;
-    const url = await writeFeedbackAttachment(
+    const route = await attachFeedbackLog(
       {
         version: APP_VERSION,
         standalone: isStandalone(),
@@ -325,7 +325,7 @@
       },
       { label: 'library log', format: formatLibraryLog },
     );
-    window.location.href = url;
+    window.location.hash = route;
   }
 
   async function handleFileSelect(event) {

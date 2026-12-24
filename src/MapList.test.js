@@ -4,6 +4,7 @@ import { zipSync } from 'fflate';
 import { flushPromises, FakeImage } from '../tests/setup.js';
 import { buildMapArchive } from './lib/mapArchive.js';
 import { buildLibraryArchive, readLibraryArchive } from './lib/libraryArchive.js';
+import { clearFeedbackAttachment, getFeedbackAttachment } from './lib/feedback.js';
 import MapList from './MapList.svelte';
 
 const OriginalImage = globalThis.Image;
@@ -70,6 +71,7 @@ const maps = [
 
 afterEach(() => {
   window.location.hash = '';
+  clearFeedbackAttachment();
   delete window.launchQueue;
   delete navigator.storage;
   vi.clearAllMocks();
@@ -1033,16 +1035,15 @@ describe('MapList .muap imports', () => {
 
 describe('MapList feedback', () => {
   it('reports a bug from the footer with the library log, not a map log', async () => {
-    window.localStorage.clear();
     await renderList();
     await screen.findByText('Downtown');
 
     fireEvent.click(screen.getByRole('button', { name: /report a bug/i }));
 
     const stored = await waitFor(() => {
-      const raw = window.localStorage.getItem('barbuz_feedback_attachment');
-      expect(raw).toBeTruthy();
-      return JSON.parse(raw);
+      const attachment = getFeedbackAttachment();
+      expect(attachment).toBeTruthy();
+      return attachment;
     });
     expect(stored.app).toBe('muaps');
     expect(stored.label).toBe('library log');
@@ -1051,14 +1052,14 @@ describe('MapList feedback', () => {
     expect(stored.text).toContain('Sections: here 1 · incomplete 1 · other 1');
     expect(stored.text).toContain('Downtown');
     expect(stored.text).not.toContain('Transform:');
-    window.localStorage.clear();
+    // The form is a route in this app, not a page on another origin.
+    expect(window.location.hash).toBe('#feedback');
   });
 
-  it('leaves no log on the page until the link is used', async () => {
-    window.localStorage.clear();
+  it('leaves no log pending until the button is used', async () => {
     await renderList();
     await screen.findByText('Downtown');
-    expect(window.localStorage.getItem('barbuz_feedback_attachment')).toBe(null);
+    expect(getFeedbackAttachment()).toBe(null);
   });
 });
 

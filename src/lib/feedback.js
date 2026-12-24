@@ -1,11 +1,30 @@
-/** Must match the `?app=` slug on the hub's feedback page. */
-export const FEEDBACK_APP = 'muaps';
-export const FEEDBACK_URL = `https://barbuz.github.io/feedback/?app=${FEEDBACK_APP}`;
+/**
+ * Feedback lives in this app, not on the barbuz hub.
+ *
+ * The log is handed over in memory, not through `localStorage`: the page is a
+ * hash route in the same document, so nothing has to survive a navigation and
+ * nothing is left behind on disk if the report is never sent.
+ */
 
-/** The same page asking for something rather than reporting a fault: no log. */
-export const FEEDBACK_NOTE_URL = `${FEEDBACK_URL}&kind=note`;
+export const FEEDBACK_APP = 'Muaps';
+export const FEEDBACK_URL = '#feedback';
+/** The same page asking for something rather than reporting a fault. */
+export const FEEDBACK_NOTE_URL = '#feedback/note';
 
-const ATTACHMENT_KEY = 'barbuz_feedback_attachment';
+export const FEEDBACK_EMAIL = 'leo.ghignone@gmail.com';
+
+/** Web3Forms delivers the form. The key is public by design: it ships in the page. */
+export const WEB3FORMS_ENDPOINT = 'https://api.web3forms.com/submit';
+const WEB3FORMS_ACCESS_KEY = '868bb2b9-162b-4a76-a19d-d89b515b9b49';
+
+const MAX_MAILTO_CHARS = 1800;
+const MAILTO_DROPPED_NOTE =
+  '[the log was too long to put in this link: attach the downloaded log file before sending]';
+
+// A point-heavy map can make the log long; the inbox only needs the head and
+// the tail to see what went wrong.
+const MAX_LOG_CHARS = 256 * 1024;
+const LOG_HEAD_CHARS = 4 * 1024;
 
 const uv = (point) => `(${point.u.toFixed(3)}, ${point.v.toFixed(3)})`;
 
@@ -160,11 +179,31 @@ export function formatLibraryLog(snapshot) {
   return lines.join('\n');
 }
 
+/** Keep the head and the tail of an oversized log, and say what was cut. */
+export function clipLog(text) {
+  if (text.length <= MAX_LOG_CHARS) return text;
+  const tail = text.slice(text.length - (MAX_LOG_CHARS - LOG_HEAD_CHARS - 64));
+  const clipped = text.length - LOG_HEAD_CHARS - tail.length;
+  return `${text.slice(0, LOG_HEAD_CHARS)}\n[... ${clipped} characters clipped ...]\n${tail}`;
+}
+
+/** The attachment waiting for the feedback page, if a report was just asked for. */
+let pendingAttachment = null;
+
+export function getFeedbackAttachment() {
+  return pendingAttachment;
+}
+
+export function clearFeedbackAttachment() {
+  pendingAttachment = null;
+}
+
 /**
- * Leave the log where `/feedback/` will find it. Called on the click, never on
- * load: the page only reads a log somebody has just asked it to carry.
+ * Prepare the log for the feedback page and return the route that shows it.
+ * Called on the click, never on load: the page only carries a log somebody has
+ * just asked it to carry.
  */
-export async function writeFeedbackAttachment(
+export async function attachFeedbackLog(
   snapshot,
   { label = 'diagnostic log', format = formatDiagnosticLog } = {},
 ) {
@@ -175,19 +214,116 @@ export async function writeFeedbackAttachment(
     // Older browsers have no permissions API; the log says "unknown".
   }
 
-  const attachment = {
-    app: FEEDBACK_APP,
+  pendingAttachment = {
+    app: 'muaps',
     at: Date.now(),
     version: snapshot.version,
     label,
-    text: format({ ...snapshot, permission }),
+    text: clipLog(format({ ...snapshot, permission })),
   };
 
-  try {
-    localStorage.setItem(ATTACHMENT_KEY, JSON.stringify(attachment));
-  } catch {
-    // Storage blocked: the report goes without a log.
-  }
-
   return FEEDBACK_URL;
+}
+
+export const feedbackSubject = (kind) =>
+  `${FEEDBACK_APP} ${kind === 'bug' ? 'bug report' : 'feedback'}`;
+
+/**
+ * The text that travels: what the person wrote, then what identifies the app,
+ * then (for a bug) the log. The shape is the hub form's, so reports from this
+ * page read like the ones it used to receive.
+ */
+export function buildFeedbackMessage({
+  kind,
+  text,
+  attachment = null,
+  includeLog = true,
+  context = null,
+}) {
+  const lines = [`app: ${FEEDBACK_APP}`, `kind: ${kind === 'bug' ? 'bug' : 'note'}`];
+  if (kind === 'bug' && context?.length) lines.push(...context);
+
+  let message = `${text.trim()}\n\n-----\n\n${lines.join('\n')}`;
+  if (kind === 'bug' && includeLog && attachment) {
+    const meta = [attachment.app, attachment.version].filter(Boolean).join(' ');
+    message += `\n\n--- ${attachment.label}${meta ? ` (${meta})` : ''} ---\n${attachment.text.trim()}\n--- end ---`;
+  }
+  return `${message}\n`;
+}
+
+/**
+ * A `mailto:` link is the fallback when the form service cannot be reached. A
+ * link that carries a long log is truncated by mail clients, so drop the log
+ * from the link instead and say so.
+ */
+export function buildMailtoReport({ subject, withLog, withoutLog }) {
+  const href = (body) =>
+    `mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+
+  const full = href(withLog);
+  if (full.length <= MAX_MAILTO_CHARS) {
+    return {
+      href: full,
+      dropped: false,
+      hint: 'The link carries what you filled in above, the log included.',
+    };
+  }
+  return {
+    href: href(`${withoutLog}\n${MAILTO_DROPPED_NOTE}\n`),
+    dropped: true,
+    hint: 'This link carries what you filled in above; attach the downloaded log before sending.',
+  };
+}
+
+export function formatAttachmentSize(text) {
+  const bytes = new TextEncoder().encode(text).length;
+  return bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KB`;
+}
+
+const slug = (value) =>
+  String(value ?? '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+
+export function attachmentFilename(attachment) {
+  const day = new Date(attachment.at).toISOString().slice(0, 10);
+  return [slug(attachment.app) || 'muaps', slug(attachment.label) || 'log', day].join('-') + '.txt';
+}
+
+/**
+ * Send the report through Web3Forms, the same endpoint the hub form uses. The
+ * service answers `{ success: true }`; anything else is an error the page shows
+ * instead of pretending the report went.
+ */
+export async function submitFeedback(
+  { subject, message, email = '' },
+  { fetchImpl = globalThis.fetch, timeoutMs = 15000 } = {},
+) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const body = {
+      access_key: WEB3FORMS_ACCESS_KEY,
+      subject,
+      from_name: 'Muaps feedback',
+      botcheck: false,
+      message,
+    };
+    if (email) body.email = email;
+
+    const response = await fetchImpl(WEB3FORMS_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.success) {
+      throw new Error(data.message || 'The form service did not accept the report.');
+    }
+    return data;
+  } finally {
+    clearTimeout(timer);
+  }
 }

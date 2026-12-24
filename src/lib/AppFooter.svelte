@@ -23,7 +23,7 @@
     {#if onReport}
       <span class="app-footer__dot" aria-hidden="true">·</span>
       <button type="button" class="app-footer__report" onclick={onReport}>
-        report a bug <span aria-hidden="true">↗</span>
+        report a bug
       </button>
     {/if}
   </p>

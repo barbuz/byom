@@ -10,7 +10,7 @@
   import { createPositionWatch } from './lib/geolocation.js';
   import { DEFAULT_OVERLAY_COLOR, normalizeOverlayColor } from './lib/overlayColor.js';
   import { isStandalone } from './lib/install.js';
-  import { writeFeedbackAttachment } from './lib/feedback.js';
+  import { attachFeedbackLog } from './lib/feedback.js';
   import { defaultPointsMode } from './lib/mapMode.js';
   import { formatCoordinateExamples, formatCoordinatePair, parseCoordinatePair } from './lib/coordinates.js';
   import {
@@ -1222,7 +1222,7 @@
     // The georeference wraps the model; `extentTransform` is the matrix itself.
     const m = geoTransform?.extentTransform?.m;
 
-    const url = await writeFeedbackAttachment({
+    const route = await attachFeedbackLog({
       version: __APP_VERSION__,
       demo,
       standalone: isStandalone(),
@@ -1246,7 +1246,7 @@
       rotationDeg: (transform.rotation * 180) / Math.PI,
     });
 
-    window.location.href = url;
+    window.location.hash = route;
   }
 
   function toggleGrid() {

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen } from "@testing-library/svelte";
+import { render, screen, fireEvent } from "@testing-library/svelte";
 import App from "./App.svelte";
 
 const dbMocks = vi.hoisted(() => ({
@@ -96,6 +96,47 @@ describe("App", () => {
     window.dispatchEvent(new Event("hashchange"));
 
     await vi.waitFor(() => expect(dbMocks.getMap).toHaveBeenCalledWith(2));
+  });
+
+  it("routes to the feedback form in this app", async () => {
+    window.location.hash = "#feedback";
+    render(App);
+    await screen.findByRole("heading", { name: /^Feedback$/ });
+    expect(screen.getByRole("radio", { name: /report a bug/i }).checked).toBe(true);
+  });
+
+  it("opens the feedback form asking for a note from the guide link", async () => {
+    window.location.hash = "#feedback/note";
+    render(App);
+    await screen.findByRole("heading", { name: /^Feedback$/ });
+    expect(screen.getByRole("radio", { name: /tell me something/i }).checked).toBe(true);
+  });
+
+  it("keeps the page the form was opened from mounted behind it", async () => {
+    // Reporting a bug should not reset the map (or the prompt) behind the form.
+    window.location.hash = "#add-muap";
+    render(App);
+    await screen.findByText(/Open the map you were sent/i);
+
+    window.location.hash = "#feedback";
+    await screen.findByRole("heading", { name: /^Feedback$/ });
+    expect(screen.getByText(/Open the map you were sent/i)).toBeTruthy();
+  });
+
+  it("returns to the page the form was opened from", async () => {
+    window.location.hash = "#add-muap";
+    render(App);
+    await screen.findByText(/Open the map you were sent/i);
+
+    window.location.hash = "#feedback";
+    await screen.findByRole("heading", { name: /^Feedback$/ });
+
+    fireEvent.click(screen.getByRole("button", { name: /back/i }));
+    await vi.waitFor(() => expect(window.location.hash).toBe("#add-muap"));
+    await vi.waitFor(() =>
+      expect(screen.queryByRole("heading", { name: /^Feedback$/ })).toBe(null),
+    );
+    expect(screen.getByText(/Open the map you were sent/i)).toBeTruthy();
   });
 });
 

@@ -1,11 +1,20 @@
 <script>
   import { onMount } from 'svelte';
   import { initDB, backfillImageDimensions } from './lib/db.js';
+  import {
+    FEEDBACK_NOTE_URL,
+    FEEDBACK_URL,
+    clearFeedbackAttachment,
+  } from './lib/feedback.js';
   import MapList from './MapList.svelte';
   import MapViewer from './MapViewer.svelte';
+  import FeedbackPage from './components/FeedbackPage.svelte';
 
-  let currentView = $state('list'); // 'list', 'viewer' or 'demo'
+  let currentView = $state('list'); // 'list', 'viewer', 'demo' or 'add-muap'
   let currentMapId = $state(null);
+  let feedbackOpen = $state(false);
+  let feedbackKind = $state('bug');
+  let previousHash = '#';
 
   onMount(() => {
     // Initialize the database, then backfill image dimensions on any map that
@@ -33,6 +42,19 @@
   function handleHashChange() {
     const hash = window.location.hash;
 
+    if (hash === FEEDBACK_URL || hash === FEEDBACK_NOTE_URL) {
+      feedbackKind = hash === FEEDBACK_NOTE_URL ? 'note' : 'bug';
+      feedbackOpen = true;
+      return;
+    }
+
+    if (feedbackOpen) clearFeedbackAttachment();
+    feedbackOpen = false;
+
+    // The last page that was not the form, so closing it returns to the map
+    // (or the list) it was opened from rather than always to the list.
+    previousHash = hash || '#';
+
     if (hash === '#demo') {
       currentView = 'demo';
       currentMapId = null;
@@ -48,6 +70,10 @@
       currentMapId = null;
     }
   }
+
+  function closeFeedback() {
+    window.location.hash = previousHash;
+  }
 </script>
 
 {#if currentView === 'list'}
@@ -58,4 +84,8 @@
   <MapViewer demo={true} />
 {:else if currentView === 'viewer' && currentMapId}
   <MapViewer mapId={currentMapId} />
+{/if}
+
+{#if feedbackOpen}
+  <FeedbackPage kind={feedbackKind} onclose={closeFeedback} />
 {/if}
