@@ -86,32 +86,10 @@
       what the app is for. Sharing is different: a <code>.muap</code> contains
       the map image, so sending one hands someone a copy of that map.
     </p>
-    <ul>
-      <li>
-        <strong>A map on a sign or noticeboard</strong> — a trailhead, a park
-        entrance, a piste board. It was drawn by the park, the resort or a
-        publisher, and it is their copyright. Photographing it for your own use
-        is normally fine. Posting that photo, or sharing a <code>.muap</code>
-        built from it, publishes someone else's drawing: do that only with the
-        owner's permission.
-      </li>
-      <li>
-        <strong>A map in a guidebook, atlas or sheet you bought.</strong> You own
-        the copy, not the right to reproduce it. Photographing a page for your
-        own use is usually acceptable; sending the file on is not. Don't
-        distribute a scan.
-      </li>
-      <li>
-        <strong>Old and official maps.</strong> Maps published long ago and many
-        national mapping agencies' products — USGS topographic maps, Ordnance
-        Survey open data, IGN essentials — are public domain or openly licensed.
-        Check the credit line printed on the sheet, and keep the attribution
-        where it asks for one.
-      </li>
-    </ul>
     <p>
       The rule of thumb is the photocopier test: if you would not photocopy it
-      and hand out copies, don't share the <code>.muap</code> either.
+      and hand out copies, don't share the <code>.muap</code> either. A map on a
+      trailhead sign or a page in a guide you bought is somebody else's drawing.
     </p>
   </section>
 
