@@ -276,14 +276,35 @@ describe("GroundingPanel", () => {
     expect(onsavenext).toHaveBeenCalledTimes(1);
   });
 
-  it("uses the fix and goes back", async () => {
+  it("puts Use my location on the map and keeps one way back", async () => {
     const { onlocate, onback } = await renderPanel();
 
-    fireEvent.click(screen.getByRole("button", { name: "Use my location" }));
+    const locate = screen.getByRole("button", { name: "Use my location" });
+    expect(locate.closest(".grounding-map-canvas")).toBeTruthy();
+    fireEvent.click(locate);
     expect(onlocate).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    // The footer's Back is gone: the header's close is the only way back.
+    expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Back to point options" }));
     expect(onback).toHaveBeenCalledTimes(1);
+  });
+
+  it("hides Use my location without a fix", async () => {
+    await renderPanel({ userPosition: null });
+
+    expect(screen.queryByRole("button", { name: "Use my location" })).toBeNull();
+  });
+
+  it("gives the row to Save point and leaves Save and next its label", async () => {
+    await renderPanel();
+
+    const save = screen.getByRole("button", { name: "Save point" });
+    const next = screen.getByRole("button", { name: "Save and next" });
+
+    expect(save.classList.contains("grounding-btn-primary")).toBe(true);
+    expect(next.classList.contains("grounding-btn-compact")).toBe(true);
+    expect(document.querySelectorAll(".grounding-actions .grounding-btn")).toHaveLength(2);
   });
 
   it("disables saving until a ground observation exists", async () => {

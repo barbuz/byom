@@ -15,7 +15,9 @@
     imageHeight = 0,
     userPosition = null,
     overlayColor = DEFAULT_OVERLAY_COLOR,
+    canLocate = false,
     onpick,
+    onlocate,
   } = $props();
 
   const FOOTPRINT_SOURCE = 'grounding-footprint';
@@ -325,18 +327,31 @@
 
 <div class="grounding-map-canvas" bind:this={container}>
   <div class="grounding-map-target" bind:this={target}></div>
-  {#if !mapFailed && !tilesUnavailable}
-    <button
-      type="button"
-      class="grounding-map-reset"
-      aria-label="Reset map view"
-      title="Reset map view"
-      onclick={resetView}
-      disabled={!mapLoaded}
-    >
-      <Icon name="reset" size={18} />
-    </button>
-  {/if}
+  <div class="grounding-map-controls">
+    {#if !mapFailed && !tilesUnavailable}
+      <button
+        type="button"
+        class="grounding-map-reset"
+        aria-label="Reset map view"
+        title="Reset map view"
+        onclick={resetView}
+        disabled={!mapLoaded}
+      >
+        <Icon name="reset" size={18} />
+      </button>
+    {/if}
+    {#if canLocate}
+      <button
+        type="button"
+        class="grounding-map-locate"
+        aria-label="Use my location"
+        title="Use your current position for this point"
+        onclick={onlocate}
+      >
+        <Icon name="crosshair" size={18} />
+      </button>
+    {/if}
+  </div>
   {#if mapFailed}
     <p class="grounding-map-error">
       Couldn't load the online map. Reconnect and try again, or go back to use your location or

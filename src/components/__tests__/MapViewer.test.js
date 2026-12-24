@@ -2199,7 +2199,7 @@ describe("MapViewer add here", () => {
     await mountViewer();
     await openMapPicker();
 
-    fireEvent.click(screen.getByRole("button", { name: /^Back$/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Back to point options" }));
     await flushPromises();
 
     await screen.findByRole("button", { name: /I'm here/ });

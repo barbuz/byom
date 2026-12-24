@@ -70,7 +70,9 @@
       {imageHeight}
       {userPosition}
       {overlayColor}
+      {canLocate}
       onpick={onpick}
+      onlocate={onlocate}
     />
   </div>
 
@@ -95,20 +97,10 @@
     {/if}
 
     <div class="grounding-actions">
-      <button type="button" class="grounding-btn grounding-btn-secondary" onclick={onback}>
-        Back
-      </button>
-
-      {#if canLocate}
-        <button type="button" class="grounding-btn grounding-btn-secondary" onclick={onlocate}>
-          Use my location
-        </button>
-      {/if}
-
       {#if !isEdit}
         <button
           type="button"
-          class="grounding-btn grounding-btn-secondary"
+          class="grounding-btn grounding-btn-secondary grounding-btn-compact"
           onclick={onsavenext}
           disabled={!canSave || saving}
         >
