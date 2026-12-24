@@ -433,6 +433,25 @@ function zipStore(entries) {
     globalThis.Image = OriginalImage;
   });
 
+  it('opens the new map instead of leaving it to be found in the list', async () => {
+    dbMocks.getAllMaps.mockResolvedValue([]);
+    dbMocks.getAllReferencePoints.mockResolvedValue([]);
+    render(MapList);
+    await screen.findByText(/no maps yet/i);
+
+    globalThis.Image = FakeImage;
+    const file = new File(['data'], 'map.png', { type: 'image/png' });
+    const input = document.querySelector('input[type="file"]');
+    Object.defineProperty(input, 'files', { value: [file], configurable: true });
+    fireEvent.change(input);
+
+    await screen.findByRole('dialog');
+    await fireEvent.click(screen.getByRole('button', { name: /^Import$/ }));
+
+    // A fresh map has no reference points, so the next step is placing them.
+    await waitFor(() => expect(window.location.hash).toBe('#map/1'));
+  });
+
   it('offers a derived name and lets the user replace it', async () => {
     dbMocks.getAllMaps.mockResolvedValue([]);
     dbMocks.getAllReferencePoints.mockResolvedValue([]);
@@ -845,6 +864,28 @@ describe('MapList received-file prompt', () => {
     expect(accept).toContain('application/pdf');
   });
 
+  it('opens the imported map rather than staying on the prompt', async () => {
+    globalThis.Image = FakeImage;
+    renderIntent();
+    await screen.findByText('You have been sent a Muaps map');
+
+    const blob = await buildMapArchive({
+      map: { name: 'Shared map', imageWidth: 800, imageHeight: 600 },
+      referencePoints: [],
+      imageBlob: new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' }),
+    });
+    const input = document.querySelector('input[type="file"]');
+    Object.defineProperty(input, 'files', {
+      value: [new File([blob], 'shared.muap', { type: 'application/x-muap' })],
+      configurable: true,
+    });
+    fireEvent.change(input);
+
+    // Dismissing the prompt clears its route; the imported map must still win.
+    await waitFor(() => expect(window.location.hash).toBe('#map/1'));
+    expect(screen.queryByText('You have been sent a Muaps map')).toBeNull();
+  });
+
   it('can be dismissed to the ordinary list', async () => {
     window.location.hash = '#add-muap';
     renderIntent();
@@ -896,6 +937,18 @@ describe('MapList .muap imports', () => {
     expect(points).toHaveLength(2);
     expect(points[0].lon).toBe(8.0);
     expect(dbMocks.addMap).not.toHaveBeenCalled();
+  });
+
+  it('opens the map an archive carried', async () => {
+    dbMocks.getAllMaps.mockResolvedValue([]);
+    dbMocks.getAllReferencePoints.mockResolvedValue([]);
+    globalThis.Image = FakeImage;
+    render(MapList);
+    await screen.findByText(/no maps yet/i);
+
+    selectFiles([await archiveFile()]);
+
+    await waitFor(() => expect(window.location.hash).toBe('#map/1'));
   });
 
   it('warns but still imports an archive from a newer format version', async () => {
@@ -1108,6 +1161,20 @@ describe('MapList library archive', () => {
     expect(calls[0][1]).toHaveLength(1);
     expect(calls[0][0].overlayColor).toBe('#047857');
     expect(dbMocks.addMap).not.toHaveBeenCalled();
+  });
+
+  it('stays on the list when a library brings several maps', async () => {
+    dbMocks.getAllMaps.mockResolvedValue([]);
+    dbMocks.getAllReferencePoints.mockResolvedValue([]);
+    globalThis.Image = FakeImage;
+    render(MapList);
+    await screen.findByText(/no maps yet/i);
+
+    selectFiles([await libraryFile()]);
+
+    // There is no single map to open, so the new cards are the thing to see.
+    await waitFor(() => expect(dbMocks.importMap).toHaveBeenCalledTimes(2));
+    expect(window.location.hash).toBe('');
   });
 
   it('keeps the maps that did import and says how many failed', async () => {
