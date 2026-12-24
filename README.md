@@ -42,7 +42,7 @@ Once a fix arrives, tap the ring at the centre and choose **I'm here**: the demo
 ### 1. Add a Map
 On the landing page, use the camera or file upload to add a map image or PDF. On an empty library, the **Add a photo of a map, or a PDF, to begin** prompt opens the same picker. A PDF is rasterised to an image when you add it; if it has more than one page, a preview with a page slider lets you pick the right one. Everything is stored locally in IndexedDB.
 
-Each import offers a name prefilled with a readable version of the filename, so `IMG_20231114_123456.jpg` arrives as "14 Nov 2023" rather than the raw camera code. Accept it with **Import**, or edit it first. Rename a map later with the pencil on its card or **Rename** in the viewer menu; the `.muap` export uses the current name.
+Each import offers a name prefilled with a readable version of the filename, so `IMG_20231114_123456.jpg` arrives as "14 Nov 2023" rather than the raw camera code. Accept it with **Import**, or edit it first. The new map then opens in the viewer, ready for reference points. An import that brings several maps at once - a library file, or several files picked together - stays on the landing page, where the new cards are. Rename a map later with the pencil on its card or **Rename** in the viewer menu; the `.muap` export uses the current name.
 
 ### 2. Add Reference Points
 Open **Reference points** (the flag button, top-left), then tap the map image where a point is. A bottom sheet asks for its real-world position, with the live fix and its accuracy shown above the actions:

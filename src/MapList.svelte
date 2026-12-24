@@ -78,7 +78,10 @@
   function dismissAddMapPrompt() {
     addMapDismissed = true;
     // Drop the route with it, so a reload does not ask again; replaceState keeps
-    // the list from being asked to re-render a view it is already showing.
+    // the list from being asked to re-render a view it is already showing. Only
+    // the prompt's own route is cleared: an import has already moved on to the
+    // new map by the time this runs.
+    if (window.location.hash !== '#add-muap') return;
     history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
   }
 
@@ -118,9 +121,17 @@
 
   onMount(loadMaps);
 
+  // Import every selected file in order, and open the result when it is a single
+  // map: a new map has no reference points yet, so the next step is placing
+  // them. Several maps at once (a library archive or a multi-file selection)
+  // stay on the list, where the new cards are the thing to look at.
   async function importFiles(files) {
-    for (const file of files) await processFile(file);
-    await loadMaps();
+    const imported = [];
+    for (const file of files) imported.push(...(await processFile(file)));
+
+    if (imported.length === 1) openMap(imported[0]);
+    else await loadMaps();
+    return imported;
   }
 
   async function importSharedFiles() {
@@ -332,32 +343,29 @@
     const files = event.target.files;
     if (!files || files.length === 0) return;
 
-    for (const file of files) {
-      await processFile(file);
-    }
-
-    await loadMaps();
+    const imported = await importFiles(files);
     // An import that failed has already told the user why; leave the prompt up
     // so the retry is still one tap away.
-    if (addMapIntent && summaries.length > 0) dismissAddMapPrompt();
+    if (addMapIntent && imported.length > 0) dismissAddMapPrompt();
     event.target.value = ''; // Reset input
   }
 
   // A PDF is rasterised to a PNG up front and a `.muap` archive is unpacked, so
   // from here on the flow is the same as an image upload: produce a blob and a
-  // name, then store it.
+  // name, then store it. Returns the ids of the maps it created, so a failed
+  // file contributes nothing.
   async function processFile(file) {
     try {
       if (await isMuapsFile(file)) {
         // A library container is a `.muap` too; it is detected by its manifest
         // and falls back to the single-map reader when it is not one.
-        if (await importLibrary(file)) return;
-        await importArchive(file);
-        return;
+        const libraryIds = await importLibrary(file);
+        if (libraryIds !== null) return libraryIds;
+        return [await importArchive(file)];
       }
 
       const source = isPdfFile(file) ? await rasterisePdf(file) : { blob: file, name: file.name };
-      if (!source) return; // page choice was cancelled
+      if (!source) return []; // page choice was cancelled
 
       const { thumbnail, width, height } = await createThumbnail(source.blob);
 
@@ -373,7 +381,7 @@
         cancelLabel: null,
       });
 
-      await addMap({
+      const mapId = await addMap({
         name: chosen ?? suggested,
         imageBlob: source.blob,
         thumbnail,
@@ -381,6 +389,7 @@
         imageHeight: height,
       });
       requestPersistentStorage();
+      return [mapId];
     } catch (error) {
       console.error('Error processing file:', error);
       // A file that is not a Muaps archive at all (e.g. an ordinary `.zip`) gets
@@ -396,6 +405,7 @@
       } else {
         alert(`Failed to process ${file.name}`);
       }
+      return [];
     }
   }
 
@@ -404,25 +414,28 @@
   // are stored in one transaction so a failure leaves nothing half-imported.
   async function importArchive(file) {
     const parsed = await readMapArchive(file);
-    await storeArchive(parsed);
+    const mapId = await storeArchive(parsed);
     if (parsed.warnings.length > 0) alert(parsed.warnings.join('\n\n'));
+    return mapId;
   }
 
   // A library archive holds several `.muap` archives in one file. Each map goes
   // through the same store path as a single import, so a map that fails does
-  // not lose the ones already written. Returns whether the file was a library,
-  // so the caller can fall back to the single-map reader.
+  // not lose the ones already written. Returns `null` when the file is not a
+  // library, so the caller can fall back to the single-map reader, and
+  // otherwise the ids of the maps that landed.
   async function importLibrary(file) {
     const library = await readLibraryArchive(file);
-    if (!library) return false;
+    if (!library) return null;
 
     const total = library.maps.length;
     const failures = [];
+    const imported = [];
     try {
       for (const [position, entry] of library.maps.entries()) {
         libraryProgress = { label: `Importing map ${position + 1} of ${total}…` };
         try {
-          await storeArchive(entry);
+          imported.push(await storeArchive(entry));
         } catch (error) {
           console.error('Error importing a map from the library:', error);
           failures.push(error);
@@ -444,13 +457,13 @@
     }
     if (messages.length > 0) alert(messages.join('\n\n'));
 
-    return true;
+    return imported;
   }
 
   async function storeArchive({ map, referencePoints, imageBlob }) {
     const { thumbnail, width, height } = await createThumbnail(imageBlob);
 
-    await importMap(
+    const mapId = await importMap(
       {
         name: map.name,
         imageBlob,
@@ -463,6 +476,7 @@
       referencePoints,
     );
     requestPersistentStorage();
+    return mapId;
   }
 
   async function rasterisePdf(file) {
