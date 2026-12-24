@@ -11,8 +11,8 @@ import {
 // The user marker is a screen-space overlay: its radius is in CSS pixels and
 // must not grow with the map. The accuracy ring, however, is a ground distance
 // and does scale with the map.
-const USER_MARKER_RADIUS = 6;
-const USER_MARKER_INNER_RADIUS = 2;
+export const USER_MARKER_RADIUS = 6;
+export const USER_MARKER_INNER_RADIUS = 2;
 
 // When the fix falls outside the image, the marker is replaced by an arrow
 // whose tip sits on the map border, where the ray from the image centre to the
