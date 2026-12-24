@@ -51,13 +51,9 @@
         <h2>Ground point {pointNumber}</h2>
         <p class="grounding-hint">{hint}</p>
       </div>
-      <button
-        type="button"
-        class="grounding-back"
-        onclick={onback}
-        aria-label="Back to point options"
-      >
-        <Icon name="x" size={18} />
+      <button type="button" class="grounding-back" onclick={onback}>
+        <Icon name="arrow-left" size={16} />
+        Back
       </button>
     </header>
   {/if}
@@ -81,18 +77,6 @@
 
   <footer class="grounding-footer">
     <div class="grounding-topline">
-      {#if stacked}
-        <button
-          type="button"
-          class="grounding-back"
-          onclick={onback}
-          aria-label="Back to point options"
-          title="Back"
-        >
-          <Icon name="x" size={18} />
-        </button>
-      {/if}
-
       <div class="grounding-readout" aria-live="polite">
         <div class="grounding-readout-row">
           <span class="grounding-readout-label">Image</span>
@@ -107,6 +91,13 @@
           </span>
         </div>
       </div>
+
+      {#if stacked}
+        <button type="button" class="grounding-back" onclick={onback}>
+          <Icon name="arrow-left" size={16} />
+          Back
+        </button>
+      {/if}
     </div>
 
     {#if stacked && status}

@@ -15,8 +15,13 @@ import { imageCornersToGeoBounds } from './mapMatch.js';
 /** Below this viewport width the panel stacks the map under the photo. */
 export const GROUNDING_STACK_BREAKPOINT = 760;
 
-/** The stacked panel's share of the viewport height; the photo keeps the rest. */
-export const STACKED_PANEL_SHARE = 0.64;
+/**
+ * The stacked panel's share of the viewport height; the photo keeps the rest.
+ * 58% leaves the map and the photo within a few percent of each other once the
+ * panel's footer (a fixed ~108 px) is subtracted, so neither pane reads as the
+ * lesser one — a larger share made the map outgrow the photo instead.
+ */
+export const STACKED_PANEL_SHARE = 0.58;
 
 /**
  * Which split the panel uses. Stacking puts the map under the photo, so it only

@@ -171,7 +171,19 @@ describe('grounding viewport', () => {
   });
 
   it('is the only place the stacked share is written down', () => {
-    expect(STACKED_PANEL_SHARE).toBe(0.64);
+    expect(STACKED_PANEL_SHARE).toBe(0.58);
+  });
+
+  it('keeps the stacked map and photo within a few percent of each other', () => {
+    // The footer is a fixed cost inside the panel, so the share is not the
+    // pane ratio: at 58% of an 812 px viewport the map is 471 - 108 = 363 px
+    // against the photo's 341 px.
+    const canvasHeight = 812;
+    const panel = canvasHeight * STACKED_PANEL_SHARE;
+    const map = panel - 108;
+    const photo = canvasHeight - panel;
+
+    expect(Math.abs(map - photo)).toBeLessThan(0.1 * photo);
   });
 
   it('never returns a zero dimension', () => {

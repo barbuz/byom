@@ -276,7 +276,7 @@ describe("GroundingPanel", () => {
     expect(onsavenext).toHaveBeenCalledTimes(1);
   });
 
-  it("puts Use my location on the map and keeps one way back", async () => {
+  it("puts Use my location on the map and keeps one labelled way back", async () => {
     const { onlocate, onback } = await renderPanel();
 
     const locate = screen.getByRole("button", { name: "Use my location" });
@@ -284,9 +284,11 @@ describe("GroundingPanel", () => {
     fireEvent.click(locate);
     expect(onlocate).toHaveBeenCalledTimes(1);
 
-    // The footer's Back is gone: the header's close is the only way back.
-    expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Back to point options" }));
+    // One Back in either layout: the header's here, the footer's on a phone.
+    const back = screen.getAllByRole("button", { name: "Back" });
+    expect(back).toHaveLength(1);
+    expect(back[0].closest(".grounding-header")).toBeTruthy();
+    fireEvent.click(back[0]);
     expect(onback).toHaveBeenCalledTimes(1);
   });
 
@@ -315,11 +317,15 @@ describe("GroundingPanel", () => {
     // The point number still names the region for a screen reader.
     expect(screen.getByLabelText("Ground point 3")).toBeTruthy();
 
-    const back = document.querySelector(".grounding-topline .grounding-back");
+    const row = document.querySelector(".grounding-topline");
+    const back = row.querySelector(".grounding-back");
     expect(back).toBeTruthy();
+    // Right end of the row, after the coordinates.
+    expect(row.lastElementChild).toBe(back);
+    expect(back.textContent.trim()).toBe("Back");
+    expect(back.querySelector("svg")).toBeTruthy();
     fireEvent.click(back);
     expect(onback).toHaveBeenCalledTimes(1);
-    expect(document.querySelector(".grounding-topline .grounding-readout")).toBeTruthy();
   });
 
   it("keeps the header's hint off the stacked layout but shows its status", async () => {
