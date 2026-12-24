@@ -88,10 +88,9 @@
     </p>
     <p>
       The rule of thumb is the photocopier test: if you would not photocopy it
-      and hand out copies, don't share the <code>.muap</code> either. Taking the
-      picture of a trailhead sign for your own navigation is the case the sign is
-      there for; putting the file where anyone can download it is where the
-      question starts.
+      and hand out copies, don't share the <code>.muap</code> either. A page from
+      a guide you bought is the clearest case: the book is yours, the map in it
+      is not.
     </p>
     <p>
       That is a rule of thumb, not legal advice: copyright in a map depends on
