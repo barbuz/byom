@@ -1,4 +1,2 @@
 User-agent: *
 Allow: /
-
-Sitemap: https://muaps.app/sitemap.xml
