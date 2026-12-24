@@ -140,17 +140,17 @@ describe("App", () => {
     // Reporting a bug should not reset the map (or the prompt) behind the form.
     window.location.hash = "#add-muap";
     render(App);
-    await screen.findByText(/Open the map you were sent/i);
+    await screen.findByText(/You have been sent a Muaps map/i);
 
     window.location.hash = "#feedback";
     await screen.findByRole("heading", { name: /^Feedback$/ });
-    expect(screen.getByText(/Open the map you were sent/i)).toBeTruthy();
+    expect(screen.getByText(/You have been sent a Muaps map/i)).toBeTruthy();
   });
 
   it("returns to the page the form was opened from", async () => {
     window.location.hash = "#add-muap";
     render(App);
-    await screen.findByText(/Open the map you were sent/i);
+    await screen.findByText(/You have been sent a Muaps map/i);
 
     window.location.hash = "#feedback";
     await screen.findByRole("heading", { name: /^Feedback$/ });
@@ -160,7 +160,7 @@ describe("App", () => {
     await vi.waitFor(() =>
       expect(screen.queryByRole("heading", { name: /^Feedback$/ })).toBe(null),
     );
-    expect(screen.getByText(/Open the map you were sent/i)).toBeTruthy();
+    expect(screen.getByText(/You have been sent a Muaps map/i)).toBeTruthy();
   });
 });
 

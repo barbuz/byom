@@ -7,6 +7,7 @@ describe('pageTitle', () => {
     expect(pageTitle('about')).toBe('About — Muaps');
     expect(pageTitle('demo')).toBe('How Muaps works — Muaps');
     expect(pageTitle('add-muap')).toBe('Open a map you were sent — Muaps');
+    expect(pageTitle('feedback')).toBe('Feedback — Muaps');
   });
 
   it('keeps the app title for the list and the viewer', () => {

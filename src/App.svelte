@@ -47,6 +47,7 @@
     if (hash === FEEDBACK_URL || hash === FEEDBACK_NOTE_URL) {
       feedbackKind = hash === FEEDBACK_NOTE_URL ? 'note' : 'bug';
       feedbackOpen = true;
+      document.title = pageTitle('feedback');
       return;
     }
 

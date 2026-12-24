@@ -6,6 +6,7 @@ const VIEW_TITLES = {
   about: 'About — Muaps',
   demo: 'How Muaps works — Muaps',
   'add-muap': 'Open a map you were sent — Muaps',
+  feedback: 'Feedback — Muaps',
 };
 
 // The viewer keeps the base title: the map name lives in MapViewer, and a
