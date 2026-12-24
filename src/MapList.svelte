@@ -708,10 +708,15 @@
   <main class="content">
   {#if addMapPromptVisible}
     <section class="receive-card">
-      <h2>Open the map you were sent</h2>
+      <h2>You have been sent a Muaps map</h2>
       <p>
-        Choose the <code>.muap</code> file from your downloads or messages. It
-        carries its own reference points, so there is nothing to set up.
+        Muaps is a free app that shows your position on a photo of a paper map,
+        even with no connection. The <code>.muap</code> file carries the map and
+        the places it was calibrated against, so there is nothing to set up.
+      </p>
+      <p>
+        Choose it from your downloads or messages and it opens here, on this
+        device. Add Muaps to your home screen to keep it working offline.
       </p>
       <div class="receive-actions">
         <button class="upload-btn" onclick={openMapFilePicker}>Choose the map file</button>
