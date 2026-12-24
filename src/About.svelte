@@ -40,8 +40,7 @@
       <li>
         <strong>Loading the app.</strong> The page, its scripts, its styles and
         its fonts come from muaps.app, and are cached for offline use after the
-        first visit. The fonts are served from here rather than from Google
-        Fonts, so no third party sees a request for them.
+        first visit.
       </li>
       <li>
         <strong>Two libraries, the first time you need them.</strong> The PDF
