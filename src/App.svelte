@@ -9,6 +9,7 @@
   import MapList from './MapList.svelte';
   import MapViewer from './MapViewer.svelte';
   import FeedbackPage from './components/FeedbackPage.svelte';
+  import About from './About.svelte';
 
   let currentView = $state('list'); // 'list', 'viewer', 'demo' or 'add-muap'
   let currentMapId = $state(null);
@@ -61,6 +62,9 @@
     } else if (hash === '#add-muap') {
       currentView = 'add-muap';
       currentMapId = null;
+    } else if (hash === '#about') {
+      currentView = 'about';
+      currentMapId = null;
     } else if (hash.startsWith('#map/')) {
       const mapId = hash.substring(5);
       currentMapId = mapId;
@@ -80,6 +84,8 @@
   <MapList />
 {:else if currentView === 'add-muap'}
   <MapList addMapIntent={true} />
+{:else if currentView === 'about'}
+  <About version={__APP_VERSION__} />
 {:else if currentView === 'demo'}
   <MapViewer demo={true} />
 {:else if currentView === 'viewer' && currentMapId}

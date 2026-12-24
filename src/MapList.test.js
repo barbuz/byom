@@ -803,20 +803,20 @@ describe('MapList received-file prompt', () => {
 
   it('asks for the file when the intent is set', async () => {
     renderIntent();
-    await screen.findByText('Open the map you were sent');
+    await screen.findByText('You have been sent a Muaps map');
   });
 
   it('stays out of the way on an ordinary visit', async () => {
     await renderList();
     await screen.findByText('Downtown');
-    expect(screen.queryByText('Open the map you were sent')).toBeNull();
+    expect(screen.queryByText('You have been sent a Muaps map')).toBeNull();
   });
 
   it('replaces the empty state rather than offering a second way to add a map', async () => {
     dbMocks.getAllMaps.mockResolvedValue([]);
     dbMocks.getAllReferencePoints.mockResolvedValue([]);
     render(MapList, { props: { addMapIntent: true } });
-    await screen.findByText('Open the map you were sent');
+    await screen.findByText('You have been sent a Muaps map');
     expect(screen.queryByText('No maps yet')).toBeNull();
     // Suppressing the empty state must not fall through to the section list,
     // which would show an empty "Maps here" with a location placeholder.
@@ -839,7 +839,7 @@ describe('MapList received-file prompt', () => {
 
   it('leaves the library picker able to take photos and PDFs', async () => {
     renderIntent();
-    await screen.findByText('Open the map you were sent');
+    await screen.findByText('You have been sent a Muaps map');
     const accept = document.querySelector('input[type="file"]').getAttribute('accept');
     expect(accept).toContain('image/*');
     expect(accept).toContain('application/pdf');
@@ -848,9 +848,9 @@ describe('MapList received-file prompt', () => {
   it('can be dismissed to the ordinary list', async () => {
     window.location.hash = '#add-muap';
     renderIntent();
-    await screen.findByText('Open the map you were sent');
+    await screen.findByText('You have been sent a Muaps map');
     fireEvent.click(screen.getByRole('button', { name: /show my maps/i }));
-    await waitFor(() => expect(screen.queryByText('Open the map you were sent')).toBeNull());
+    await waitFor(() => expect(screen.queryByText('You have been sent a Muaps map')).toBeNull());
     // The map list underneath is untouched, and the route is gone so a reload
     // does not ask for the file again.
     await screen.findByText('Downtown');

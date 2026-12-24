@@ -74,7 +74,17 @@ describe("App", () => {
     // already asking for the file rather than on an empty library.
     window.location.hash = "#add-muap";
     render(App);
-    await screen.findByText(/Open the map you were sent/i);
+    await screen.findByText(/You have been sent a Muaps map/i);
+  });
+
+  it("routes to the about page", async () => {
+    // The privacy, safety and map-copyright statements are what outdoor
+    // communities ask for before they will look at the app, so they need a
+    // stable address to link to.
+    window.location.hash = "#about";
+    render(App);
+    await screen.findByRole("heading", { name: /About Muaps/i });
+    expect(screen.getByText(/Where your data goes/i)).toBeTruthy();
   });
 
   it("reloads the viewer when the hash changes to another map", async () => {

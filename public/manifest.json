@@ -68,5 +68,25 @@
       ]
     }
   },
-  "screenshots": []
+  "screenshots": [
+    {
+      "src": "/screenshots/viewer.png",
+      "sizes": "780x1688",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Your position, with its accuracy ring, on a photographed paper map. The graticule shows real latitude and longitude."
+    },
+    {
+      "src": "/screenshots/points.png",
+      "sizes": "780x1688",
+      "type": "image/png",
+      "label": "Mark a place you know: use the live GPS fix, an online map, or typed coordinates."
+    },
+    {
+      "src": "/screenshots/library.png",
+      "sizes": "780x1688",
+      "type": "image/png",
+      "label": "Maps you are standing on are listed first, with the distance to each map's centre."
+    }
+  ]
 }
