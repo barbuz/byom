@@ -1,6 +1,6 @@
 # Deploying and Configuring Muaps
 
-Running the app locally is covered in the [README](README.md). This file covers what only a deployment needs: the icon pipeline, the custom domain and publishing.
+Running the app locally is covered in the [README](README.md). This file covers what only a deployment needs: the icon pipeline, the webfonts, the custom domain and publishing.
 
 ## Icon Setup
 
@@ -12,6 +12,10 @@ npm run icons
 ```
 
 That writes the favicon, the `any` and `maskable` PNGs, the iOS touch icon and `og.png` into `public/`. Edit the generator or the icon script and re-run them rather than touching those files.
+
+## Webfonts
+
+The app serves its own fonts, so nothing is requested from Google. `npm run fonts` downloads the woff2 files into `src/assets/fonts/` (with their SIL OFL licence texts) and regenerates `src/styles/fonts.css`; both are committed, so a normal build needs no network. Re-run it only to update the fonts, and keep the request in `scripts/fetch-fonts.mjs` as it is: it names Fraunces' custom axes, which is what makes Google return the wonky drawing the design uses.
 
 ## Custom Domain
 

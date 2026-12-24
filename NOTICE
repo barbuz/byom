@@ -6,4 +6,7 @@ It does not cover:
 - the vendored brand tokens in src/brand/, which are brand assets;
 - the app's brand mark and icons in src/lib/brand-mark.svg and public/
   (icon-*.png, apple-touch-icon.png, favicon.svg, og.png), which are the app's
-  identity.
+  identity;
+- the vendored webfonts in src/assets/fonts/ (Fraunces, Instrument Sans and
+  JetBrains Mono), which are licensed under the SIL Open Font License 1.1. The
+  licence text for each family sits beside its files as OFL-<family>.txt.
