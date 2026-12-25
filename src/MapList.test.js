@@ -191,12 +191,28 @@ describe('MapList sections', () => {
     expect(screen.getByText('Unfinished')).toBeTruthy();
   });
 
-  it('shows a waiting message before any fix arrives', async () => {
+  it('shows a spinner beside the waiting message before any fix arrives', async () => {
     dbMocks.getAllMaps.mockResolvedValue([{ ...maps[0] }]);
     dbMocks.getAllReferencePoints.mockResolvedValue([...POINTS_NEAR]);
     render(MapList);
     await screen.findByText('Downtown');
-    expect(screen.getByText(/waiting for your location/i)).toBeTruthy();
+    const message = screen.getByText(/waiting for your location/i).closest('.section-message');
+    expect(message.querySelector('svg.icon-spin')).toBeTruthy();
+  });
+
+  it('stops waiting when the location permission is denied', async () => {
+    dbMocks.getAllMaps.mockResolvedValue([{ ...maps[0] }]);
+    dbMocks.getAllReferencePoints.mockResolvedValue([...POINTS_NEAR]);
+    render(MapList);
+    await screen.findByText('Downtown');
+
+    const ids = [...globalThis.__geolocationTestUtil.getWatchers().keys()];
+    globalThis.__geolocationTestUtil.emitWatchError(ids[ids.length - 1], 'denied', 1);
+    await flushPromises();
+
+    expect(screen.getByText('Location unavailable.')).toBeTruthy();
+    expect(screen.queryByText(/waiting for your location/i)).toBeNull();
+    expect(document.querySelector('.section-message svg.icon-spin')).toBeNull();
   });
 
   it('starts watching the position once there are maps to classify', async () => {

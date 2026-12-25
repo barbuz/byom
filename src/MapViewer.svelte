@@ -1860,6 +1860,9 @@
   // because a computer's location is often coarse and does not move.
   const isDesktop = !isTouchInput;
   let canCenterOnUser = $derived(Boolean(userPosition && geoTransform));
+  // Waiting on the first fix: the button becomes a spinner so the user can see
+  // the app is still asking for a position rather than doing nothing.
+  let locatingUser = $derived(!userPosition && (gpsState === 'waiting' || gpsState === 'idle'));
   // A fitted map should not fold; if it does, a reference point is almost
   // certainly misplaced, so surface it as a likely error rather than rendering
   // a silently distorted map. The matrix models (2–4 points) and the MLS warp
@@ -2161,29 +2164,35 @@
   {#if !groundingOpen}
     <button
       class="center-user-btn"
+      class:center-user-btn--locating={locatingUser}
       onclick={centerOnUser}
       disabled={!canCenterOnUser}
       aria-label="Center on me"
+      aria-busy={locatingUser}
       title="Center the map on your current location"
     >
-      <!-- Crosshair: circle plus four arms. Drawn inline so the control keeps a
-           crisp look independent of emoji font support. -->
-      <svg
-        class="center-user-icon"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        aria-hidden="true"
-        focusable="false"
-      >
-        <circle cx="12" cy="12" r="7" />
-        <line x1="12" y1="1" x2="12" y2="5" />
-        <line x1="12" y1="19" x2="12" y2="23" />
-        <line x1="1" y1="12" x2="5" y2="12" />
-        <line x1="19" y1="12" x2="23" y2="12" />
-      </svg>
+      {#if locatingUser}
+        <Icon name="loader" size={24} className="center-user-icon" />
+      {:else}
+        <!-- Crosshair: circle plus four arms. Drawn inline so the control keeps a
+             crisp look independent of emoji font support. -->
+        <svg
+          class="center-user-icon"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <circle cx="12" cy="12" r="7" />
+          <line x1="12" y1="1" x2="12" y2="5" />
+          <line x1="12" y1="19" x2="12" y2="23" />
+          <line x1="1" y1="12" x2="5" y2="12" />
+          <line x1="19" y1="12" x2="23" y2="12" />
+        </svg>
+      {/if}
     </button>
   {/if}
 

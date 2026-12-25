@@ -103,6 +103,7 @@
   let exportingLibrary = $state(false);
 
   let userPosition = $state(null);
+  let locationError = $state(null);
   // The fix the current classification was built from; plain state, not $state,
   // because it only gates recomputation and never needs to render.
   let lastClassifiedPosition = null;
@@ -161,8 +162,10 @@
 
   function startPositionWatch() {
     if (positionWatch) return;
+    locationError = null;
     positionWatch = createPositionWatch({
       onChange: (position) => {
+        locationError = null;
         // While the page is hidden, leave the classification alone; the next
         // visible fix is compared against the pre-hide position.
         if (document.visibilityState === 'hidden') return;
@@ -174,6 +177,12 @@
           userPosition = position;
         }
       },
+      onError: (error) => {
+        // A denied permission will not resolve on its own, so stop the spinner
+        // rather than suggesting a fix is still on its way. Timeouts and
+        // transient failures keep waiting: the watch may still deliver.
+        if (error.code === 1) locationError = 'denied';
+      },
     });
   }
 
@@ -182,6 +191,7 @@
     positionWatch = null;
     lastClassifiedPosition = null;
     userPosition = null;
+    locationError = null;
   }
 
   onMount(() => stopPositionWatch);
@@ -797,7 +807,14 @@
         {/if}
       </div>
       {#if !userPosition}
-        <p class="section-message">Waiting for your location...</p>
+        {#if locationError}
+          <p class="section-message">Location unavailable.</p>
+        {:else}
+          <p class="section-message section-message-waiting">
+            <Icon name="loader" size={16} />
+            <span>Waiting for your location...</span>
+          </p>
+        {/if}
       {:else if nearMaps.length === 0}
         <p class="section-message">No maps contain your current location.</p>
       {:else}
