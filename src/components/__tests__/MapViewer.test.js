@@ -1286,7 +1286,23 @@ describe("MapViewer center on user", () => {
     assert.equal(button.closest(".menu-panel"), null);
     assert.equal(button.disabled, true);
 
-    // A crosshair, not a target/emoji: circle plus four arms.
+    // Before the first fix the control shows a spinner, so waiting for a
+    // position looks like work rather than an inert button.
+    assert.equal(button.getAttribute("aria-busy"), "true");
+    assert.ok(button.querySelector("svg.icon-spin"), "spinner svg should be present");
+    assert.equal(button.querySelector("svg.center-user-icon").querySelector("circle"), null);
+
+    globalThis.__geolocationTestUtil.emitWatchPosition(firstWatchId(), {
+      latitude: 40.5,
+      longitude: -73.5,
+      accuracy: 10,
+    });
+    await flushPromises();
+
+    // With a fix the control is a crosshair, not a target/emoji: circle plus
+    // four arms. It stays disabled until the map has a georeference.
+    assert.notEqual(button.getAttribute("aria-busy"), "true");
+    assert.equal(button.querySelector("svg.icon-spin"), null);
     const svg = button.querySelector("svg.center-user-icon");
     assert.ok(svg, "crosshair svg should be present");
     assert.equal(svg.getAttribute("aria-hidden"), "true");

@@ -261,6 +261,11 @@ canvas {
   cursor: not-allowed;
 }
 
+.center-user-btn--locating:disabled {
+  opacity: 1;
+  cursor: progress;
+}
+
 .center-user-icon {
   width: 1.5rem;
   height: 1.5rem;
