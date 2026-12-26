@@ -56,8 +56,7 @@
         <strong>Online maps.</strong> The renderer is its own download from
         muaps.app, fetched on your first <strong>Use online map</strong> and kept
         afterwards. While the map is open, tiles come from the OpenStreetMap tile
-        servers: those requests tell them your IP address and which area you are
-        looking at, and the tiles are not kept for offline use.
+        servers; the tiles are not kept for offline use.
       </li>
       <li>
         <strong>Sending a bug report.</strong> Only when you tap
