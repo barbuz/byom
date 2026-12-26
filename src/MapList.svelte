@@ -408,7 +408,7 @@
         alert(`${file.name} is not a Muaps map file. Choose a map image, a PDF, or a .muap file.`);
       } else if (error instanceof PdfReaderUnavailableError) {
         alert(
-          "Muaps couldn't load the PDF reader. It is downloaded once and then cached, so it needs a connection the first time. Reconnect and try again, or add a screenshot of the page instead.",
+          "Muaps couldn't load the PDF reader. It is downloaded in the background after install, so this needs a connection once - reconnect, open Muaps again, and the retry runs by itself. Or add a screenshot of the page instead.",
         );
       } else if (isQuotaExceededError(error)) {
         alert('Not enough storage to add this map. Delete a map you no longer need and try again.');

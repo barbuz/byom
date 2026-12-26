@@ -35,23 +35,25 @@
       storage on this device. There is no backend, no account, no analytics and
       no tracking.
     </p>
-    <p>The app talks to the network in three places, and nowhere else:</p>
+    <p>
+      Everything the app needs is one download from muaps.app: the page, its
+      scripts, its styles, its Latin fonts and the PDF reader. All of it is kept
+      on the device, so the app works with no connection.
+    </p>
+    <p>After that the app talks to the network in two places, and nowhere else:</p>
     <ul>
       <li>
-        <strong>Loading the app.</strong> The page, its scripts, its styles and
-        its fonts come from muaps.app, and are cached for offline use after the
-        first visit.
+        <strong>Extra fonts.</strong> Only the Latin files come with the app. If
+        a map name or a label needs another script — Greek, Cyrillic, Vietnamese,
+        or the wider Latin range — that single font file is fetched from
+        muaps.app at that moment, and kept.
       </li>
       <li>
-        <strong>Two libraries, the first time you need them.</strong> The PDF
-        reader loads on your first PDF import, and the online-map renderer on
-        your first <strong>Use online map</strong>. Both are cached afterwards,
-        but that first use needs a connection.
-      </li>
-      <li>
-        <strong>OpenStreetMap tiles</strong>, while the online map is open. Those
-        requests go to the OpenStreetMap tile servers, which see your IP address
-        like any website does, and the tiles are not kept for offline use.
+        <strong>Online maps.</strong> The online-map renderer loads on your first
+        <strong>Use online map</strong>, and is kept afterwards. The tiles
+        themselves come from the OpenStreetMap tile servers while the map is
+        open: those requests see your IP address like any website does, and the
+        tiles are not kept for offline use.
       </li>
     </ul>
     <p>

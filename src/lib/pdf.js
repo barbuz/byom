@@ -15,9 +15,9 @@ export const PREVIEW_DIMENSION = 1400;
 let pdfjsPromise = null;
 
 /**
- * Raised when PDF.js or its worker cannot be fetched. Both are large chunks
- * that are cached after the first PDF import, so this means the device has
- * never downloaded them and cannot reach the network now.
+ * Raised when PDF.js or its worker cannot be fetched. The service worker
+ * prewarms both at install and retries on later launches, so this means that
+ * download has not completed and the network is unreachable now.
  */
 export class PdfReaderUnavailableError extends Error {
   constructor(cause) {

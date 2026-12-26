@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { resolve } from 'path';
-import { existsSync, readFileSync, writeFileSync } from 'fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'fs';
 
 const pkg = JSON.parse(readFileSync(resolve(__dirname, 'package.json'), 'utf8'));
 
@@ -29,6 +29,23 @@ const PUBLIC_ASSET_PATTERN = new RegExp(
 // offline launch would then render in the fallback faces.
 const FONT_URL_PATTERN = /url\((['"]?)([^)'"]+\.woff2)\1\)/g;
 
+// The CSS splits each family into per-script subsets. A Latin UI paints with
+// the `latin` files alone, so precaching the other scripts would ship ~184 kB
+// of glyphs most installs never draw; they still arrive through the worker's
+// runtime font cache when a map's name needs them. A name that does not match
+// is precached, so a future naming change fails safe toward working offline.
+const PRECACHED_FONT_SUBSETS = new Set(['latin']);
+const FONT_SUBSET_PATTERN = /-(latin-ext|vietnamese|greek|cyrillic|latin)-[^/-]+\.woff2$/;
+
+// Lazy-loaded build output that has to be on the device before the first
+// offline use: the PDF reader and its worker, which are otherwise fetched only
+// when a PDF is first imported. MapLibre is deliberately absent — the online
+// map needs OSM tiles, so its renderer can never do its job offline and would
+// be weight for nothing. The names are Vite's, derived from the dynamic import
+// specifiers in src/lib/pdf.js; the build fails if they stop matching, because
+// an empty prewarm would silently break the offline PDF promise.
+const PREWARM_ASSET_PATTERNS = [/^pdf-[^/]+\.js$/, /^pdf\.worker\.min-[^/]+\.mjs$/];
+
 // A new cache name per deployment is what makes the browser install the new
 // service worker and drop the previous app shell. The commit SHA is unique by
 // construction, so no number is bumped by hand; local builds fall back to a
@@ -36,11 +53,12 @@ const FONT_URL_PATTERN = /url\((['"]?)([^)'"]+\.woff2)\1\)/g;
 // stale shell.
 const BUILD_ID = process.env.GITHUB_SHA?.slice(0, 7) ?? Date.now().toString(36);
 
-const renderServiceWorker = (code, bundleAssets = []) =>
+const renderServiceWorker = (code, bundleAssets = [], prewarmAssets = []) =>
   code
     .replaceAll('__APP_VERSION__', pkg.version)
     .replaceAll('__BUILD_ID__', BUILD_ID)
-    .replaceAll('__BUNDLE_ASSETS__', JSON.stringify(bundleAssets));
+    .replaceAll('__BUNDLE_ASSETS__', JSON.stringify(bundleAssets))
+    .replaceAll('__PREWARM_ASSETS__', JSON.stringify(prewarmAssets));
 
 /**
  * The webfonts the entry CSS references, as the URLs the built page would
@@ -56,10 +74,30 @@ function collectFontAssets(bundleAssets) {
     if (!existsSync(file)) continue;
     for (const [, , url] of readFileSync(file, 'utf8').matchAll(FONT_URL_PATTERN)) {
       if (url.startsWith('data:')) continue;
+      const subset = url.match(FONT_SUBSET_PATTERN)?.[1];
+      if (subset && !PRECACHED_FONT_SUBSETS.has(subset)) continue;
       fonts.add(url.startsWith(BASE) ? url : `${BASE}${url}`);
     }
   }
   return [...fonts];
+}
+
+/**
+ * The lazy chunks the service worker fetches for offline use right after
+ * install, as the URLs the built page would request.
+ */
+function collectPrewarmAssets(plugin) {
+  const dir = resolve(__dirname, 'dist', 'assets');
+  const files = existsSync(dir) ? readdirSync(dir) : [];
+  return PREWARM_ASSET_PATTERNS.map((pattern) => {
+    const file = files.find((name) => pattern.test(name));
+    if (!file) {
+      plugin.error(
+        `vite.config.js: no dist/assets file matches ${pattern}; the offline PDF prewarm would ship nothing`,
+      );
+    }
+    return `${BASE}assets/${file}`;
+  });
 }
 
 /**
@@ -107,8 +145,12 @@ function serviceWorkerVersioning() {
         ...new Set([...html.matchAll(ENTRY_ASSET_PATTERN)].map((match) => match[1])),
       ];
       const bundleAssets = [...new Set([...entryAssets, ...collectFontAssets(entryAssets)])];
+      const prewarmAssets = collectPrewarmAssets(this);
 
-      writeFileSync(output, renderServiceWorker(readFileSync(output, 'utf8'), bundleAssets));
+      writeFileSync(
+        output,
+        renderServiceWorker(readFileSync(output, 'utf8'), bundleAssets, prewarmAssets),
+      );
     },
   };
 }
