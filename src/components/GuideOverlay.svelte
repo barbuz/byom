@@ -142,8 +142,8 @@
         <h3>Your data stays on your device</h3>
         <p>
           Maps and reference points are stored in your browser, so they work
-          offline. Nothing is uploaded; the <a href="#about">about page</a> lists
-          the few requests the app does make.
+          offline. The <a href="#about">about page</a> lists every request the
+          app makes.
         </p>
       </section>
 

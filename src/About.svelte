@@ -33,15 +33,16 @@
     <p>
       Nowhere. Maps, reference points and settings are stored in this browser's
       storage on this device. There is no backend, no account, no analytics and
-      no tracking.
+      no tracking; the only thing that ever leaves the device is a bug report you
+      choose to send.
     </p>
-    <p>
-      Everything the app needs is one download from muaps.app: the page, its
-      scripts, its styles, its Latin fonts and the PDF reader. All of it is kept
-      on the device, so the app works with no connection.
-    </p>
-    <p>After that the app talks to the network in two places, and nowhere else:</p>
+    <p>After the initial download the app talks to the network in four places, and nowhere else:</p>
     <ul>
+      <li>
+        <strong>Checking for a new version.</strong> Each launch asks muaps.app
+        whether there is a newer version, and downloads it when there is. It
+        sends nothing of yours.
+      </li>
       <li>
         <strong>Extra fonts.</strong> Only the Latin files come with the app. If
         a map name or a label needs another script — Greek, Cyrillic, Vietnamese,
@@ -52,8 +53,16 @@
         <strong>Online maps.</strong> The online-map renderer loads on your first
         <strong>Use online map</strong>, and is kept afterwards. The tiles
         themselves come from the OpenStreetMap tile servers while the map is
-        open: those requests see your IP address like any website does, and the
-        tiles are not kept for offline use.
+        open: those requests see your IP address and the area you are looking at,
+        the same as any website, and the tiles are not kept for offline use.
+      </li>
+      <li>
+        <strong>Sending a bug report.</strong> Only when you tap
+        <strong>Send</strong>. The report goes to Web3Forms, a form-delivery
+        service, which emails it on; what travels is what you typed, your browser
+        and screen size, and the diagnostic log, which is shown in full before
+        you send and can be dropped with one tap. Where the service cannot be
+        reached, the form can hand the same text to your mail app instead.
       </li>
     </ul>
     <p>
