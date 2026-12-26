@@ -33,25 +33,38 @@
     <p>
       Nowhere. Maps, reference points and settings are stored in this browser's
       storage on this device. There is no backend, no account, no analytics and
-      no tracking.
+      no tracking; the only thing that ever leaves the device is a bug report you
+      choose to send.
     </p>
-    <p>The app talks to the network in three places, and nowhere else:</p>
+    <p>
+      After the initial download the app talks to the network in four places, and
+      nowhere else:
+    </p>
     <ul>
       <li>
-        <strong>Loading the app.</strong> The page, its scripts, its styles and
-        its fonts come from muaps.app, and are cached for offline use after the
-        first visit.
+        <strong>Checking for a new version.</strong> Each launch asks muaps.app
+        whether there is a newer version, and downloads it when there is. It
+        sends nothing of yours.
       </li>
       <li>
-        <strong>Two libraries, the first time you need them.</strong> The PDF
-        reader loads on your first PDF import, and the online-map renderer on
-        your first <strong>Use online map</strong>. Both are cached afterwards,
-        but that first use needs a connection.
+        <strong>Extra fonts.</strong> Only the Latin files come with the app. If
+        a map name or a label needs another script — Greek, Cyrillic, Vietnamese,
+        or the wider Latin range — that single font file is fetched from
+        muaps.app at that moment, and kept.
       </li>
       <li>
-        <strong>OpenStreetMap tiles</strong>, while the online map is open. Those
-        requests go to the OpenStreetMap tile servers, which see your IP address
-        like any website does, and the tiles are not kept for offline use.
+        <strong>Online maps.</strong> The renderer is its own download from
+        muaps.app, fetched on your first <strong>Use online map</strong> and kept
+        afterwards. While the map is open, tiles come from the OpenStreetMap tile
+        servers; the tiles are not kept for offline use.
+      </li>
+      <li>
+        <strong>Sending a bug report.</strong> Only when you tap
+        <strong>Send</strong>. The report goes to Web3Forms, a form-delivery
+        service, which emails it on; what travels is what you typed, your browser
+        and screen size, and the diagnostic log, which is shown in full before
+        you send and can be dropped with one tap. Where the service cannot be
+        reached, the form can hand the same text to your mail app instead.
       </li>
     </ul>
     <p>

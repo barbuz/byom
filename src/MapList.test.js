@@ -645,7 +645,7 @@ describe('MapList PDF uploads', () => {
     expect(dbMocks.addMap).not.toHaveBeenCalled();
   });
 
-  it('explains that the PDF reader needs a connection the first time', async () => {
+  it('explains how to recover when the PDF reader is not on the device yet', async () => {
     dbMocks.getAllMaps.mockResolvedValue([]);
     dbMocks.getAllReferencePoints.mockResolvedValue([]);
     render(MapList);
