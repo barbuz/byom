@@ -30,8 +30,8 @@ describe("GuideOverlay", () => {
   });
 
   it("points at the about page for the full network list", () => {
-    // The guide used to claim "nothing is uploaded" on its own, which read as a
-    // contradiction of the about page's list of requests. One claim, one place.
+    // The guide keeps its own one-line summary; the exhaustive list lives on the
+    // about page, which is where this link sends the reader.
     render(GuideOverlay, { props: { onclose: vi.fn() } });
     const link = screen.getByRole("link", { name: /about page/i });
     expect(link.getAttribute("href")).toBe("#about");

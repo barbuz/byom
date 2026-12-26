@@ -36,7 +36,10 @@
       no tracking; the only thing that ever leaves the device is a bug report you
       choose to send.
     </p>
-    <p>After the initial download the app talks to the network in four places, and nowhere else:</p>
+    <p>
+      After the initial download the app talks to the network in four places, and
+      nowhere else:
+    </p>
     <ul>
       <li>
         <strong>Checking for a new version.</strong> Each launch asks muaps.app
@@ -50,11 +53,11 @@
         muaps.app at that moment, and kept.
       </li>
       <li>
-        <strong>Online maps.</strong> The online-map renderer loads on your first
-        <strong>Use online map</strong>, and is kept afterwards. The tiles
-        themselves come from the OpenStreetMap tile servers while the map is
-        open: those requests see your IP address and the area you are looking at,
-        the same as any website, and the tiles are not kept for offline use.
+        <strong>Online maps.</strong> The renderer is its own download from
+        muaps.app, fetched on your first <strong>Use online map</strong> and kept
+        afterwards. While the map is open, tiles come from the OpenStreetMap tile
+        servers: those requests tell them your IP address and which area you are
+        looking at, and the tiles are not kept for offline use.
       </li>
       <li>
         <strong>Sending a bug report.</strong> Only when you tap
